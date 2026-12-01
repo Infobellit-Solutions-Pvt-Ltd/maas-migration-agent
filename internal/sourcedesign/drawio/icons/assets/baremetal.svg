@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="48px" height="48px" viewBox="0 0 48 48" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+    <title>Bare Metal Server Classic</title>
+    <g id="V2-Icons" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <g id="Bare-Metal-Server-Classic">
+            <rect id="Background" fill="#525252" x="0" y="0" width="48" height="48"></rect>
+            <g id="Rack" transform="translate(12, 13)" fill="#FFFFFF" fill-rule="nonzero">
+                <rect id="Bar-1" x="0" y="0" width="24" height="5" rx="1"></rect>
+                <rect id="Bar-2" x="0" y="7.5" width="24" height="5" rx="1"></rect>
+                <rect id="Bar-3" x="0" y="15" width="24" height="5" rx="1"></rect>
+                <rect id="Bar-4" x="0" y="22.5" width="24" height="5" rx="1"></rect>
+                <circle id="LED-1" cx="20.5" cy="2.5" r="1.1" fill="#525252"></circle>
+                <circle id="LED-2" cx="20.5" cy="10" r="1.1" fill="#525252"></circle>
+                <circle id="LED-3" cx="20.5" cy="17.5" r="1.1" fill="#525252"></circle>
+                <circle id="LED-4" cx="20.5" cy="25" r="1.1" fill="#525252"></circle>
+            </g>
+        </g>
+    </g>
+</svg>

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workspace UI — landing-zone Plan &amp; Apply overview</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#141a22;--ink2:#4a5565;--line:#dde2e9;--accent:#1d4ed8;--soft:#e6edff;--agent:#0f766e;--asoft:#e0f4f1;--warn:#9a5b00;--wsoft:#fbefd5;--bad:#b42318;--bsoft:#fde8e6}
+@media (prefers-color-scheme:dark){:root{--bg:#0e131a;--card:#161d27;--ink:#e8edf3;--ink2:#aab4c2;--line:#2a3544;--accent:#6b9bff;--soft:#1a2745;--agent:#4fd1c1;--asoft:#12302d;--warn:#f0b455;--wsoft:#33260c;--bad:#ff8a80;--bsoft:#3a1714}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:980px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:26px;margin:0 0 4px}
+h2{font-size:18px;margin:34px 0 10px}
+p.lead{color:var(--ink2);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:12px 0}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--ink2);font-weight:600}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;background:var(--soft);padding:1px 5px;border-radius:4px}
+.chat{display:flex;flex-direction:column;gap:10px;font-size:14px}
+.b{max-width:85%;padding:8px 12px;border-radius:10px}
+.u{align-self:flex-end;background:var(--accent);color:#fff}
+.a{align-self:flex-start;background:var(--asoft)}
+.a small{display:block;color:var(--agent);font-weight:600;font-size:12px}
+.mono{font-family:ui-monospace,monospace;font-size:13px}
+.note{background:var(--wsoft);border-left:4px solid var(--warn);padding:10px 14px;border-radius:6px}
+.danger{background:var(--bsoft);border-left:4px solid var(--bad);padding:10px 14px;border-radius:6px}
+li{margin:4px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Landing-zone Plan &amp; Apply in the chat workspace</h1>
+<p class="lead">This adds the CLI's <code>cmd/landing-zone -provision</code> flow to the chat as a seventh stage, <b>Provision</b>. It reuses <code>internal/landingzoneprovision</code> (Prepare/Apply) and the Terraform client unchanged, and keeps the CLI's safety gates: plan first, show the plan, require the exact typed phrase, apply once, and never replay an uncertain apply. No code has been written; this page is for your approval.</p>
+
+<h2>1. What you will see (after "Landing-zone request captured")</h2>
+<div class="card chat">
+  <div class="b a"><small>Provisioning agent</small>Plan inputs: Resource group <span class="mono">[Default]</span>, VPC address prefix <span class="mono">[10.240.0.0/16]</span>, Subnet CIDR <span class="mono">[10.240.1.0/24]</span> (prefilled from the target-design form). [Create Terraform plan]</div>
+  <div class="b a"><small>Provisioning agent</small>Running IBM CLI login → terraform init → validate → plan… (can take minutes)</div>
+  <div class="b a"><small>Provisioning agent</small><b>Saved Terraform plan</b><br>Account · Region ca-tor · Zone ca-tor-1 · RG Default<br>VPC migration-target-draft-vpc · Subnet …-subnet (10.240.1.0/24) · SG …-sg<br>Security: closed; no public IP, public gateway, Transit Gateway or compute<br>Create: ibm_is_vpc.this, ibm_is_subnet.this, ibm_is_security_group.this …<br>Plan SHA256: <span class="mono">3f9c…e21a</span><br>
+  <i>To create these resources, type:</i> <span class="mono">apply 3f9c…e21a</span> [text box] [Apply] (the button stays disabled until the text matches exactly)<br>[Keep plan only]</div>
+  <div class="b u">apply 3f9c…e21a</div>
+  <div class="b a"><small>Provisioning agent</small>Landing zone applied. Outputs: <span class="mono">terraform-outputs.json</span>. No compute or migration was started.</div>
+</div>
+
+<h2>2. How it is built (smallest change)</h2>
+<div class="card">
+<table>
+<tr><th>Piece</th><th>Change</th></tr>
+<tr><td><code>internal/workspace</code></td><td>Two new stage functions in <code>Stages</code>: <code>PlanLandingZone(ctx, landingzone.Result, Parameters, dir)</code> and <code>ApplyLandingZone(ctx, *Plan, phrase, actor)</code>. Two endpoints: <code>POST /api/lz-plan</code> and <code>POST /api/lz-apply</code>. The plan is held in the run's memory, and files go to <code>out/runs/&lt;id&gt;/terraform/</code>.</td></tr>
+<tr><td><code>cmd/workspace</code></td><td>Composes the stage functions. Each operation creates a Terraform client with the API key from the environment, calls <code>landingzoneprovision.Prepare/Apply</code>, then closes the client. The key never leaves that function.</td></tr>
+<tr><td><code>index.html</code></td><td>A Provision pipeline step, the plan-parameter form, the plan summary card, and an exact-phrase input with the Apply button.</td></tr>
+<tr><td>Allowlisted downloads</td><td><code>execution-plan.json</code>, <code>execution-status.json</code> and <code>terraform-outputs.json</code> only. Terraform state is never served.</td></tr>
+</table>
+</div>
+
+<h2>3. Safety rules kept or added</h2>
+<div class="card">
+<ul>
+<li><b>Exact typed phrase.</b> The server passes it to the existing <code>Apply</code>, which re-checks the digest, the file fingerprints and <code>execution-status.json</code>. A button click alone is never enough.</li>
+<li><b>Apply survives closing the browser.</b> Apply runs on a context detached from the HTTP request, so closing the tab can't kill Terraform halfway (the architecture doc says "closing the browser leaves accepted jobs running"). Stopping the server with Ctrl+C still cancels it, which marks the run as needing reconciliation.</li>
+<li><b>One apply per run.</b> After <code>applied</code> or <code>reconciliation_required</code>, the run is locked. If reconciliation is required, the UI says: "Apply outcome uncertain: check IBM Cloud and the terraform folder; do not retry." It offers no retry button.</li>
+<li><b>No key, no Provision.</b> Without <code>IBM_API_KEY</code>, the Provision step shows why it is disabled.</li>
+<li><b>Actor:</b> <code>os-uid:&lt;uid&gt;</code>, the format <code>Apply</code> requires, which is recorded in <code>apply-approval.json</code>.</li>
+<li>Errors show only safe categories (<code>ErrInput</code>, <code>ErrPlan</code>, <code>ErrApproval</code>, <code>ErrReconcile</code>, <code>ErrOperation</code>), never subprocess output.</li>
+<li>Planning can be re-run from a new run only. The existing plan folder is never overwritten.</li>
+</ul>
+</div>
+
+<div class="danger"><b>Real resources:</b> Apply creates a VPC, a subnet and a security group in your IBM account. They cost money and must be deleted manually or with Terraform destroy, which is <b>not</b> included in this change.</div>
+
+<h2>4. Tests</h2>
+<div class="card">
+<ul>
+<li>Fake plan/apply functions: happy path, apply before plan returns 409, wrong phrase returns 400 without calling apply, a second apply returns 409, and a reconcile error locks the run.</li>
+<li>The apply context is not cancelled when the request context is cancelled.</li>
+<li>Requests for Terraform state or files that aren't allowlisted return 404.</li>
+<li>Then test, vet, build and lint. The race check is skipped because there is no gcc. No live Terraform runs in the tests.</li>
+</ul>
+</div>
+
+<h2>5. Decisions for you</h2>
+<div class="note">
+<ol>
+<li><b>Confirmation style:</b> type <code>apply &lt;sha256&gt;</code> exactly, as the CLI does (proposed). The alternative is a checkbox plus button, which needs a new code path and is weaker.</li>
+<li><b>Destroy/rollback</b> from the UI: not included (proposed). It can be a separate, later approved change.</li>
+<li><b>Live check:</b> I will <i>not</i> run a real plan or apply against your account during development. You run the first real one yourself.</li>
+</ol>
+</div>
+<p>Once you approve, I'll implement this on Opus 5.5, as with the last feature, unless you choose another model.</p>
+</main>
+</body>
+</html>

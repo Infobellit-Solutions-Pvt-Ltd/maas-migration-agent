@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MaaS chat workspace — implementation overview</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#141a22;--ink2:#4a5565;--line:#dde2e9;--accent:#1d4ed8;--soft:#e6edff;--agent:#0f766e;--asoft:#e0f4f1;--warn:#9a5b00;--wsoft:#fbefd5}
+@media (prefers-color-scheme:dark){:root{--bg:#0e131a;--card:#161d27;--ink:#e8edf3;--ink2:#aab4c2;--line:#2a3544;--accent:#6b9bff;--soft:#1a2745;--agent:#4fd1c1;--asoft:#12302d;--warn:#f0b455;--wsoft:#33260c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:980px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:26px;margin:0 0 4px}
+h2{font-size:18px;margin:36px 0 10px}
+p.lead{color:var(--ink2);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:12px 0}
+.pipe{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.pipe span{background:var(--asoft);color:var(--agent);border-radius:999px;padding:4px 12px;font-weight:600;font-size:13px}
+.pipe i{color:var(--ink2);font-style:normal}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--ink2);font-weight:600}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;background:var(--soft);padding:1px 5px;border-radius:4px}
+.mock{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.mock .bar{padding:10px 14px;border-bottom:1px solid var(--line);font-size:13px}
+.mock .chat{padding:14px;display:flex;flex-direction:column;gap:10px;font-size:14px}
+.b{max-width:80%;padding:8px 12px;border-radius:10px}
+.u{align-self:flex-end;background:var(--accent);color:#fff}
+.a{align-self:flex-start;background:var(--asoft)}
+.a small{display:block;color:var(--agent);font-weight:600;font-size:12px}
+.chk{display:block;font-family:ui-monospace,monospace;font-size:13px}
+.note{background:var(--wsoft);border-left:4px solid var(--warn);padding:10px 14px;border-radius:6px}
+ol li,ul li{margin:4px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>MaaS chat workspace: implementation overview</h1>
+<p class="lead">A simple local web UI, based on the clickable prototype. A chat drives the existing stages in order: Discovery → Source Design → Profile Mapping → Target Design → Landing Zone. A pipeline bar shows each stage's progress. No code has been written yet; this page is for your approval.</p>
+
+<h2>1. What you will see</h2>
+<div class="mock">
+  <div class="bar"><div class="pipe"><span>Discovery ✓</span><i>→</i><span>Select VMs ✓</span><i>→</i><span>Source design ✓</span><i>→</i><span>Profile mapping ●</span><i>→</i><span style="opacity:.5">Target design</span><i>→</i><span style="opacity:.5">Landing zone</span></div></div>
+  <div class="chat">
+    <div class="b u">Start workflow</div>
+    <div class="b a"><small>Discovery agent</small>Found 30 VMs, 3 hardware, 19 VLANs, 27 storage, 58 managed services. Status: test checks passed.</div>
+    <div class="b u">I want to move two VMs</div>
+    <div class="b a"><small>Migration assistant</small>Select 2 VMs:
+      <span class="chk">☑ vm-app-01 · tor04 · 4 vCPU / 16 GB · CentOS 7</span>
+      <span class="chk">☑ vm-db-01 · tor04 · 8 vCPU / 32 GB · RHEL 8</span>
+      <span class="chk">☐ vm-web-02 · tor04 · 2 vCPU / 4 GB · Ubuntu 20</span>
+      [Confirm 2 VMs]</div>
+    <div class="b a"><small>Source design agent</small>Source design generated (diagram preview + .drawio download).</div>
+    <div class="b a"><small>Profile mapping agent</small>Table: VM → recommended VPC profile (for example bx2-4x16), with any unresolved findings.</div>
+    <div class="b a"><small>Target design agent</small>Short form: region / zone / CIDRs (prefilled). Then two SVG options inline; choose one.</div>
+    <div class="b a"><small>Landing zone agent</small>Landing-zone request captured → saved in the run folder. (No Terraform apply from the UI.)</div>
+  </div>
+</div>
+
+<h2>2. Stage flow and reuse</h2>
+<div class="card">
+<table>
+<tr><th>Chat step</th><th>Existing code reused</th><th>Output shown in chat</th></tr>
+<tr><td>Start → Discovery</td><td><code>internal/discovery</code> live run (needs <code>IBM_API_KEY</code> in env), or load an existing <code>discovery.json</code></td><td>Counts per category, status, blockers</td></tr>
+<tr><td>"move N VMs"</td><td>New: simple number parse (no LLM). The VM list comes from the discovery inventory.</td><td>Checklist; you must tick exactly N</td></tr>
+<tr><td>Source design</td><td><code>internal/sourcedesign</code> (full inventory, so the diagram keeps its validation)</td><td>Summary + .drawio download</td></tr>
+<tr><td>Profile mapping</td><td><code>internal/profilemapping</code></td><td>Table filtered to the selected VMs</td></tr>
+<tr><td>Target design</td><td><code>internal/targetdesign</code>. Selected VMs go into the existing <code>requirements.selected</code> field.</td><td>Requirement form, then option 1/2 SVGs and the report</td></tr>
+<tr><td>Landing zone</td><td><code>internal/landingzone</code> capture only</td><td>Captured request JSON summary</td></tr>
+</table>
+</div>
+
+<h2>3. How it is built (minimal)</h2>
+<div class="card">
+<ul>
+<li><b>New <code>cmd/workspace/</code></b>: a thin standard-library <code>net/http</code> server bound to <code>127.0.0.1:8080</code> only. It serves one embedded HTML file and a few JSON endpoints. No new dependencies, database, or auth service.</li>
+<li><b>New <code>internal/workspace/</code></b>: a run session in memory, with one handler per stage. Each handler calls the existing package APIs in-process and keeps the same timeouts and limits as the CLIs.</li>
+<li><b>Artifacts</b> are written to <code>out/runs/&lt;run-id&gt;/</code> through <code>internal/commandio</code> (0600 files, no overwriting), so every run is inspectable.</li>
+<li><b>UI</b>: a simplified version of the prototype. It has a top pipeline bar and a single chat column with cards (VM checklist, tables, SVGs). Plain HTML/JS with no build step. The runs sidebar, notes, and right-hand panel are dropped for now.</li>
+<li>Endpoints: <code>POST /api/discovery</code>, <code>GET /api/vms</code>, <code>POST /api/select</code>, <code>POST /api/source-design</code>, <code>POST /api/profile-mapping</code>, <code>POST /api/target-design</code>, <code>POST /api/landing-zone</code>, <code>GET /api/artifact/{name}</code>.</li>
+</ul>
+</div>
+
+<h2>4. Safety boundaries kept</h2>
+<div class="card">
+<ul>
+<li>The API key is read from the environment on the server only. It is never sent to the browser or written into an artifact.</li>
+<li>The server is localhost-only. Request bodies are validated with bounded reads and strict JSON.</li>
+<li>Test acceptance is not migration authorization. The landing-zone step only <b>captures</b> the request. Provisioning and Terraform apply stay in the CLI.</li>
+<li>VM selection never infers placement. If the selected VMs span datacenters, Target Design's existing D1 check blocks it, and the chat shows that.</li>
+</ul>
+</div>
+
+<h2>5. Tests</h2>
+<div class="card">
+<ul>
+<li>Table-driven <code>httptest</code> tests per endpoint, using fake stage inputs from existing testdata.</li>
+<li>Selection validation: wrong count, unknown VM ID, and duplicate VM IDs.</li>
+<li>Out-of-order stage calls are rejected, for example target design before profile mapping.</li>
+<li>Then <code>make test vet build</code>, plus race and lint where available.</li>
+</ul>
+</div>
+
+<h2>6. Decisions for you</h2>
+<div class="note">
+<ol>
+<li><b>Discovery source:</b> live IBM call on "Start", or reuse the existing <code>discovery.json</code>? I propose a default of <i>live if <code>IBM_API_KEY</code> is set, otherwise load the existing file</i>.</li>
+<li><b>Landing zone:</b> capture the request only (proposed). Should the UI also have a "Plan/Apply" button? That would run Terraform, so I suggest no for now.</li>
+<li><b>Chat intelligence:</b> deterministic keyword/number parsing ("move 2 VMs") with no LLM, matching the project rules. An LLM can be added later through <code>internal/model</code>.</li>
+</ol>
+</div>
+<p>After you approve, I will implement it with the ECC agents on Sonnet, following your standing rule.</p>
+</main>
+</body>
+</html>

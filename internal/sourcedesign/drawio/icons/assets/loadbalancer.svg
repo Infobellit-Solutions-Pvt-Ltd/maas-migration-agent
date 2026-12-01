@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="48px" height="48px" viewBox="0 0 48 48" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+    <title>Load Balancer Classic</title>
+    <g id="V2-Icons" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <g id="Load-Balancer-Classic">
+            <rect id="Background" fill="#8A3FFC" x="0" y="0" width="48" height="48"></rect>
+            <g id="Fanout" transform="translate(11, 11)" stroke="#FFFFFF" stroke-width="2">
+                <path d="M13,13 L3,3 M13,13 L23,3 M13,13 L3,23 M13,13 L23,23" fill="none"></path>
+            </g>
+            <g id="Nodes" transform="translate(11, 11)" fill="#FFFFFF" fill-rule="nonzero">
+                <rect id="Center" x="10" y="10" width="6" height="6" rx="1"></rect>
+                <rect id="Top-Left" x="0" y="0" width="6" height="6" rx="1"></rect>
+                <rect id="Top-Right" x="20" y="0" width="6" height="6" rx="1"></rect>
+                <rect id="Bottom-Left" x="0" y="20" width="6" height="6" rx="1"></rect>
+                <rect id="Bottom-Right" x="20" y="20" width="6" height="6" rx="1"></rect>
+            </g>
+        </g>
+    </g>
+</svg>

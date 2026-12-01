@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="48" height="48" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+  <title>IBM Cloud router</title>
+  <rect width="48" height="48" fill="#1192E8"/>
+  <g fill="#FFFFFF">
+    <path d="M23 6h2v10l3.5-3.5 1.5 1.5-6 6-6-6 1.5-1.5L23 16V6z"/>
+    <path d="M23 42h2V32l3.5 3.5L30 34l-6-6-6 6 1.5 1.5L23 32v10z"/>
+    <path d="M6 23v2h10l-3.5 3.5L14 30l6-6-6-6-1.5 1.5L16 23H6z"/>
+    <path d="M42 23v2H32l3.5 3.5L34 30l-6-6 6-6 1.5 1.5L32 23h10z"/>
+  </g>
+</svg>

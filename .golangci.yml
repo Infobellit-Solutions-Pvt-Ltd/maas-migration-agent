@@ -1,0 +1,125 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - depguard
+    - errcheck
+    - govet
+    - ineffassign
+    - nolintlint
+    - revive
+    - staticcheck
+    - unused
+  settings:
+    depguard:
+      rules:
+        clients:
+          files:
+            - "**/internal/integrations/**/*.go"
+            - "!**/*_test.go"
+          allow:
+            - $gostd
+            - github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/integrations
+        discovery:
+          files:
+            - "**/internal/discovery/*.go"
+            - "!**/*_test.go"
+          allow:
+            - $gostd
+            - github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/integrations
+            - github.com/cloudwego/eino
+            - github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/evidence
+        tools:
+          files:
+            - "**/internal/tools/*.go"
+            - "!**/*_test.go"
+          allow:
+            - $gostd
+            - github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/integrations/classic
+            - github.com/cloudwego/eino/components/tool
+        sourcedesign:
+          files:
+            - "**/internal/sourcedesign/*.go"
+            - "!**/*_test.go"
+          allow:
+            - $gostd
+            - github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/discovery
+            - github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/integrations/classic
+            - github.com/cloudwego/eino/compose
+            - github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/evidence
+            - github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/sourcedesign/drawio/icons
+        profilemapping:
+          files:
+            - "**/internal/profilemapping/*.go"
+            - "!**/*_test.go"
+          allow:
+            - $gostd
+            - migration-tool/profile-mapping
+            - github.com/cloudwego/eino/compose
+            - github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/sourcedesign
+            - github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/evidence
+            - github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/integrations/classic
+        landingzoneprovision:
+          files:
+            - "**/internal/landingzoneprovision/*.go"
+            - "!**/*_test.go"
+          allow:
+            - $gostd
+            - github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/landingzone
+            - github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/commandio
+        landingzone:
+          files:
+            - "**/internal/landingzone/*.go"
+            - "!**/*_test.go"
+          allow:
+            - $gostd
+            - github.com/cloudwego/eino/compose
+        landingzonecli:
+          files:
+            - "**/internal/landingzonecli/*.go"
+            - "!**/*_test.go"
+          allow:
+            - $gostd
+            - github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/landingzoneprovision
+            - github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/integrations/terraform
+            - github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/landingzone
+            - github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/targetdesign
+            - github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/commandio
+        targetdesign:
+          files:
+            - "**/internal/targetdesign/*.go"
+            - "!**/*_test.go"
+          allow:
+            - $gostd
+            - github.com/cloudwego/eino/compose
+            - github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/profilemapping
+            - github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/sourcedesign
+            - github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/integrations/classic
+            - gopkg.in/yaml.v3
+        drawio:
+          files:
+            - "**/internal/sourcedesign/drawio/*.go"
+            - "!**/*_test.go"
+          allow:
+            - $gostd
+            - github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/sourcedesign
+            - github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/evidence
+            - github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/integrations/classic
+        model:
+          files:
+            - "**/internal/model/*.go"
+            - "!**/*_test.go"
+          allow:
+            - $gostd
+            - github.com/cloudwego/eino/components/model
+            - github.com/cloudwego/eino-ext/components/model/openai
+    revive:
+      rules:
+        - name: exported
+        - name: error-strings
+        - name: error-naming
+        - name: var-naming
+    nolintlint:
+      require-explanation: true
+      require-specific: true

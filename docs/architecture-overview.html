@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MaaS Migration Agent Architecture Review</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one reading column, summary first, tables for the comparison, one diagram for the proposal. */
+:root{
+  --bg:#f5f6f8; --surface:#ffffff; --ink:#18212b; --muted:#5a6672; --line:#d6dbe1;
+  --accent:#0b5cad;
+  --good:#1c7a4a; --warn:#9a6200; --bad:#b3302a;
+  --good-bg:#e3f3ea; --warn-bg:#fbefd6; --bad-bg:#fbe4e2;
+  --display:"IBM Plex Sans Condensed","Arial Narrow",Arial,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#11161c; --surface:#1a212a; --ink:#e6eaef; --muted:#9aa6b3; --line:#303a46;
+    --accent:#6bb1f5;
+    --good:#63c890; --warn:#e5b454; --bad:#f08a83;
+    --good-bg:#173526; --warn-bg:#3a2e12; --bad-bg:#3d1d1b;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#11161c; --surface:#1a212a; --ink:#e6eaef; --muted:#9aa6b3; --line:#303a46;
+  --accent:#6bb1f5;
+  --good:#63c890; --warn:#e5b454; --bad:#f08a83;
+  --good-bg:#173526; --warn-bg:#3a2e12; --bad-bg:#3d1d1b;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--body)}
+main{max-width:1000px;margin:0 auto;padding:40px 20px 72px;display:flex;flex-direction:column;gap:44px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.2}
+h1{font-size:2.1rem}
+h2{font-size:1.45rem;padding-bottom:8px;border-bottom:2px solid var(--ink)}
+h3{font-size:1.05rem;font-family:var(--body);font-weight:600}
+p{margin:0;max-width:68ch}
+section{display:flex;flex-direction:column;gap:16px}
+.lede{font-size:1.1rem;color:var(--muted)}
+code{font:0.88em var(--mono);background:var(--bg);border:1px solid var(--line);border-radius:3px;padding:1px 4px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.tile{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:4px;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.tile b{font:600 1.7rem var(--display);font-variant-numeric:tabular-nums}
+.tile span{color:var(--muted);font-size:.92rem}
+.tile.good{border-left-color:var(--good)} .tile.warn{border-left-color:var(--warn)} .tile.bad{border-left-color:var(--bad)}
+.scroll{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:4px}
+table{border-collapse:collapse;width:100%;min-width:680px;font-size:.93rem}
+th,td{text-align:left;vertical-align:top;padding:10px 14px;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--muted);font-size:.8rem;text-transform:uppercase;letter-spacing:.04em}
+tr:last-child td{border-bottom:0}
+.pill{display:inline-block;white-space:nowrap;font-size:.78rem;font-weight:600;padding:2px 9px;border-radius:99px}
+.pill.good{background:var(--good-bg);color:var(--good)}
+.pill.warn{background:var(--warn-bg);color:var(--warn)}
+.pill.bad{background:var(--bad-bg);color:var(--bad)}
+figure{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:16px;overflow-x:auto}
+figure svg{display:block;min-width:720px;max-width:100%;height:auto;color:var(--ink)}
+figcaption{color:var(--muted);font-size:.9rem;margin-top:10px;max-width:72ch}
+ul,ol{margin:0;padding-left:1.25em;display:flex;flex-direction:column;gap:8px;max-width:72ch}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.decide{border-left:4px solid var(--accent)}
+.decide .rec{color:var(--accent);font-weight:600}
+.new{stroke-dasharray:5 4}
+.built{stroke:var(--good);stroke-width:2.2}
+</style>
+</head>
+<body>
+<main>
+
+<header style="display:flex;flex-direction:column;gap:12px">
+  <h1>MaaS Migration Agent: code against the architecture document</h1>
+  <p class="lede">The code builds two of the five agents well. The controller, database, approvals, dashboard and migration execution that the document requires do not exist yet. Below is what matches, what is missing, and a proposed design that fills the gap with one Go process and one PostgreSQL database. Nothing has been changed in the code. This page is for your approval.</p>
+</header>
+
+<section>
+  <h2>Where the code stands</h2>
+  <div class="tiles">
+    <div class="tile warn"><b>2 of 5</b><span>agents built: Discovery and Source Design</span></div>
+    <div class="tile good"><b>All pass</b><span>tests in <code>cmd/</code> and <code>internal/</code> (11 packages with tests)</span></div>
+    <div class="tile bad"><b>0</b><span>of these exist: workflow controller, database, approvals, dashboard, execution</span></div>
+    <div class="tile warn"><b>0</b><span>model calls today. The Groq connector is built but nothing uses it</span></div>
+  </div>
+  <p>What exists is careful work: bounded IBM Classic reads, deterministic rules, hashes on inputs and artifacts, credentials kept out of the graph, and safe error codes. It is a strong base for stages one and two. It is a pair of command-line tools, not yet the system the document describes.</p>
+</section>
+
+<section>
+  <h2>Document against code</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Document requires</th><th>Code today</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>Discovery agent: collect inventory, flag missing OS, VLAN and access evidence</td><td><code>internal/discovery</code>, <code>internal/evidence</code>, <code>internal/integrations/classic</code>. Fixed Eino graph, rules only.</td><td><span class="pill good">Aligned</span></td></tr>
+      <tr><td>Source Design agent: describe topology and owner-confirmed dependencies</td><td><code>internal/sourcedesign</code> builds topology and a Draw.io diagram. Owner-confirmed dependencies are not collected; they are left as warnings.</td><td><span class="pill warn">Partial</span></td></tr>
+      <tr><td>Profile Mapping agent</td><td>Not present.</td><td><span class="pill bad">Missing</span></td></tr>
+      <tr><td>Target Design agent, versioned plan for approval</td><td>Not present.</td><td><span class="pill bad">Missing</span></td></tr>
+      <tr><td>Migration Execution agent</td><td>Not present. <code>internal/integrations/mmm</code> can only add and show a cloud user. Job submit and observe exist only in the reference folder <code>rmm/</code>.</td><td><span class="pill bad">Missing</span></td></tr>
+      <tr><td>Workflow controller runs agents in order, checks results, routes corrections</td><td>Two separate commands. An operator runs the second one by hand. No return-for-correction path.</td><td><span class="pill bad">Missing</span></td></tr>
+      <tr><td>PostgreSQL holds workflow progress, plan versions, job references</td><td>Results are JSON files on disk. No database, no driver in <code>go.mod</code>.</td><td><span class="pill bad">Missing</span></td></tr>
+      <tr><td>Human approval bound to reviewer, plan hash, VM order and window</td><td><code>assisted</code> mode saves a pending result but records no decision. The commands default to <code>autonomous</code>, which the README calls temporary test behavior.</td><td><span class="pill bad">Missing</span></td></tr>
+      <tr><td>Interaction layer and dashboard with five agent cards</td><td>No HTTP server. <code>handlers/</code> is reference code from another module and does not build here.</td><td><span class="pill bad">Missing</span></td></tr>
+      <tr><td>Planning agents use the model through a shared backend connection</td><td><code>internal/model</code> has a Groq connector and <code>internal/tools</code> has inventory tools. Neither is wired to a stage.</td><td><span class="pill warn">Partial</span></td></tr>
+      <tr><td>Go code validates outputs, allowlists operations, no model-generated commands</td><td>Strict input parsing, artifact validation, fixed provider calls.</td><td><span class="pill good">Aligned</span></td></tr>
+      <tr><td>Saved result hashes; changed inputs invalidate downstream results</td><td>Input, artifact and rules hashes are computed. Source Design recomputes policy and ignores saved acceptance. Invalidation across later stages has nothing to act on yet.</td><td><span class="pill warn">Partial</span></td></tr>
+      <tr><td>Budgets, bounded retries, circuit breakers</td><td>Deadlines, page and size limits exist. No retries by design. No circuit breaker. No token budget because there are no model calls.</td><td><span class="pill warn">Partial</span></td></tr>
+      <tr><td>Credentials in protected backend storage, never in prompts or saved progress</td><td>API key comes from the environment and stays out of graph inputs and output files.</td><td><span class="pill good">Aligned</span></td></tr>
+      <tr><td>Restart recovery: reload state, check real job status first</td><td>Nothing to restore. Each command is one run.</td><td><span class="pill bad">Missing</span></td></tr>
+      <tr><td>LangSmith tracing with sensitive data removed, optional</td><td>Not present.</td><td><span class="pill bad">Missing</span></td></tr>
+      <tr><td>Rules and prompt templates in files with version history</td><td>Rules file exists with a hash check. The project folder is not a git repository, so there is no history.</td><td><span class="pill warn">Partial</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section>
+  <h2>Problems in the repository itself</h2>
+  <ul>
+    <li><strong>Reference folders cannot build.</strong> <code>models/</code>, <code>services/</code>, <code>handlers/</code> and <code>rmm/</code> import <code>github.com/abdul-manaf-2/maas-lite</code> and packages <code>stores</code> and <code>utils</code> that are not here. They hold the migration worker, request keys and job tracking the document asks for, so they are valuable to port, but today they are dead weight.</li>
+    <li><strong>A second copy of Source Design.</strong> The folder <code>source design/</code> is a separate older module with its own <code>go.mod</code>.</li>
+    <li><strong>No version control.</strong> The folder is not a git repository.</li>
+    <li><strong>The monitoring config is empty.</strong> Every entry under <code>deploy/monitoring/</code>, including <code>prometheus.yaml</code> and <code>loki.yaml</code>, is an empty root-owned directory, not a file.</li>
+    <li><strong>Clutter.</strong> About a hundred <code>:Zone.Identifier</code> files copied over from Windows, and generated outputs such as <code>discovery-new.json</code> in the project root.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Proposed architecture</h2>
+  <p>One Go binary and one PostgreSQL database. No message queue, no cache server, no vector store, no separate frontend build, no container orchestrator. The process holds no state of its own, so a second copy can be started later without redesign.</p>
+  <figure>
+    <svg viewBox="0 0 880 470" role="img" aria-label="A browser talks to one Go binary. Inside it, the HTTP layer hands commands to a workflow controller, which runs five stages one at a time and saves every result to PostgreSQL. Stages reach IBM Classic, the model provider and RackWare MMM only through allowlisted adapters." font-family="IBM Plex Sans, sans-serif" font-size="12" fill="currentColor">
+      <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <g fill="none" stroke="currentColor" stroke-width="1.3">
+        <rect x="250" y="16" width="200" height="40" rx="3"/>
+        <rect x="40" y="96" width="620" height="252" rx="4" stroke-dasharray="2 4"/>
+        <rect x="60" y="124" width="580" height="40" rx="3" class="new"/>
+        <rect x="60" y="190" width="580" height="40" rx="3" class="new"/>
+        <rect x="60" y="256" width="108" height="72" rx="3" class="built"/>
+        <rect x="178" y="256" width="108" height="72" rx="3" class="built"/>
+        <rect x="296" y="256" width="108" height="72" rx="3" class="new"/>
+        <rect x="414" y="256" width="108" height="72" rx="3" class="new"/>
+        <rect x="532" y="256" width="108" height="72" rx="3" class="new"/>
+        <rect x="230" y="402" width="240" height="46" rx="3" class="new"/>
+        <rect x="710" y="216" width="150" height="34" rx="3"/>
+        <rect x="710" y="275" width="150" height="34" rx="3"/>
+        <rect x="710" y="334" width="150" height="34" rx="3"/>
+        <line x1="350" y1="56" x2="350" y2="122" marker-end="url(#arr)"/>
+        <line x1="350" y1="164" x2="350" y2="188" marker-end="url(#arr)"/>
+        <line x1="350" y1="230" x2="350" y2="254" marker-end="url(#arr)"/>
+        <line x1="350" y1="348" x2="350" y2="400" marker-end="url(#arr)"/>
+        <line x1="640" y1="292" x2="708" y2="235" marker-end="url(#arr)"/>
+        <line x1="640" y1="292" x2="708" y2="292" marker-end="url(#arr)"/>
+        <line x1="640" y1="292" x2="708" y2="349" marker-end="url(#arr)"/>
+      </g>
+      <g text-anchor="middle">
+        <text x="350" y="41">Operator and reviewer browser</text>
+        <text x="362" y="92" text-anchor="start">HTTPS, signed session</text>
+        <text x="52" y="114" text-anchor="start" font-weight="600">maasd, one Go binary</text>
+        <text x="350" y="149">HTTP API and server-rendered dashboard</text>
+        <text x="350" y="215">Workflow controller: order, gates, approvals, budgets, rework limit</text>
+        <text x="362" y="247" text-anchor="start">runs one stage at a time</text>
+        <text x="114" y="282" font-weight="600">Discovery</text><text x="114" y="300">rules only</text><text x="114" y="317">built</text>
+        <text x="232" y="282" font-weight="600">Source Design</text><text x="232" y="300">rules only</text><text x="232" y="317">built</text>
+        <text x="350" y="282" font-weight="600">Profile Mapping</text><text x="350" y="300">rules, then model</text><text x="350" y="317">new</text>
+        <text x="468" y="282" font-weight="600">Target Design</text><text x="468" y="300">rules, then model</text><text x="468" y="317">new</text>
+        <text x="586" y="282" font-weight="600">Execution</text><text x="586" y="300">rules only</text><text x="586" y="317">new</text>
+        <text x="362" y="380" text-anchor="start">save result, check row version</text>
+        <text x="350" y="422" font-weight="600">PostgreSQL</text><text x="350" y="439">state, approvals, audit, job references</text>
+        <text x="785" y="200">through allowlisted adapters</text>
+        <text x="785" y="238">IBM Classic API, read</text>
+        <text x="785" y="297">Model provider</text>
+        <text x="785" y="356">RackWare MMM, migrate</text>
+      </g>
+    </svg>
+    <figcaption>Solid green boxes exist today. Dashed boxes are new. Every stage result passes through the controller and is saved before the next stage starts, so a restart resumes from the database and never from memory.</figcaption>
+  </figure>
+
+  <div class="cols">
+    <div class="card">
+      <h3>Why this uses little</h3>
+      <ul>
+        <li>One process to run and one database. Nothing else to deploy or pay for.</li>
+        <li>Three of five stages make no model calls. The two that do send only the facts for the two selected VMs, not the full inventory.</li>
+        <li>The dashboard is Go templates served by the same binary and polls for status. No Node toolchain.</li>
+        <li>Tracing is off unless configured, and a tracing failure never blocks work.</li>
+        <li>One new dependency: a PostgreSQL driver.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Why it still scales</h3>
+      <ul>
+        <li>All state lives in PostgreSQL. The process can be restarted or duplicated freely.</li>
+        <li>The worker claims a workflow with a row lock that skips locked rows, and every update checks a version number. One worker now, as the document says. More workers later is a config change.</li>
+        <li>Each stage sits behind the same small Go interface, so a stage can be swapped or run in parallel later without touching the controller.</li>
+        <li>External calls go through adapters with deadlines and a failure counter. An outage becomes a visible waiting state.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>The five stages</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Stage</th><th>How it decides</th><th>Model use</th><th>Work needed</th></tr></thead>
+    <tbody>
+      <tr><td>Discovery</td><td>Existing rules graph</td><td>None</td><td>Wrap as a stage. Save result to the database as well as a file.</td></tr>
+      <tr><td>Source Design</td><td>Existing rules graph and renderer</td><td>None</td><td>Wrap as a stage. Add a form for owner-confirmed dependencies.</td></tr>
+      <tr><td>Profile Mapping</td><td>A rule table lists the valid compute, storage and network options per VM. The model ranks them and explains. Go rejects anything outside the list.</td><td>Small. Capped tool calls and tokens, at most two rework rounds.</td><td>New package. Uses the existing Groq connector and inventory tools.</td></tr>
+      <tr><td>Target Design</td><td>Go assembles the one-VPC, one-subnet plan and checks zone and capacity. The model drafts assumptions and risks for the reviewer.</td><td>Small. Same caps.</td><td>New package. Output is a hashed, versioned plan.</td></tr>
+      <tr><td>Execution</td><td>Fixed sequence: recheck approval and window, save intent, submit VM A, observe to completion, validate, then VM B.</td><td>None. A model never decides to change infrastructure.</td><td>Port submit, observe and the request-key logic from <code>rmm/</code> and <code>services/migration_workflow.go</code> into <code>internal/</code>.</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section>
+  <h2>What gets saved</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Table</th><th>Holds</th><th>Rule</th></tr></thead>
+    <tbody>
+      <tr><td><code>workflow</code></td><td>Current stage, status, version number, worker claim and heartbeat</td><td>Every update checks the version number</td></tr>
+      <tr><td><code>stage_result</code></td><td>Stage, result version, input hash, result hash, JSON body, findings</td><td>A changed input marks later results stale</td></tr>
+      <tr><td><code>approval</code></td><td>Reviewer, plan hash, VM order, window, decision</td><td>Valid only for the exact plan hash and inside the window</td></tr>
+      <tr><td><code>migration_request</code></td><td>Request key, input hash, saved intent, MMM job reference, observed status</td><td>Unique request key. Unknown outcomes are checked, never resubmitted blindly</td></tr>
+      <tr><td><code>audit_event</code></td><td>Who did what and when</td><td>Insert only</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>Passwords and API keys are never written to these tables. Platform keys stay in the environment. Per-VM source passwords are held in memory for the access check and then dropped.</p>
+</section>
+
+<section>
+  <h2>Where this departs from the document</h2>
+  <ul>
+    <li><strong>Model use is narrower.</strong> The document lets planning agents use the model. I propose it only in Profile Mapping and Target Design. Discovery and Source Design already work without it, and Execution should not depend on it. This is the main cost saving.</li>
+    <li><strong>The controller is plain Go, not an Eino graph.</strong> Eino stays inside each stage, as it is now. The document already says a Go controller manages transitions.</li>
+    <li><strong>LangSmith comes last and stays optional.</strong> Structured logs cover the first release. The Grafana, Loki and Tempo stack under <code>deploy/</code> is left out for now.</li>
+    <li><strong>No autonomous acceptance outside tests.</strong> The server always requires a recorded human decision. The command-line tools keep their current behavior.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Build order</h2>
+  <ol>
+    <li><strong>Clean up.</strong> Start a git repository, remove the Zone.Identifier files, move generated outputs out of the root. No behavior change.</li>
+    <li><strong>State and controller.</strong> PostgreSQL schema, stage interface, controller, wrap the two existing stages. Tests: restart mid-workflow resumes at the same stage.</li>
+    <li><strong>API, sign-in, approvals, dashboard.</strong> Tests: restart at an approval pause, changed plan or expired window cannot start execution.</li>
+    <li><strong>Profile Mapping and Target Design.</strong> First model use. Tests: unsupported mapping gives a specific finding, rework stops at the limit.</li>
+    <li><strong>Execution.</strong> Port the MMM job code. Tests: uncertain submission checks the saved job reference before any new request.</li>
+    <li><strong>Two-VM end-to-end run</strong> against the seven scenarios in section 8 of the document, then optional tracing.</li>
+  </ol>
+  <p>After you approve, each step is implemented through ECC with Sonnet agents, test first, and reviewed before the next step starts.</p>
+</section>
+
+<section>
+  <h2>Decisions I need from you</h2>
+  <div class="cols">
+    <div class="card decide"><h3>1. Where the model is used</h3><p class="rec">Recommended: Profile Mapping and Target Design only.</p><p>The alternative is all five agents as model-driven loops, closer to the document's wording but with higher cost and less predictable results.</p></div>
+    <div class="card decide"><h3>2. The reference folders</h3><p class="rec">Recommended: port what Execution needs into <code>internal/</code>, then delete <code>models/</code>, <code>services/</code>, <code>handlers/</code>, <code>rmm/</code> and <code>source design/</code>.</p><p>The alternative is to keep them untouched as reference.</p></div>
+    <div class="card decide"><h3>3. Dashboard</h3><p class="rec">Recommended: Go templates in the same binary.</p><p>The alternative is a separate React app, which adds a build chain and a second deployable.</p></div>
+    <div class="card decide"><h3>4. Model provider</h3><p class="rec">Recommended: keep the existing Groq connector.</p><p>It speaks the OpenAI-compatible protocol, so another provider is a config change later.</p></div>
+  </div>
+</section>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MaaS agentic workspace</title>
+<style>
+:root{color-scheme:light;--bg:#f4f6f8;--surface:#fff;--surface2:#eef1f5;--ink:#141a22;--ink2:#4a5565;--ink3:#6b7686;--line:#dde2e9;--accent:#1d4ed8;--accent-ink:#fff;--accent-soft:#e6edff;--agent:#0f766e;--agent-soft:#e0f4f1;--ok:#157a3c;--ok-soft:#e1f4e8;--warn:#9a5b00;--warn-soft:#fbefd5;--bad:#b42318;--bad-soft:#fde8e6;--sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0e131a;--surface:#161d27;--surface2:#1d2631;--ink:#e8edf3;--ink2:#aab4c2;--ink3:#8793a3;--line:#2a3544;--accent:#6b9bff;--accent-ink:#0b1220;--accent-soft:#1a2745;--agent:#4fd1c1;--agent-soft:#12302d;--ok:#5fd18a;--ok-soft:#14301f;--warn:#f0b455;--warn-soft:#33260c;--bad:#ff8a80;--bad-soft:#3a1714}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans);display:flex;flex-direction:column}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.top{display:flex;align-items:center;gap:12px;padding:0 16px;height:48px;background:var(--surface);border-bottom:1px solid var(--line);flex:none}
+.top b{font-weight:600}.top span{color:var(--ink3)}
+.pipe{display:flex;gap:4px;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--line);overflow-x:auto;flex:none}
+.pn{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;flex:1 1 0;min-width:130px;color:var(--ink3)}
+.dot{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-size:11px;font-weight:600;flex:none}
+.pn.running{color:var(--agent)}.pn.running .dot{border-color:var(--agent);background:var(--agent-soft)}
+.pn.done{color:var(--ink)}.pn.done .dot{background:var(--ok);border-color:var(--ok);color:#fff}
+.pn.blocked{color:var(--bad)}.pn.blocked .dot{border-color:var(--bad);background:var(--bad-soft)}
+main{flex:1;min-height:0;overflow:auto}
+.chat{max-width:900px;margin:0 auto;padding:20px 16px 24px;display:flex;flex-direction:column;gap:12px}
+.msg{max-width:85%;padding:10px 14px;border-radius:12px;white-space:pre-wrap}
+.user{align-self:flex-end;background:var(--accent);color:var(--accent-ink)}
+.agent{align-self:flex-start;background:var(--surface);border:1px solid var(--line);max-width:100%;width:fit-content}
+.agent>.who{display:block;font-size:12px;font-weight:600;color:var(--agent);margin-bottom:4px}
+.err{border-color:var(--bad);background:var(--bad-soft)}
+.warn{color:var(--warn)}
+table{border-collapse:collapse;font-size:13px;margin-top:6px;white-space:normal}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--ink2);font-weight:600}
+.vmlist{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin:8px 0;white-space:normal}
+.vmlist label{display:flex;gap:8px;padding:6px 10px;border-bottom:1px solid var(--line);cursor:pointer}
+.vmlist label:hover{background:var(--surface2)}
+.mono{font-family:var(--mono);font-size:12.5px;color:var(--ink2)}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:6px 12px;cursor:pointer}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.form{display:grid;grid-template-columns:180px 1fr;gap:6px 10px;align-items:center;margin:8px 0;white-space:normal}
+.form input,.form select{padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+.options{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px;white-space:normal}
+.opt{border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--surface2)}
+.opt img{width:100%;background:#fff;border-radius:6px}
+.composer{flex:none;border-top:1px solid var(--line);background:var(--surface);padding:10px 16px}
+.composer form{max-width:900px;margin:0 auto;display:flex;gap:8px}
+.composer input{flex:1;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;white-space:normal}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<header class="top"><b>MaaS agentic workspace</b><span>Classic → VPC migration</span></header>
+<nav class="pipe" id="pipe" aria-label="Workflow stages"></nav>
+<main id="scroll"><div class="chat" id="chat" aria-live="polite"></div></main>
+<div class="composer"><form id="composer"><input id="text" autocomplete="off" placeholder="Try: start, or: I want to move 2 VMs" aria-label="Message"><button class="btn primary">Send</button></form></div>
+<script>
+"use strict";
+const STAGES=[["discovery","Discovery"],["select","Select VMs"],["source","Source design"],["mapping","Profile mapping"],["target","Target design"],["lz","Landing zone"],["provision","Provision"]];
+const state={stage:{},vms:null,wanted:0,selected:[],busy:false};
+const $=id=>document.getElementById(id);
+
+function el(tag,attrs,...kids){const n=document.createElement(tag);for(const[k,v]of Object.entries(attrs||{})){if(k==="class")n.className=v;else if(k.startsWith("on"))n.addEventListener(k.slice(2),v);else if(v!==false&&v!=null)n.setAttribute(k,v===true?"":v)}for(const k of kids.flat()){if(k!=null)n.append(k instanceof Node?k:String(k))}return n}
+function pipe(){const p=$("pipe");p.replaceChildren();STAGES.forEach(([id,label],i)=>{const s=state.stage[id]||"";p.append(el("div",{class:"pn "+s,"aria-current":s==="running"?"step":false},el("span",{class:"dot"},s==="done"?"✓":s==="blocked"?"!":i+1),label))})}
+function setStage(id,s){state.stage[id]=s;pipe()}
+function scroll(){const m=$("scroll");m.scrollTop=m.scrollHeight}
+function user(text){$("chat").append(el("div",{class:"msg user"},text));scroll()}
+function agent(who,...kids){const m=el("div",{class:"msg agent"},el("span",{class:"who"},who),...kids);$("chat").append(m);scroll();return m}
+function fail(who,e){agent(who,e.message||String(e)).classList.add("err")}
+function link(name,label){return el("a",{href:"/api/artifact/"+encodeURIComponent(name),target:"_blank",rel:"noopener"},label||name)}
+
+async function api(path,body){
+  const r=await fetch("/api/"+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})});
+  const data=await r.json().catch(()=>({error:"Unexpected response ("+r.status+")."}));
+  if(!r.ok)throw new Error(data.error||("Request failed ("+r.status+")."));
+  return data;
+}
+async function step(id,who,fn){
+  setStage(id,"running");state.busy=true;
+  const wait=agent(who,"Working…");
+  try{const out=await fn();wait.remove();return out}
+  catch(e){wait.remove();setStage(id,"blocked");fail(who,e);throw e}
+  finally{state.busy=false}
+}
+
+const WORDS={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10};
+function parseCount(t){const m=t.toLowerCase().match(/\b(\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:vms?|virtual|servers?|machines?|workloads?)\b/);if(!m)return 0;return WORDS[m[1]]||parseInt(m[1],10)}
+
+async function onMessage(text){
+  user(text);
+  if(state.busy){agent("Migration assistant","Please wait for the current stage to finish.");return}
+  const n=parseCount(text);
+  if(/\b(start|begin|discover|run)\b/i.test(text)&&!n){try{await discover()}catch{return}askCount();return}
+  if(n){state.wanted=n;if(!state.vms){try{await discover()}catch{return}}showChecklist();return}
+  agent("Migration assistant","Type \"start\" to run discovery, or tell me how many VMs to move, for example \"I want to move 2 VMs\".");
+}
+
+async function discover(){
+  for(const[id]of STAGES)delete state.stage[id];
+  const d=await step("discovery","Discovery agent",()=>api("discovery"));
+  state.vms=d.vms;
+  setStage("discovery",d.review==="blocked"?"blocked":"done");
+  const counts=Object.entries(d.counts).sort().map(([k,v])=>v+" "+k).join(", ");
+  const msg=agent("Discovery agent","Inventory collected: "+(counts||"no resources")+".\nReview status: "+d.review+(d.blockers?"\nBlockers: "+d.blockers:""),el("div",{class:"row"},link("discovery.json","discovery.json")));
+  if(d.review==="blocked")msg.classList.add("warn");
+}
+function askCount(){if(state.vms)agent("Migration assistant","How many VMs do you want to move? For example: \"I want to move 2 VMs\".")}
+
+function showChecklist(){
+  const n=state.wanted;
+  if(n>state.vms.length){agent("Migration assistant","Discovery found only "+state.vms.length+" VMs.");return}
+  setStage("select","running");
+  const confirm=el("button",{class:"btn primary",disabled:true},"Confirm "+n+" VM"+(n>1?"s":""));
+  const count=el("span",{class:"mono"},"0 / "+n+" selected");
+  const list=el("div",{class:"vmlist",role:"group","aria-label":"Discovered VMs"});
+  const filter=el("input",{placeholder:"Filter by name, datacenter or OS","aria-label":"Filter VMs",style:"width:100%;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface)"});
+  const boxes=state.vms.map(vm=>{
+    const spec=[vm.datacenter||"datacenter unknown",vm.cpu!=null?vm.cpu+" vCPU":null,vm.memory_mb!=null?Math.round(vm.memory_mb/1024)+" GB":null,vm.os||null].filter(Boolean).join(" · ");
+    const cb=el("input",{type:"checkbox",value:vm.key});
+    const row=el("label",{},cb,el("span",{},el("b",{},vm.name||vm.key)," ",el("span",{class:"mono"},spec)));
+    row.dataset.search=(vm.name+" "+spec).toLowerCase();
+    list.append(row);return cb});
+  const update=()=>{const c=boxes.filter(b=>b.checked).length;count.textContent=c+" / "+n+" selected";confirm.disabled=c!==n;boxes.forEach(b=>{b.disabled=!b.checked&&c>=n})};
+  list.addEventListener("change",update);
+  filter.addEventListener("input",()=>{const q=filter.value.toLowerCase();list.querySelectorAll("label").forEach(l=>{l.hidden=!l.dataset.search.includes(q)})});
+  confirm.addEventListener("click",async()=>{
+    const keys=boxes.filter(b=>b.checked).map(b=>b.value);
+    confirm.disabled=true;boxes.forEach(b=>b.disabled=true);
+    try{await api("select",{count:n,keys})}catch(e){setStage("select","blocked");fail("Migration assistant",e);return}
+    state.selected=keys;setStage("select","done");
+    const names=keys.map(k=>(state.vms.find(v=>v.key===k)||{}).name||k);
+    user("Selected: "+names.join(", "));
+    runDesigns();
+  });
+  agent("Migration assistant","Select "+n+" VM"+(n>1?"s":"")+" to migrate:",filter,list,el("div",{class:"row"},confirm,count));
+}
+
+async function runDesigns(){
+  try{
+    const sd=await step("source","Source design agent",()=>api("source-design"));
+    setStage("source",sd.review==="blocked"?"blocked":"done");
+    agent("Source design agent","Source design generated: "+sd.resources+" resources, "+sd.findings+" findings.\nReview status: "+sd.review+(sd.blockers?"\nBlockers: "+sd.blockers:""),el("div",{class:"row"},link("source-design.drawio","Download diagram (.drawio)"),link("source-design.json")));
+    const pm=await step("mapping","Profile mapping agent",()=>api("profile-mapping"));
+    const unresolved=pm.mappings.some(m=>m.status==="unresolved");
+    setStage("mapping",unresolved?"blocked":"done");
+    const name=k=>(state.vms.find(v=>v.key===k)||{}).name||k;
+    const table=el("table",{},el("tr",{},["VM","Source","Status","Target profile","vCPU / RAM"].map(h=>el("th",{},h))),
+      pm.mappings.map(m=>{const r=m.recommendation;return el("tr",{},el("td",{},name(m.resource_kind+":"+m.resource_id)),el("td",{class:"mono"},(m.source_cpu??"?")+" CPU / "+(m.source_memory_mb!=null?Math.round(m.source_memory_mb/1024):"?")+" GB"),el("td",{},m.status),el("td",{class:"mono"},r?r.profile:"—"),el("td",{class:"mono"},r?r.vcpus+" / "+r.ram_gb+" GB":"—"))}));
+    const findings=pm.findings.length?el("div",{class:"warn"},pm.findings.map(f=>el("div",{},name(f.resource_key)+": "+f.message))):null;
+    agent("Profile mapping agent","Recommended VPC profiles for the selected VMs:",table,findings,el("div",{class:"row"},link("profile-mapping.json")));
+    targetForm(pm.classic_datacenter);
+  }catch{}
+}
+
+function field(form,label,input){form.append(el("label",{for:input.id},label),input);return input}
+function targetForm(dc){
+  const f=el("form",{class:"form"});
+  const name=field(f,"Design name",el("input",{id:"td-name",value:"migration-target-draft",required:true}));
+  const access=field(f,"Access",el("select",{id:"td-access"},el("option",{value:"outbound_only"},"Outbound only"),el("option",{value:"inbound_outbound"},"Inbound and outbound")));
+  const dcIn=field(f,"Classic datacenter",el("input",{id:"td-dc",value:dc||"",placeholder:"e.g. tor04",required:true,readonly:!!dc,title:dc?"Observed by discovery; this is where the VMs are now, not the target":false}));
+  const region=field(f,"VPC region",el("input",{id:"td-region",placeholder:"e.g. ca-tor",required:true}));
+  const zone=field(f,"VPC zone",el("input",{id:"td-zone",placeholder:"e.g. ca-tor-1",required:true}));
+  const prefix=field(f,"Address prefix",el("input",{id:"td-prefix",value:"10.240.0.0/16",required:true}));
+  const subnet=field(f,"Subnet CIDR",el("input",{id:"td-subnet",value:"10.240.1.0/24",required:true}));
+  const reviewed=field(f,"Ranges reviewed",el("input",{id:"td-reviewed",type:"checkbox"}));
+  const pubs=state.selected.map(k=>el("input",{type:"checkbox",value:k,id:"pub-"+k}));
+  f.append(el("span",{},"Public workloads"),el("div",{},state.selected.map((k,i)=>el("label",{style:"margin-right:12px"},pubs[i]," ",(state.vms.find(v=>v.key===k)||{}).name||k))));
+  const submit=el("button",{class:"btn primary"},"Generate target design");
+  f.append(el("span"),el("div",{},submit));
+  f.addEventListener("submit",async ev=>{
+    ev.preventDefault();submit.disabled=true;
+    const body={name:name.value.trim(),access:access.value,classic_datacenter:dcIn.value.trim(),region:region.value.trim(),zone:zone.value.trim(),address_prefix:prefix.value.trim(),subnet_cidr:subnet.value.trim(),ranges_reviewed:reviewed.checked,public_workloads:pubs.filter(p=>p.checked).map(p=>p.value)};
+    let td;
+    try{td=await step("target","Target design agent",()=>api("target-design",body))}catch{submit.disabled=false;return}
+    const issues=td.rules.filter(r=>r.status!=="PASS"&&r.status!=="NOT_RUN");
+    if(td.status!=="PASS"){
+      setStage("target","blocked");submit.disabled=false;
+      agent("Target design agent","Target design status: "+td.status+". Correct the form above and generate again.",el("ul",{},issues.map(r=>el("li",{},r.id+" ("+r.status+"): "+r.message)))).classList.add("err");
+      return;
+    }
+    setStage("target","done");
+    f.querySelectorAll("input,select,button").forEach(x=>x.disabled=true);
+    const opts=el("div",{class:"options"},td.options.map(o=>el("div",{class:"opt"},
+      el("b",{},o.id+(o.id===td.recommended?" (recommended)":"")+": "+o.name),
+      el("a",{href:"/api/artifact/"+o.diagram,target:"_blank",rel:"noopener"},el("img",{src:"/api/artifact/"+o.diagram,alt:"Target design diagram "+o.id})),
+      el("div",{class:"mono"},o.workloads.length+" VSI · public gateway "+(o.public_gateway?"yes":"no")),
+      el("div",{class:"row"},el("button",{class:"btn primary",onclick:()=>lzForm(o.id,body)},"Approve "+o.id)))));
+    const warns=(td.warnings||[]).concat(issues.map(r=>r.id+" ("+r.status+"): "+r.message));
+    agent("Target design agent","Target design ready. Review both options and approve one. Approval is a local design confirmation only; it authorizes no cloud operation.",opts,warns.length?el("ul",{class:"warn"},warns.map(w=>el("li",{},w))):null,el("div",{class:"row"},link("report.md"),link("design.json")));
+  });
+  agent("Target design agent",(dc?"Classic datacenter "+dc+" is where the selected VMs run today (from discovery, so it is locked). ":"The selected VMs have no single observed datacenter; enter it only if you have verified it. ")+"Choose the target VPC region and zone yourself; they do not have to match the Classic location.",f);
+}
+
+function lzForm(option,td){
+  if(state.stage.lz==="done"||state.lzOpen)return;
+  state.lzOpen=true;
+  user("Approve "+option);
+  const f=el("form",{class:"form"});
+  f.append(el("span",{},"Target type"),el("span",{class:"mono"},"Autoprovision"));
+  const region=field(f,"Region",el("input",{id:"lz-region",value:td.region,required:true}));
+  const zone=field(f,"Zone",el("input",{id:"lz-zone",value:td.zone,required:true}));
+  const vpc=field(f,"VPC name",el("input",{id:"lz-vpc",value:td.name+"-vpc",required:true}));
+  const subnet=field(f,"Subnet name",el("input",{id:"lz-subnet",value:td.name+"-subnet",required:true}));
+  const sg=field(f,"Security group name",el("input",{id:"lz-sg",value:td.name+"-sg",required:true}));
+  const pub=field(f,"Public IP",el("input",{id:"lz-pub",type:"checkbox"}));
+  const submit=el("button",{class:"btn primary"},"Capture landing-zone request");
+  f.append(el("span"),el("div",{},submit));
+  f.addEventListener("submit",async ev=>{
+    ev.preventDefault();submit.disabled=true;
+    const body={option_id:option,approved:true,request:{target_type:"Autoprovision",region:region.value.trim(),zone:zone.value.trim(),vpc_name:vpc.value.trim(),subnet_name:subnet.value.trim(),security_group_name:sg.value.trim(),public_ip:pub.checked}};
+    let lz;
+    try{lz=await step("lz","Landing zone agent",()=>api("landing-zone",body))}catch{submit.disabled=false;setStage("lz","");return}
+    setStage("lz","done");f.querySelectorAll("input,button").forEach(x=>x.disabled=true);
+    const r=lz.request;
+    agent("Landing zone agent","Landing-zone request captured (status: "+lz.status+", execution: "+lz.execution+").\nVPC "+r.vpc_name+" · subnet "+r.subnet_name+" · security group "+r.security_group_name+" · "+r.region+"/"+r.zone+" · public IP "+(r.public_ip?"yes":"no")+"\nSaved in out/runs/"+lz.run+". Terraform has not run.",el("div",{class:"row"},link("landing-zone-request.json")));
+    if(!lz.provision_enabled)agent("Provisioning agent","Provisioning is disabled: restart the workspace with IBM_API_KEY set to plan and apply from here.");
+    else if(r.public_ip)agent("Provisioning agent","Provisioning creates a closed network only; requests with a public IP are not supported.");
+    else provisionForm(td);
+  });
+  agent("Landing zone agent","Landing-zone inputs for "+option+":",f);
+}
+
+function provisionForm(td){
+  const f=el("form",{class:"form"});
+  const group=field(f,"Existing resource group",el("input",{id:"pv-group",value:"Default",required:true}));
+  const network=field(f,"VPC address prefix",el("input",{id:"pv-network",value:td.address_prefix,required:true}));
+  const subnet=field(f,"Subnet CIDR",el("input",{id:"pv-subnet",value:td.subnet_cidr,required:true}));
+  const submit=el("button",{class:"btn primary"},"Create Terraform plan");
+  f.append(el("span"),el("div",{},submit));
+  f.addEventListener("submit",async ev=>{
+    ev.preventDefault();submit.disabled=true;
+    const body={resource_group:group.value.trim(),network_cidr:network.value.trim(),subnet_cidr:subnet.value.trim()};
+    let plan;
+    try{plan=await step("provision","Provisioning agent",()=>api("lz-plan",body))}catch(e){if(/Invalid request/.test(e.message))submit.disabled=false;return}
+    f.querySelectorAll("input,button").forEach(x=>x.disabled=true);
+    setStage("provision","running");
+    const r=plan.request,p=plan.parameters;
+    const phrase=el("input",{"aria-label":"Approval phrase",placeholder:plan.phrase,style:"flex:1;min-width:280px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);font-family:var(--mono);font-size:12.5px"});
+    const apply=el("button",{class:"btn primary",disabled:true},"Apply");
+    const keep=el("button",{class:"btn"},"Keep plan only");
+    phrase.addEventListener("input",()=>{apply.disabled=phrase.value!==plan.phrase});
+    keep.addEventListener("click",()=>{phrase.disabled=apply.disabled=keep.disabled=true;setStage("provision","");agent("Provisioning agent","Plan saved; creation not approved. Terraform apply was not run.")});
+    apply.addEventListener("click",async()=>{
+      phrase.disabled=apply.disabled=keep.disabled=true;
+      user(phrase.value);
+      try{await step("provision","Provisioning agent",()=>api("lz-apply",{phrase:phrase.value}))}catch{return}
+      setStage("provision","done");
+      agent("Provisioning agent","Landing zone applied. No compute or migration was started.",el("div",{class:"row"},link("terraform-outputs.json"),link("execution-status.json")));
+    });
+    agent("Provisioning agent","Saved Terraform plan\nAccount: "+plan.account_id+"\nRegion: "+r.region+" · Zone: "+r.zone+" · Resource group: "+p.resource_group+"\nVPC: "+r.vpc_name+" · Subnet: "+r.subnet_name+" ("+p.subnet_cidr+") · Security group: "+r.security_group_name+"\nSecurity: closed; no public IP, public gateway, Transit Gateway or compute",
+      el("ul",{},plan.changes.map(c=>el("li",{class:"mono"},"Create: "+c.address))),
+      el("div",{class:"warn"},"No design synchronization or source-range overlap check was performed. Applying creates real, billable IBM Cloud resources."),
+      el("div",{},"To create these resources, type exactly: ",el("code",{class:"mono"},plan.phrase)),
+      el("div",{class:"row"},phrase,apply,keep),
+      el("div",{class:"row"},link("execution-plan.json")));
+  });
+  agent("Provisioning agent","Terraform plan inputs. Planning runs IBM CLI login, terraform init, validate and plan; nothing is created yet.",f);
+}
+
+$("composer").addEventListener("submit",e=>{e.preventDefault();const t=$("text").value.trim();if(!t)return;$("text").value="";onMessage(t)});
+pipe();
+agent("Migration assistant","Welcome. Type \"start\" to run discovery, or say how many VMs to move, for example \"I want to move 2 VMs\".",el("div",{class:"row"},el("button",{class:"btn primary",onclick:()=>onMessage("start")},"Start workflow")));
+</script>
+</body>
+</html>
