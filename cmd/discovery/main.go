@@ -30,6 +30,7 @@ type config struct {
 	apiKey, output           string
 	mode                     string
 	timeout, providerTimeout time.Duration
+	includeSubnets           bool
 }
 
 type command struct {
@@ -54,6 +55,7 @@ func (c command) run(ctx context.Context, args []string) int {
 	flags.DurationVar(&cfg.timeout, "timeout", 10*time.Minute, "Overall execution timeout")
 	flags.DurationVar(&cfg.providerTimeout, "provider-timeout", 30*time.Second, "Provider request timeout")
 	flags.StringVar(&cfg.mode, "mode", "autonomous", "Review mode: autonomous (test default) or assisted")
+	flags.BoolVar(&cfg.includeSubnets, "include-subnets", true, "Collect Classic subnets (Phase-1 default on; discovery-input.collection.include_subnets)")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			flags.SetOutput(c.stdout)
@@ -162,7 +164,7 @@ func category(err error) string {
 }
 
 func composeRunner(ctx context.Context, cfg config) (discoverer, func(), error) {
-	client, err := classic.NewClient(classic.Config{Timeout: cfg.providerTimeout})
+	client, err := classic.NewClient(classic.Config{Timeout: cfg.providerTimeout, IncludeSubnets: cfg.includeSubnets})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -182,7 +184,7 @@ func composeRunner(ctx context.Context, cfg config) (discoverer, func(), error) 
 	if err != nil {
 		return nil, nil, err
 	}
-	service, err := discovery.NewService(discovery.Dependencies{Classic: client, ManagedServices: managed, Analyzer: agent}, discovery.ServiceConfig{Timeout: cfg.timeout, Mode: evidence.Mode(cfg.mode)})
+	service, err := discovery.NewService(discovery.Dependencies{Classic: client, ManagedServices: managed, Analyzer: agent}, discovery.ServiceConfig{Timeout: cfg.timeout, Mode: evidence.Mode(cfg.mode), Retry: discovery.DefaultRetry})
 	if err != nil {
 		return nil, nil, err
 	}

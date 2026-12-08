@@ -1,5 +1,10 @@
 package integrations
 
+import (
+	"errors"
+	"net/http"
+)
+
 // ProviderError contains allowlisted diagnostics, never provider messages.
 // Constructors use Diagnostic to ensure callers cannot add response text.
 type ProviderError struct {
@@ -21,6 +26,7 @@ func Diagnostic(code string) *ProviderError {
 	descriptions := map[string]string{
 		"storage_location_lookup_failed":  "Storage billing locations could not be verified against IBM datacenters",
 		"provider_http_error":             "IBM returned an unsuccessful HTTP response",
+		"provider_unavailable":            "IBM is rate limiting requests or temporarily unavailable",
 		"provider_timeout":                "IBM request timed out",
 		"provider_transport_error":        "IBM request could not be completed",
 		"provider_response_decode_failed": "IBM inventory response could not be decoded; check numeric and relationship field types",
@@ -33,4 +39,14 @@ func Diagnostic(code string) *ProviderError {
 		description = descriptions[code]
 	}
 	return &ProviderError{code: code, description: description, cause: ErrDependency}
+}
+
+// Unavailable upgrades a generic HTTP-status diagnostic to the transient category when the
+// status is a rate limit or server error. Other statuses keep their permanent category.
+func Unavailable(status int, err error) error {
+	var provider *ProviderError
+	if (status == http.StatusTooManyRequests || status >= http.StatusInternalServerError) && errors.As(err, &provider) && provider.Code() == "provider_http_error" {
+		return Diagnostic("provider_unavailable")
+	}
+	return err
 }

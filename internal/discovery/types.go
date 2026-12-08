@@ -50,4 +50,6 @@ type Result struct {
 	RulesEngine    string            `json:"rules_engine,omitempty"`
 	Review         evidence.Review   `json:"review"`
 	RequiresReview bool              `json:"requires_review"`
+	// Attempts lists collection tries with safe categories only; omitted for single-attempt runs.
+	Attempts []Attempt `json:"attempts,omitempty"`
 }

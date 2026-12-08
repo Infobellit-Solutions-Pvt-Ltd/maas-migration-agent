@@ -218,7 +218,7 @@ func (c *Client) request(ctx context.Context, request *http.Request, destination
 	case http.StatusForbidden:
 		return integrations.ErrPermission
 	default:
-		return integrations.Diagnostic("provider_http_error")
+		return integrations.Unavailable(response.StatusCode, integrations.Diagnostic("provider_http_error"))
 	}
 	data, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBytes+1))
 	if err != nil {

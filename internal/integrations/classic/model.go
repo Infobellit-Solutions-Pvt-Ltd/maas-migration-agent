@@ -64,6 +64,7 @@ type Resource struct {
 	ID                string              `json:"id"`
 	Kind              string              `json:"kind"`
 	Name              string              `json:"name,omitempty"`
+	Origin            string              `json:"origin,omitempty"` // empty = discovered; USER = overlay
 	AccountID         int64               `json:"account_id"`
 	OS                string              `json:"os,omitempty"`
 	OSVersion         string              `json:"os_version,omitempty"`
@@ -82,6 +83,26 @@ type Resource struct {
 	CIDR              string              `json:"cidr,omitempty"`
 	CapacityGB        *float64            `json:"capacity_gb,omitempty"`
 	Hardware          *HardwareDetails    `json:"hardware,omitempty"`
+	FirewallRules     []FirewallRule      `json:"firewall_rules,omitempty"`
+}
+
+// FirewallRule is an observed rule of a VLAN or gateway firewall. Free-form
+// notes are never collected; rules are evidence, not converted VPC policy.
+type FirewallRule struct {
+	ID                      string `json:"id"`
+	OrderValue              *int   `json:"order_value,omitempty"`
+	Action                  string `json:"action,omitempty"`
+	Protocol                string `json:"protocol,omitempty"`
+	Version                 *int   `json:"version,omitempty"`
+	Status                  string `json:"status,omitempty"`
+	SourceIPAddress         string `json:"source_ip_address,omitempty"`
+	SourceIPSubnetMask      string `json:"source_ip_subnet_mask,omitempty"`
+	SourceIPCIDR            *int   `json:"source_ip_cidr,omitempty"`
+	DestinationIPAddress    string `json:"destination_ip_address,omitempty"`
+	DestinationIPSubnetMask string `json:"destination_ip_subnet_mask,omitempty"`
+	DestinationIPCIDR       *int   `json:"destination_ip_cidr,omitempty"`
+	DestinationPortStart    *int   `json:"destination_port_start,omitempty"`
+	DestinationPortEnd      *int   `json:"destination_port_end,omitempty"`
 }
 
 // Category records independent inventory completeness.
@@ -98,21 +119,24 @@ type Inventory struct {
 	CollectedAt time.Time  `json:"collected_at"`
 	Resources   []Resource `json:"resources"`
 	Categories  []Category `json:"categories"`
+	// SubnetScope is set only by collections that requested subnets; older files omit it.
+	SubnetScope bool `json:"subnet_scope,omitempty"`
 }
 
-// WithoutSubnets returns the Classic discovery scope without changing the input.
-// Legacy subnet fields remain decodable so saved discovery files can be reused.
+// WithoutSubnets returns the stage scope without changing the input. Snapshots
+// that declare subnet scope keep their subnet facts; older snapshots drop them.
+// Legacy subnet references are always cleared so saved discovery files remain readable.
 func (i Inventory) WithoutSubnets() Inventory {
-	result := Inventory{CollectedAt: i.CollectedAt, Resources: []Resource{}, Categories: []Category{}}
+	result := Inventory{CollectedAt: i.CollectedAt, SubnetScope: i.SubnetScope, Resources: []Resource{}, Categories: []Category{}}
 	for _, resource := range i.Resources {
-		if resource.Kind == "subnet" {
+		if resource.Kind == "subnet" && !i.SubnetScope {
 			continue
 		}
 		resource.SubnetIDs = nil
 		result.Resources = append(result.Resources, resource)
 	}
 	for _, category := range i.Categories {
-		if category.Kind != "subnet" {
+		if category.Kind != "subnet" || i.SubnetScope {
 			result.Categories = append(result.Categories, category)
 		}
 	}
@@ -153,7 +177,11 @@ func InventoryKinds() []string {
 }
 
 // IsInventoryKind reports whether the current collectors support this category.
+// Subnet is accepted as a known kind, but it is required only in subnet-scoped snapshots.
 func IsInventoryKind(kind string) bool {
+	if kind == "subnet" {
+		return true
+	}
 	for _, supported := range InventoryKinds() {
 		if kind == supported {
 			return true

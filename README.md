@@ -2,7 +2,29 @@
 
 Discovery and Source Design use deterministic Go rules and fixed Eino Compose graphs. Discovery reads IBM Classic network/compute/storage inventory and IAM-visible IBM Cloud service-instance metadata; Source Design generates a Draw.io diagram locally. Profile Mapping proposes compute targets from the local workbook catalogs. Target Design compares two VPC networking drafts and produces local SVG diagrams. None of these stages calls an LLM. Go **1.26.5**, Eino **v0.9.22**, and the existing module pins remain unchanged.
 
-There is no database, authenticated approval service, or migration execution. The optional local chat workspace (see [Chat workspace](#chat-workspace)) is a loopback-only UI over the same stages. Optional guided CLI capture records local design confirmation and landing-zone inputs. Explicit `-provision` mode authenticates IBM CLI and prepares a Terraform plan; a separate exact-plan confirmation is required to create a closed network skeleton. The RackWare MMM client, standalone Groq connector, and reusable inventory tools remain separate libraries. Existing distribution documentation under [docs/](docs/README.md) is historical.
+The Phase-1 **orchestration API** (`cmd/orchestration-api`) persists Discovery executions, artifacts, validations, and audit rows in **PostgreSQL** when `DATABASE_URL` is set (see below). The optional local chat workspace (see [Chat workspace](#chat-workspace)) is a loopback-only UI over the same stages. Optional guided CLI capture records local design confirmation and landing-zone inputs. Explicit `-provision` mode authenticates IBM CLI and prepares a Terraform plan; a separate exact-plan confirmation is required to create a closed network skeleton. The RackWare MMM client, standalone Groq connector, and reusable inventory tools remain separate libraries. Existing distribution documentation under [docs/](docs/README.md) is historical.
+
+## Orchestration API (Discovery persistence)
+
+```powershell
+docker compose up -d
+copy .env.example .env   # set DATABASE_URL / IBM_API_KEY in .env
+go run ./cmd/orchestration-api -addr 127.0.0.1:8080   # loads .env from repo root
+# Escape hatch without DB: go run ./cmd/orchestration-api -store memory -addr 127.0.0.1:8080
+```
+
+Migrations embed under `internal/store/migrations/` and apply on startup. Inspect Discovery outcomes:
+
+```text
+GET /v1/projects/{id}/stages/discovery/executions
+GET /v1/projects/{id}/stages/discovery/executions/{eid}
+GET /v1/projects/{id}/stages/discovery/executions/{eid}/result
+GET /v1/projects/{id}/stages/discovery/validation
+GET /v1/projects/{id}/stages/discovery/artifacts
+GET /v1/projects/{id}/history
+```
+
+SQL (optional): `SELECT attempt_no, state, outcome, failure_category, output_artifact_id FROM agent_executions;`
 
 ## Run the stages
 
@@ -29,8 +51,9 @@ Discovery flags:
 | `-timeout` | `10m` | Overall deadline |
 | `-provider-timeout` | `30s` | Provider request timeout |
 | `-output` | `discovery.json` | New full result JSON |
+| `-include-subnets` | `false` | Also collect read-only Classic subnet records and mark the snapshot subnet-scoped |
 
-Both timeouts must be positive. Provider pagination and response-size limits remain bounded. Removed model/tool/token budget flags are rejected. There are no automatic command retries and discovery never calls MMM or starts Source Design.
+Both timeouts must be positive. Provider pagination and response-size limits remain bounded. Removed model/tool/token budget flags are rejected. Transient provider failures (IBM rate limits and 5xx responses, timeouts, and transport errors) are retried up to three attempts with a 2-second, then 4-second backoff, all within the overall `-timeout`; each attempt is recorded in `discovery.json`. Credential, permission, identity-link, limit, invalid-input, and other HTTP-status failures are never retried. Discovery never calls MMM or starts Source Design.
 
 Run Source Design separately:
 
@@ -55,6 +78,8 @@ A local chat UI runs Discovery → VM selection → Source Design → Profile Ma
 
 Discovery runs live when `IBM_API_KEY` is set in the server environment; otherwise it loads `-discovery` (default `discovery.json`). The key never reaches the browser or an artifact. Each run saves `0600` artifacts under `-runs/<timestamp>/` (default `out/runs`). The server binds only to loopback addresses, rejects non-local `Host` headers and non-JSON posts, and runs one stage at a time. Approving a target option in the UI is local design confirmation only and captures the landing-zone request.
 
+Each completed stage records its progress and artifact SHA-256 digests in `run-state.json`, written atomically. After an interruption, `go run ./cmd/workspace -resume out/runs/<timestamp>` reopens the run at its last completed stage after verifying every recorded digest, so completed work is not repeated. A plan or apply that was already attempted is never replayed. If discovery fails permanently, or a required inventory category is incomplete, the run stops for an engineer: `failure.json`, `engineer-handoff.json` and `engineer-handoff.md` are written to its folder, no run stays active, and the UI reports `needs_engineer`. A stopped run cannot be resumed; fix the cause and start a new discovery.
+
 When `IBM_API_KEY` is set, a **Provision** step follows, the same flow as `cmd/landing-zone -provision`:
 - It asks for an existing resource group and the CIDRs, then runs IBM CLI login and Terraform init, validate and plan in `<run>/terraform/`.
 - It shows the plan and applies only after you type the exact phrase `apply <plan sha256>`.
@@ -62,7 +87,7 @@ When `IBM_API_KEY` is set, a **Provision** step follows, the same flow as `cmd/l
 - Each run plans once and applies once. An uncertain apply (`reconciliation_required`) locks the run: check IBM Cloud manually and do not retry.
 - Terraform state is never served to the browser. Destroy is not available from the UI.
 
-Flags: `-terraform-dir` (default `vsi-landing-zone-2`) and `-operation-timeout` (default `10m`).
+Flags: `-terraform-dir` (default `vsi-landing-zone-2`) and `-operation-timeout` (default `10m`). `-resume <run-dir>` reopens a saved run under `-runs` instead of starting a new one.
 
 ## Network and managed-service collection
 
@@ -70,7 +95,7 @@ Flags: `-terraform-dir` (default `vsi-landing-zone-2`) and `-operation-timeout` 
 |---|---|---|
 | Routers | `SoftLayer_Account.getRouters` | Identity, hostname, datacenter, reported owner; provider infrastructure is labeled separately |
 | Gateways | `SoftLayer_Account.getNetworkGateways` | Public/private VLAN references, inside VLANs, hardware members, associated firewall |
-| Firewalls | VLAN `networkVlanFirewall` and gateway `networkFirewall` | Identity, location, VLANs and gateway; no rules or management credentials |
+| Firewalls | VLAN `networkVlanFirewall` and gateway `networkFirewall` | Identity, location, VLANs, gateway, and observed rule metadata (order, action, protocol, ports, source/destination CIDR, status); no rule notes, credentials, or management data |
 | Application delivery controllers | `SoftLayer_Account.getApplicationDeliveryControllers` | Identity, location, management IP and VLAN |
 | Classic load balancers | `SoftLayer_Network_LBaaS_LoadBalancer.getAllObjects` | Identity, location, hostname/address, operating status and reported backend endpoints |
 | Managed services | Resource Controller `GET /v2/resource_instances?type=service_instance` | Instance GUID/CRN, name, cloud account, region, catalog service/plan, group and state |
@@ -109,13 +134,13 @@ Acceptance requires all ten inventory categories (VMs, hardware, VLANs, storage,
 
 Workload access, application dependencies, routing/traffic, and storage attachment verification remain **warnings for later stages**. Inventory collection does not establish them. Findings have `blocker` or `warning` severity.
 
-Placement comes from provider facts. VLANs request datacenters explicitly. Classic subnet collection and subnet relationships are excluded from Discovery and Source Design, including when reading older snapshots. Storage collection requests both `serviceResource.datacenter[id,name]` and `billingItem.location[id,name]`, plus the storage type and explicit `iscsiLuns[id]` references. Billing-location IDs count only if they match `SoftLayer_Location/getDatacenters`; the catalogue is requested once per storage collection, only when there is billing-location evidence to check. The request uses the configured HTTPS endpoint and deadlines, an 8-MiB response limit and a 10,000-entry bound; there are no retries. No billing amounts, passwords or credentials are requested.
+Placement comes from provider facts. VLANs request datacenters explicitly. Classic subnet collection is off by default. With `-include-subnets`, Discovery reads `SoftLayer_Account.getSubnets` read-only and keeps subnet records for Source Design; each subnet must link to a VLAN, and its routing is reported as unverified. Without the flag, subnet records are excluded, including when reading older snapshots. Firewall rules are observed metadata only (at most 1000 per firewall) and are never converted into VPC security groups or ACLs. Storage collection requests both `serviceResource.datacenter[id,name]` and `billingItem.location[id,name]`, plus the storage type and explicit `iscsiLuns[id]` references. Billing-location IDs count only if they match `SoftLayer_Location/getDatacenters`; the catalogue is requested once per storage collection, only when there is billing-location evidence to check. The request uses the configured HTTPS endpoint and deadlines, an 8-MiB response limit and a 10,000-entry bound; there are no retries. No billing amounts, passwords or credentials are requested.
 
 `placement_evidence` retains the verified source and datacenter. Matching service-resource/billing observations agree; service-resource provenance is preferred when both agree. Disagreement produces `placement_conflict`, leaves the datacenter unresolved, and blocks acceptance. Container `storage_volume_ids` reference the separately collected storage LUNs. A container can derive placement only when **all** referenced concrete LUNs are present, belong to the same account, and agree on a datacenter. Each derived `placement_evidence` entry records `source: iscsi_lun` and its `resource_id`. Unknown children, containers referencing containers, cycles, and conflicting observations never establish placement. Saved derived observations are discarded and recomputed from the current referenced facts. The topology draws `storage_volume_membership` edges, not VM attachments.
 
 A failed required catalogue lookup preserves collected storage, marks its category incomplete, and reports `storage_location_lookup_failed`. A non-datacenter billing location does not establish placement. `NAS` and `NAS_CONTAINER` are never exempted solely by name or type. Storage with no verified placement remains unknown. No names or IP ranges are used to invent placement, routers, routes, or attachments.
 
-Classic discovery does not call subnet, routing, or subnet IP-address APIs. It keeps workload IP addresses and observed VLAN membership. Older JSON files remain readable; their subnet records and references are excluded before stage evaluation and diagram generation.
+Classic discovery calls the subnet list only with `-include-subnets`; it never calls routing or subnet IP-address APIs. It keeps workload IP addresses and observed VLAN membership. Older JSON files remain readable; their subnet records and references are excluded before stage evaluation and diagram generation.
 
 Autonomous blockers return exit code `1` **after saving valid results**. The CLI prints bounded blocker-code counts, such as `datacenter_unknown=10, missing_vlan=1`, without resource values. Inspect the saved review, category diagnostics, and findings:
 
@@ -188,7 +213,7 @@ cmd/profile-mapping/              Offline Source Design → Profile Mapping comm
 profile-mapping/                  Reused independent module with embedded workbook catalogs
 ```
 
-Consumer-owned interfaces remain narrow: Discovery consumes `ClassicClient`, `ManagedServiceClient`, and `Analyzer`; Source Design consumes `Builder` and `Renderer`. Pure normalization, hashing, layout and policy functions need no interfaces. The evidence package has no subnet routing/classification rules: its normalization boundary filters legacy subnet records, while current checks cover collection completeness, identities, OS/VLAN evidence, references and placement. The graph receives account identity, copied inventory, and mode; IBM credentials remain outside it. The old discovery-only prompts, skills, snapshot-tool loop and model budgets were removed. Generic tool constructors remain independently testable but are not connected to any current stage.
+Consumer-owned interfaces remain narrow: Discovery consumes `ClassicClient`, `ManagedServiceClient`, and `Analyzer`; Source Design consumes `Builder` and `Renderer`. Pure normalization, hashing, layout and policy functions need no interfaces. The evidence package has no subnet routing/classification rules: it keeps subnet records only for subnet-scoped snapshots (each must link to a VLAN), and checks firewall rule identity, port ranges, and duplicates; current checks cover collection completeness, identities, OS/VLAN evidence, references and placement. The graph receives account identity, copied inventory, and mode; IBM credentials remain outside it. The old discovery-only prompts, skills, snapshot-tool loop and model budgets were removed. Generic tool constructors remain independently testable but are not connected to any current stage.
 
 The complete Discovery composition is:
 
@@ -655,7 +680,7 @@ The request directory gets a fresh `terraform/` workspace with private permissio
 `terraform-outputs.json`. Read `execution-status.json` for current execution state;
 the original capture's `execution_status: not_started` is a capture-time snapshot.
 Never commit these deployment artifacts. The workspace cannot be reused by this CLI.
-There are no automatic retries, rollback, destroy, or resume commands. Interrupted
+There are no automatic retries, rollback, or destroy commands; the workspace `-resume` flag reopens a saved run but never replays plan or apply. Interrupted
 apply is `reconciliation_required`: inspect state and IBM resources before any further
 attempt. A completed apply followed by output-export failure may already have created
 resources; `applied` status must not be treated as permission to replay creation.

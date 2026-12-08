@@ -78,7 +78,11 @@ func Evaluate(ctx context.Context, accountID int64, inventory classic.Inventory,
 	for _, c := range inventory.Categories {
 		categories[c.Kind] = c
 	}
-	for _, kind := range classic.InventoryKinds() {
+	requiredKinds := append([]string{}, classic.InventoryKinds()...)
+	if inventory.SubnetScope {
+		requiredKinds = append(requiredKinds, "subnet")
+	}
+	for _, kind := range requiredKinds {
 		c, exists := categories[kind]
 		if !exists || !c.Complete {
 			add("inventory_incomplete", kind+" collection is incomplete", Blocker, classic.Resource{})
@@ -144,6 +148,11 @@ func Evaluate(ctx context.Context, accountID int64, inventory classic.Inventory,
 			add("access_unverified", "Workload access has not been tested", Warning, r)
 		case "vlan":
 			add("routing_unverified", "Membership does not verify routing or traffic", Warning, r)
+		case "subnet":
+			if len(r.VLANIDs) == 0 {
+				add("missing_vlan", "Observed VLAN membership is required", Blocker, r)
+			}
+			add("routing_unverified", "Subnet membership does not verify routing or traffic", Warning, r)
 		case "managed_service":
 			if r.ManagedService == nil {
 				return nil, Review{}, ErrInvalid

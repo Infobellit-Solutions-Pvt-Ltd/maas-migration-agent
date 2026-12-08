@@ -184,10 +184,14 @@ func readDiscovery(path string) (discovery.Result, error) {
 
 func completeDiscovery(result discovery.Result) bool {
 	categories := result.Inventory.WithoutSubnets().Categories
-	if len(categories) != len(classic.InventoryKinds()) {
+	expected := len(classic.InventoryKinds())
+	if result.Inventory.SubnetScope {
+		expected++
+	}
+	if len(categories) != expected {
 		return false
 	}
-	seen := make(map[string]bool, len(classic.InventoryKinds()))
+	seen := make(map[string]bool, expected)
 	for _, category := range categories {
 		if !classic.IsInventoryKind(category.Kind) {
 			return false

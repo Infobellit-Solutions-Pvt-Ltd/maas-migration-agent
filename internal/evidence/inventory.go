@@ -21,7 +21,8 @@ import (
 var ErrInvalid = errors.New("invalid inventory facts")
 
 // Normalize copies, validates, sorts and reconciles explicit provider facts.
-// Legacy subnets are excluded. Collection time is omitted from canonical facts.
+// Subnets are kept only for snapshots that declare subnet scope; legacy snapshots exclude them.
+// Collection time is omitted from canonical facts.
 func Normalize(ctx context.Context, input classic.Inventory, accountID int64) (classic.Inventory, error) {
 	if err := ctx.Err(); err != nil {
 		return classic.Inventory{}, err

@@ -45,14 +45,16 @@ type Service struct {
 }
 
 // ServiceConfig requires an overall deadline and selects a local test policy.
+// The zero Retry policy makes a single attempt.
 type ServiceConfig struct {
 	Timeout time.Duration
 	Mode    evidence.Mode
+	Retry   RetryPolicy
 }
 
 // NewService requires explicit dependencies and a positive overall deadline.
 func NewService(deps Dependencies, cfg ServiceConfig) (*Service, error) {
-	if deps.Classic == nil || deps.ManagedServices == nil || deps.Analyzer == nil || cfg.Timeout <= 0 || (cfg.Mode != "" && !cfg.Mode.Valid()) {
+	if deps.Classic == nil || deps.ManagedServices == nil || deps.Analyzer == nil || cfg.Timeout <= 0 || (cfg.Mode != "" && !cfg.Mode.Valid()) || !cfg.Retry.valid() {
 		return nil, ErrInvalidInput
 	}
 	return &Service{classic: deps.Classic, managed: deps.ManagedServices, analyzer: deps.Analyzer, cfg: cfg}, nil
@@ -60,13 +62,45 @@ func NewService(deps Dependencies, cfg ServiceConfig) (*Service, error) {
 
 // Discover uses the key only for backend collection, before entering the agent.
 // Always inspect both the result and error: an analysis failure retains inventory.
+// Only transient provider failures are retried, within the one overall deadline.
 func (s *Service) Discover(ctx context.Context, apiKey string) (Result, error) {
+	ctx, cancel := context.WithTimeout(ctx, s.cfg.Timeout)
+	defer cancel()
+	var attempts []Attempt
+	delay := s.cfg.Retry.Backoff
+	for number := 1; ; number++ {
+		result, err := s.attempt(ctx, apiKey)
+		entry := Attempt{Number: number, Outcome: "completed"}
+		if err != nil {
+			entry.Outcome, entry.Category = "stopped", FailureCategory(err)
+		}
+		if err == nil || number >= s.cfg.Retry.attempts() || !retryable(err) || ctx.Err() != nil {
+			return withAttempts(result, s.cfg.Retry, append(attempts, entry)), err
+		}
+		entry.Outcome = "retry"
+		if waitErr := wait(ctx, delay); waitErr != nil {
+			entry.Outcome = "stopped"
+			return withAttempts(result, s.cfg.Retry, append(attempts, entry)), waitErr
+		}
+		attempts = append(attempts, entry)
+		delay *= 2
+	}
+}
+
+// withAttempts records attempt history only when the policy allows retries.
+func withAttempts(result Result, policy RetryPolicy, attempts []Attempt) Result {
+	if policy.attempts() > 1 {
+		result.Attempts = attempts
+	}
+	return result
+}
+
+// attempt runs one collection and analysis pass under the overall deadline set by Discover.
+func (s *Service) attempt(ctx context.Context, apiKey string) (Result, error) {
 	result := Result{RequiresReview: true, AnalysisStatus: AnalysisNotRun, RulesEngine: evidence.RulesEngine, Findings: []Finding{}, Review: evidence.Decide(s.cfg.Mode, "", []Finding{{Severity: evidence.Blocker}})}
 	if strings.TrimSpace(apiKey) == "" || len(apiKey) > 4096 {
 		return result, ErrInvalidInput
 	}
-	ctx, cancel := context.WithTimeout(ctx, s.cfg.Timeout)
-	defer cancel()
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
@@ -193,6 +227,11 @@ func redactInventory(inventory *classic.Inventory, apiKey string) {
 func safeError(ctx context.Context, err error) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+	var timeoutProvider *integrations.ProviderError
+	if errors.As(err, &timeoutProvider) && errors.Is(err, context.DeadlineExceeded) {
+		// A per-request timeout keeps both facts: the deadline category and the provider code used by retries.
+		return errors.Join(context.DeadlineExceeded, timeoutProvider)
 	}
 	for _, category := range []error{context.Canceled, context.DeadlineExceeded, ErrInvalidInput, evidence.ErrInvalid, ErrAnalysis} {
 		if errors.Is(err, category) {
