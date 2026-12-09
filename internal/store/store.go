@@ -64,6 +64,7 @@ type Store interface {
 	UpdateDecision(ctx context.Context, d StageDecision) error
 
 	CreateToolInvocation(ctx context.Context, t ToolInvocation) error
+	ListToolInvocations(ctx context.Context, tenantID, projectID, executionID string) ([]ToolInvocation, error)
 
 	AppendAudit(ctx context.Context, e AuditEvent) error
 	ListAudit(ctx context.Context, tenantID, projectID string) ([]AuditEvent, error)

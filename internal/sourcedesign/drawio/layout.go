@@ -40,6 +40,15 @@ type viewEndpoint struct {
 }
 
 func layout(ctx context.Context, topology sourcedesign.Topology) ([]page, error) {
+	rules, err := loadEmbeddedClassicRules()
+	if err != nil {
+		return nil, err
+	}
+	classicPage, err := buildCleanClassicPage(ctx, topology, rules)
+	if err != nil {
+		return nil, err
+	}
+
 	views, err := sourcedesign.ResourceViews(ctx, topology)
 	if err != nil {
 		return nil, err
@@ -48,26 +57,23 @@ func layout(ctx context.Context, topology sourcedesign.Topology) ([]page, error)
 	for _, r := range topology.Resources {
 		known[sourcedesign.ResourceKey(r)] = r
 	}
-	locations := []map[string]*displayLocation{{}, {}}
+	// Managed-services page keeps the prior section layout.
+	locations := map[string]*displayLocation{}
 	endpoints := map[string][]viewEndpoint{}
 	for _, view := range views {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		r := known[view.ResourceKey]
-		index, locationKey, locationLabel := 0, r.DataCenter, "Datacenter: "+r.DataCenter
-		if r.DataCenter == "" {
-			locationLabel = "Datacenter unknown"
+		if r.ManagedService == nil {
+			continue
 		}
-		if r.ManagedService != nil {
-			index = 1
-			locationKey = r.ManagedService.CloudAccountID + "\x00" + r.ManagedService.Region
-			locationLabel = "Cloud account: " + r.ManagedService.CloudAccountID + "  •  IBM Cloud region: " + unknown(r.ManagedService.Region)
-		}
-		location := locations[index][locationKey]
+		locationKey := r.ManagedService.CloudAccountID + "\x00" + r.ManagedService.Region
+		locationLabel := "Cloud account: " + r.ManagedService.CloudAccountID + "  •  IBM Cloud region: " + unknown(r.ManagedService.Region)
+		location := locations[locationKey]
 		if location == nil {
 			location = &displayLocation{key: locationKey, label: locationLabel, sections: map[string]*displaySection{}}
-			locations[index][locationKey] = location
+			locations[locationKey] = location
 		}
 		sectionKey := displayGroup(r, view)
 		section := location.sections[sectionKey]
@@ -75,53 +81,34 @@ func layout(ctx context.Context, topology sourcedesign.Topology) ([]page, error)
 			section = &displaySection{key: sectionKey, label: sectionLabel(sectionKey), items: []placement{}}
 			location.sections[sectionKey] = section
 		}
-		if strings.HasPrefix(sectionKey, "vlan:") {
-			vlan := known[sectionKey]
-			section.network = strings.ToUpper(vlan.Network)
-			section.label = "VLAN reference " + vlan.ID + " — reported elsewhere"
-			if vlan.DataCenter == r.DataCenter {
-				section.label = vlanLabel(vlan)
-				copy := vlan
-				section.resource = &copy
-			}
-		}
-		if r.Kind != "vlan" {
-			section.items = append(section.items, placement{resource: r, view: view})
-		}
+		section.items = append(section.items, placement{resource: r, view: view})
 	}
-	pages := []page{{ID: "classic-source", Name: "Classic Architecture"}, {ID: "managed-services", Name: "Managed Services"}}
-	for i := range pages {
-		model, err := layoutPage(ctx, pages[i], locations[i], topology, views, endpoints)
-		if err != nil {
-			return nil, err
-		}
-		pages[i].Graph = model
+	managedPage := page{ID: "managed-services", Name: "Managed Services"}
+	model, err := layoutPage(ctx, managedPage, locations, topology, views, endpoints)
+	if err != nil {
+		return nil, err
 	}
-	edges := append([]sourcedesign.Relationship{}, topology.Relationships...)
-	sort.Slice(edges, func(i, j int) bool {
-		a, b := edges[i], edges[j]
-		return a.From+"\x00"+a.To+"\x00"+a.Kind < b.From+"\x00"+b.To+"\x00"+b.Kind
-	})
-	for _, edge := range edges {
+	managedPage.Graph = model
+	for _, edge := range topology.Relationships {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+		if !strings.HasPrefix(edge.From, "managed_service:") && !strings.HasPrefix(edge.To, "managed_service:") {
+			continue
+		}
 		source, target := selectEndpoint(endpoints[edge.From], edge.To), selectEndpoint(endpoints[edge.To], edge.From)
-		if source.id == "" || target.id == "" || source.page != target.page {
-			return nil, sourcedesign.ErrInvalidTopology
-		}
-		index := 0
-		if source.page == "managed-services" {
-			index = 1
-		}
-		color := "#6f6f6f"
-		if r, ok := known[edge.To]; ok && r.Kind == "vlan" {
-			_, color = vlanColors(r.Network)
+		if source.id == "" || target.id == "" || source.page != "managed-services" || target.page != "managed-services" {
+			continue
 		}
 		key := edge.From + "\x00" + edge.To + "\x00" + edge.Kind
-		pages[index].Graph.Cells = append(pages[index].Graph.Cells, cell{ID: cellID("edge", source.page+key), Parent: "1", Edge: "1", Source: source.id, Target: target.id, Relationship: edge.Kind, Value: "Observed " + strings.ReplaceAll(edge.Kind, "_", " "), Style: "html=0;endArrow=none;edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=24;fontSize=9;labelBackgroundColor=#ffffff;strokeWidth=1.5;strokeColor=" + color + ";", Geometry: &geometry{Relative: "1", As: "geometry"}})
+		managedPage.Graph.Cells = append(managedPage.Graph.Cells, cell{
+			ID: cellID("edge", source.page+key), Parent: "1", Edge: "1", Source: source.id, Target: target.id,
+			Relationship: edge.Kind, Value: "Observed " + strings.ReplaceAll(edge.Kind, "_", " "),
+			Style: "html=0;endArrow=none;edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=24;fontSize=9;labelBackgroundColor=#ffffff;strokeWidth=1.5;strokeColor=#6f6f6f;",
+			Geometry: &geometry{Relative: "1", As: "geometry"},
+		})
 	}
-	return pages, nil
+	return []page{classicPage, managedPage}, nil
 }
 
 func layoutPage(ctx context.Context, p page, locations map[string]*displayLocation, topology sourcedesign.Topology, views []sourcedesign.ResourceView, endpoints map[string][]viewEndpoint) (graph, error) {
@@ -222,7 +209,14 @@ func layoutPage(ctx context.Context, p page, locations map[string]*displayLocati
 				}
 				height := labelHeight(label) + 60
 				id := cellID("resource", p.ID+"\x00"+item.view.ResourceKey+"\x00"+item.view.Key)
-				node := vertex(id, sectionID, label, 20+(i%columns)*(nodeWidth+20), cardY, nodeWidth, height, "rounded=1;fillColor=#ffffff;strokeColor=#c6c6c6;spacingTop=60;align=center;")
+				style := "rounded=1;fillColor=#ffffff;strokeColor=#c6c6c6;spacingTop=60;align=center;"
+				if item.resource.Origin == sourcedesign.OriginUSER {
+					style = "rounded=1;fillColor=#fff8e1;strokeColor=#f1c21b;strokeWidth=2;spacingTop=60;align=center;"
+					label = "[USER] " + label
+				} else if highlighted(topology, item.view.ResourceKey) {
+					style = "rounded=1;fillColor=#edf5ff;strokeColor=#0f62fe;strokeWidth=2;spacingTop=60;align=center;"
+				}
+				node := vertex(id, sectionID, label, 20+(i%columns)*(nodeWidth+20), cardY, nodeWidth, height, style)
 				node.ResourceKey, node.ViewKey = item.view.ResourceKey, item.view.Key
 				cells = append(cells, node, resourceIcon(id, id, (nodeWidth-iconSize)/2, 10, item.resource.Kind))
 				endpoints[item.view.ResourceKey] = append(endpoints[item.view.ResourceKey], viewEndpoint{page: p.ID, id: id, view: item.view})
@@ -347,6 +341,15 @@ func vlanColors(network string) (string, string) {
 		return "#edf5ff", "#8d8d8d"
 	}
 }
+
+func highlighted(topology sourcedesign.Topology, resourceKey string) bool {
+	for _, k := range topology.Highlighted {
+		if k == resourceKey {
+			return true
+		}
+	}
+	return false
+}
 func resourceLabel(r classic.Resource) string {
 	lines := []string{strings.ToUpper(r.Kind) + ": " + unknown(r.Name), "ID: " + r.ID}
 	if m := r.ManagedService; m != nil {
@@ -409,11 +412,64 @@ func vertex(id, parent, label string, x, y, width, height int, style string) cel
 }
 
 func labelHeight(label string) int {
-	rows := 0
-	for _, line := range strings.Split(label, "\n") {
-		rows += max(1, (utf8.RuneCountInString(line)+30)/31)
+	_, h := labelSize(label, 11, 220)
+	return h
+}
+
+// labelSize estimates wrapped text dimensions for html=0 Helvetica at fontSize.
+// maxWidth is the text cell width in px; wrapping uses the same budget as card packing.
+func labelSize(label string, fontSize, maxWidth int) (width, height int) {
+	if fontSize < 8 {
+		fontSize = 8
 	}
-	return 20 + rows*15
+	charW := max(5, (fontSize*7)/11)
+	padX := 20
+	if maxWidth < padX+charW {
+		maxWidth = padX + charW*8
+	}
+	cols := max(8, (maxWidth-padX)/charW)
+	rows := 0
+	maxLine := 0
+	for _, line := range strings.Split(label, "\n") {
+		n := utf8.RuneCountInString(line)
+		if n > maxLine {
+			maxLine = n
+		}
+		rows += max(1, (n+cols-1)/cols)
+	}
+	if rows == 0 {
+		rows = 1
+	}
+	lineH := max(14, fontSize+4)
+	height = 10 + rows*lineH
+	width = min(maxWidth, maxLine*charW+padX)
+	if width < 80 {
+		width = 80
+	}
+	return width, height
+}
+
+// softBreakLabel inserts newlines so unbreakable tokens fit within maxChars per line.
+func softBreakLabel(label string, maxChars int) string {
+	if maxChars < 8 {
+		maxChars = 8
+	}
+	var out []string
+	for _, line := range strings.Split(label, "\n") {
+		runes := []rune(line)
+		if len(runes) <= maxChars {
+			out = append(out, line)
+			continue
+		}
+		for len(runes) > maxChars {
+			out = append(out, string(runes[:maxChars]))
+			runes = runes[maxChars:]
+		}
+		if len(runes) > 0 {
+			out = append(out, string(runes))
+		}
+	}
+	return strings.Join(out, "\n")
 }
 
 func unknown(value string) string {

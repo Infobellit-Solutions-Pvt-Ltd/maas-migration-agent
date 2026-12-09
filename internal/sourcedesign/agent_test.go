@@ -95,7 +95,7 @@ func TestGenerateObservedDraft(t *testing.T) {
 	if string(before) != string(after) {
 		t.Fatal("source design modified discovery input")
 	}
-	for _, expected := range []string{"0.25 GB", "0 GB", "not discovered GB", "CPU: 0", "Memory: 4096 MiB", "9007199254740993", "Datacenter unknown", "Awaiting review"} {
+	for _, expected := range []string{"0.25 GB", "0 GB", "not discovered GB", "0 vCPU | 4 GB", "9007199254740993", "Datacenter unknown", "Awaiting review"} {
 		if !strings.Contains(result.Artifact.XML, expected) {
 			t.Errorf("artifact missing preserved fact/annotation %q", expected)
 		}
@@ -437,7 +437,11 @@ func TestResourceCardsUseEmbeddedArchitectureIcons(t *testing.T) {
 			continue
 		}
 		key, exists := resources[cell.Parent]
-		if !exists || seen[cell.Parent] {
+		if !exists {
+			// Decorative Block Storage plates are icon+label siblings without a resource key.
+			continue
+		}
+		if seen[cell.Parent] {
 			t.Fatal("icon must belong to exactly one resource card")
 		}
 		kind, _, _ := strings.Cut(key, ":")
@@ -453,7 +457,7 @@ func TestResourceCardsUseEmbeddedArchitectureIcons(t *testing.T) {
 	if len(seen) != len(views) {
 		t.Fatal("missing resource icons")
 	}
-	if result.Artifact.RendererVersion != "source-design-drawio-v10" {
+	if result.Artifact.RendererVersion != "source-design-drawio-v11" {
 		t.Fatal("renderer version not updated")
 	}
 }

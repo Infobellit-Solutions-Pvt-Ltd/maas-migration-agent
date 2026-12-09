@@ -28,11 +28,12 @@ type DiscoveryRunner interface {
 	Run(ctx context.Context, env stageagent.ExecutionEnvelope) (stageagent.ResultEnvelope, error)
 }
 
-// Orchestrator runs Discovery-stage transitions.
+// Orchestrator runs stage transitions.
 type Orchestrator struct {
-	Store  store.Store
-	Agent  DiscoveryRunner
-	Now    func() time.Time
+	Store         store.Store
+	Agent         DiscoveryRunner
+	SourceDesign  SourceDesignRunner
+	Now           func() time.Time
 }
 
 func (o *Orchestrator) now() time.Time {
@@ -310,10 +311,14 @@ func (o *Orchestrator) completeDiscovery(ctx context.Context, tenantID, projectI
 	st.AcceptedInputArtifactID = st.LatestInputArtifactID
 	st.PauseReason = ""
 	_ = o.Store.UpdateStage(ctx, tenantID, st, st.StateVersion)
-	// Mark Source Design READY
-	if sd, err := o.Store.GetStage(ctx, tenantID, projectID, "SOURCE_DESIGN"); err == nil && sd.State == store.StageNotStarted {
-		sd.State = store.StageReady
-		_ = o.Store.UpdateStage(ctx, tenantID, sd, sd.StateVersion)
+	// Prepare Source Design input and mark READY.
+	if _, err := o.EnsureSourceDesignInput(ctx, tenantID, projectID, art); err == nil {
+		if sd, err := o.Store.GetStage(ctx, tenantID, projectID, stageagent.StageSourceDesign); err == nil {
+			if sd.State == store.StageNotStarted || sd.State == store.StageReady {
+				sd.State = store.StageReady
+				_ = o.Store.UpdateStage(ctx, tenantID, sd, sd.StateVersion)
+			}
+		}
 	}
 	if auto {
 		_ = o.audit(ctx, tenantID, projectID, actorID, "STAGE_AUTO_ACCEPTED", map[string]any{"artifact_id": art.ID})
@@ -321,6 +326,13 @@ func (o *Orchestrator) completeDiscovery(ctx context.Context, tenantID, projectI
 		_ = o.audit(ctx, tenantID, projectID, actorID, "STAGE_APPROVED", map[string]any{"artifact_id": art.ID, "approval_id": approvalID})
 	}
 	_ = o.audit(ctx, tenantID, projectID, actorID, "EXECUTION_COMPLETED", map[string]any{"execution_id": exec.ID})
+	// Autonomous: start Source Design immediately (§13.3).
+	project, _ := o.Store.GetProject(ctx, tenantID, projectID)
+	if project.ExecutionMode == stageagent.ModeAutonomous && o.SourceDesign != nil {
+		if _, err := o.RunSourceDesign(ctx, tenantID, projectID, stageagent.TriggerInitial, actorID, 0); err != nil {
+			_ = o.audit(ctx, tenantID, projectID, actorID, "EXECUTION_FAILED", map[string]any{"stage": stageagent.StageSourceDesign, "error": err.Error()})
+		}
+	}
 	return exec, nil
 }
 
@@ -591,17 +603,10 @@ func (o *Orchestrator) ImportInventory(ctx context.Context, tenantID, projectID 
 	return impArt.ID, inArt.Version, err
 }
 
-// AnswerDecision answers an open stage decision.
+// AnswerDecision answers an open stage decision (Discovery or Source Design).
 func (o *Orchestrator) AnswerDecision(ctx context.Context, tenantID, projectID, decisionID string, expectedVersion int, answer map[string]any, actorID, comment string) error {
 	if err := o.Store.EnsureNotFrozen(ctx, tenantID); err != nil {
 		return err
-	}
-	st, err := o.Store.GetStage(ctx, tenantID, projectID, stageagent.StageDiscovery)
-	if err != nil {
-		return err
-	}
-	if st.StateVersion != expectedVersion {
-		return store.ErrStageVersionMismatch
 	}
 	d, err := o.Store.GetDecision(ctx, tenantID, decisionID)
 	if err != nil {
@@ -609,6 +614,20 @@ func (o *Orchestrator) AnswerDecision(ctx context.Context, tenantID, projectID, 
 	}
 	if d.Status != store.DecisionOpen {
 		return store.ErrConflict
+	}
+
+	// Route by decision stage.
+	sd, sdErr := o.Store.GetStage(ctx, tenantID, projectID, stageagent.StageSourceDesign)
+	if sdErr == nil && d.StageID == sd.ID {
+		return o.AnswerSourceDesignDecision(ctx, tenantID, projectID, sd, d, expectedVersion, answer, actorID, comment)
+	}
+
+	st, err := o.Store.GetStage(ctx, tenantID, projectID, stageagent.StageDiscovery)
+	if err != nil {
+		return err
+	}
+	if st.StateVersion != expectedVersion {
+		return store.ErrStageVersionMismatch
 	}
 	now := o.now()
 	d.Status = store.DecisionAnswered

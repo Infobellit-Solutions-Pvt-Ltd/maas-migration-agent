@@ -93,7 +93,7 @@ func TestPresentationPagesViewsAndMembershipEndpoints(t *testing.T) {
 	if len(result.Topology.Resources) != 7 {
 		t.Fatal("views changed canonical resource count")
 	}
-	for _, text := range []string{"IBM Public Network / Internet — context", "IBM Private Network / Backbone — context", "Same resource", "#1192e8", "#198038", "Datacenter unknown"} {
+	for _, text := range []string{"IBM Public Network / Internet", "IBM Private Network / Backbone", "Same resource", "#1192e8", "#198038", "Datacenter unknown"} {
 		if !strings.Contains(result.Artifact.XML, text) {
 			t.Fatalf("missing presentation feature %s", text)
 		}

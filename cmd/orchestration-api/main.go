@@ -86,9 +86,9 @@ func main() {
 		fmt.Fprintln(os.Stderr, "discovery agent:", err)
 		os.Exit(2)
 	}
-	orch, _, _ := orchestrator.WireDiscovery(st, toolgateway.DiscoveryDeps{
-		Classic: classicClient,
-		Managed: managed,
+	orch, _, _, _ := orchestrator.WireOrchestration(st, toolgateway.DiscoveryDeps{
+		Classic:  classicClient,
+		Managed:  managed,
 		Analyzer: agent,
 		// SoftLayer LIVE only when IBM_API_KEY is set; without it LIVE ValidateAccount fails ACCESS/EXCEPTION.
 		// File import (POST .../discovery/import-file) does not need the key.
@@ -99,7 +99,7 @@ func main() {
 			}
 			return key, nil
 		},
-	})
+	}, toolgateway.SourceDesignDeps{})
 	srv := api.NewServer(st, orch)
 	httpSrv := &http.Server{Addr: *addr, Handler: srv.Mux, ReadHeaderTimeout: 10 * time.Second}
 

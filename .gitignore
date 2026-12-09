@@ -1,6 +1,7 @@
 .env
 .env.*
 !.env.example
+.exe
 
 /discovery.json
 /source-design.json

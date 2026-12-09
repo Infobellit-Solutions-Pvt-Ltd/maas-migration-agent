@@ -31,10 +31,11 @@ type AgentDependencies struct {
 
 // AgentConfig requires explicit positive execution and output limits.
 type AgentConfig struct {
-	Mode         evidence.Mode
-	Timeout      time.Duration
-	MaxResources int
-	MaxXMLBytes  int
+	Mode          evidence.Mode
+	Timeout       time.Duration
+	MaxResources  int
+	MaxXMLBytes   int
+	SelectedVMIDs []string // when set, Classic diagram renders only this neighborhood
 }
 
 // Agent orchestrates a fixed, synchronous graph with no model or external tools.
@@ -106,6 +107,12 @@ func NewAgent(ctx context.Context, deps AgentDependencies, cfg AgentConfig) (*Ag
 		work.result.RequiresReview = review.Status != evidence.Accepted
 		work.result.Topology.Findings = append([]Finding{}, findings...)
 		work.result.Topology.Review = review
+		if len(cfg.SelectedVMIDs) > 0 {
+			selected := append([]string(nil), cfg.SelectedVMIDs...)
+			work.result.SelectedVMIDs = selected
+			work.result.Topology.SelectedVMIDs = append([]string(nil), selected...)
+			work.result.Topology.Highlighted = HighlightKeys(work.inventory, selected)
+		}
 		return work, nil
 	}
 	render := func(ctx context.Context, work *stageWork) (*stageWork, error) {

@@ -453,7 +453,7 @@ func (m *Memory) LatestValidation(_ context.Context, tenantID, stageID string) (
 	found := false
 	for _, v := range m.validations {
 		if v.TenantID == tenantID && v.StageID == stageID {
-			if !found || v.CreatedAt.After(best.CreatedAt) {
+			if !found || v.CreatedAt.After(best.CreatedAt) || (v.CreatedAt.Equal(best.CreatedAt) && v.ID > best.ID) {
 				best = v
 				found = true
 			}
@@ -529,6 +529,22 @@ func (m *Memory) CreateToolInvocation(_ context.Context, t ToolInvocation) error
 	}
 	m.tools = append(m.tools, t)
 	return nil
+}
+
+func (m *Memory) ListToolInvocations(_ context.Context, tenantID, projectID, executionID string) ([]ToolInvocation, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []ToolInvocation{}
+	for _, t := range m.tools {
+		if t.TenantID != tenantID || t.ProjectID != projectID {
+			continue
+		}
+		if executionID != "" && t.ExecutionID != executionID {
+			continue
+		}
+		out = append(out, t)
+	}
+	return out, nil
 }
 
 func (m *Memory) AppendAudit(_ context.Context, e AuditEvent) error {

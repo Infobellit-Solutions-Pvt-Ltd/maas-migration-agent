@@ -17,7 +17,7 @@ func RegisterPlatformTools(g *Gateway, s store.Store) {
 	g.Register(ToolSpec{
 		Name: "context.get", SideEffect: SideEffectReadOnly,
 		Profiles: []string{stageagent.ProfilePlatformStage},
-		Agents:   []string{stageagent.AgentDiscovery},
+		Agents:   []string{stageagent.AgentDiscovery, stageagent.AgentSourceDesign},
 		MaxRuntime: 5 * time.Second, MaxOutputBytes: 1 << 20,
 		Handler: func(ctx context.Context, req Request) (any, error) {
 			var args struct {
@@ -53,7 +53,7 @@ func RegisterPlatformTools(g *Gateway, s store.Store) {
 	g.Register(ToolSpec{
 		Name: "artifact.read", SideEffect: SideEffectReadOnly,
 		Profiles: []string{stageagent.ProfilePlatformStage},
-		Agents:   []string{stageagent.AgentDiscovery},
+		Agents:   []string{stageagent.AgentDiscovery, stageagent.AgentSourceDesign},
 		MaxRuntime: 10 * time.Second, MaxOutputBytes: 64 << 20,
 		Handler: func(ctx context.Context, req Request) (any, error) {
 			var args struct {
@@ -79,32 +79,44 @@ func RegisterPlatformTools(g *Gateway, s store.Store) {
 			if a.ProjectID != req.ProjectID {
 				return nil, ErrRejected
 			}
-			return map[string]any{
+			out := map[string]any{
 				"artifact_id": a.ID,
 				"kind":        a.Kind,
 				"version":     a.Version,
 				"sha256":      a.SHA256,
 				"schema_name": a.SchemaName,
-				"payload":     json.RawMessage(a.PayloadJSON),
 				"sensitivity": a.Sensitivity,
-			}, nil
+				"content_type": a.ContentType,
+			}
+			if len(a.PayloadJSON) > 0 {
+				out["payload"] = json.RawMessage(a.PayloadJSON)
+			}
+			if len(a.PayloadBytes) > 0 {
+				out["payload_text"] = string(a.PayloadBytes)
+			}
+			return out, nil
 		},
 	})
 
 	g.Register(ToolSpec{
 		Name: "artifact.write", SideEffect: SideEffectDBWriteScoped,
 		Profiles: []string{stageagent.ProfilePlatformStage},
-		Agents:   []string{stageagent.AgentDiscovery},
+		Agents:   []string{stageagent.AgentDiscovery, stageagent.AgentSourceDesign},
 		MaxRuntime: 15 * time.Second, MaxOutputBytes: 1 << 20,
 		Handler: func(ctx context.Context, req Request) (any, error) {
 			var args struct {
-				Kind        string          `json:"kind"`
-				SchemaName  string          `json:"schema_name"`
-				Sensitivity string          `json:"sensitivity"`
-				Origin      string          `json:"origin"`
-				Payload     json.RawMessage `json:"payload"`
+				Kind         string          `json:"kind"`
+				SchemaName   string          `json:"schema_name"`
+				Sensitivity  string          `json:"sensitivity"`
+				Origin       string          `json:"origin"`
+				ContentType  string          `json:"content_type"`
+				Payload      json.RawMessage `json:"payload"`
+				PayloadText  string          `json:"payload_text"`
 			}
-			if err := json.Unmarshal(req.Arguments, &args); err != nil || args.Kind == "" || len(args.Payload) == 0 {
+			if err := json.Unmarshal(req.Arguments, &args); err != nil || args.Kind == "" {
+				return nil, ErrInvalidArgs
+			}
+			if len(args.Payload) == 0 && args.PayloadText == "" {
 				return nil, ErrInvalidArgs
 			}
 			if args.Sensitivity == "" {
@@ -113,7 +125,24 @@ func RegisterPlatformTools(g *Gateway, s store.Store) {
 			if args.Origin == "" {
 				args.Origin = store.OriginAgent
 			}
-			sum := sha256.Sum256(args.Payload)
+			var digest []byte
+			var payloadJSON json.RawMessage
+			var payloadBytes []byte
+			contentType := args.ContentType
+			if args.PayloadText != "" {
+				payloadBytes = []byte(args.PayloadText)
+				digest = payloadBytes
+				if contentType == "" {
+					contentType = "application/xml"
+				}
+			} else {
+				payloadJSON = args.Payload
+				digest = args.Payload
+				if contentType == "" {
+					contentType = "application/json"
+				}
+			}
+			sum := sha256.Sum256(digest)
 			sha := hex.EncodeToString(sum[:])
 			ver, err := s.NextArtifactVersion(ctx, req.ProjectID, args.Kind)
 			if err != nil {
@@ -126,9 +155,11 @@ func RegisterPlatformTools(g *Gateway, s store.Store) {
 				ProjectID:            req.ProjectID,
 				Kind:                 args.Kind,
 				Version:              ver,
+				ContentType:          contentType,
 				SHA256:               sha,
 				SchemaName:           args.SchemaName,
-				PayloadJSON:          args.Payload,
+				PayloadJSON:          payloadJSON,
+				PayloadBytes:         payloadBytes,
 				Sensitivity:          args.Sensitivity,
 				Origin:               args.Origin,
 				CreatedByExecutionID: req.ExecutionID,

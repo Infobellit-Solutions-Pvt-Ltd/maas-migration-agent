@@ -766,6 +766,34 @@ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
 	return mapPGErr(err)
 }
 
+func (p *Postgres) ListToolInvocations(ctx context.Context, tenantID, projectID, executionID string) ([]ToolInvocation, error) {
+	q := `
+SELECT id::text, tenant_id::text, project_id::text, execution_id::text, agent_id, tool_name, profile, status,
+  payload_sha256, COALESCE(payload_ref,''), COALESCE(result_ref,''), COALESCE(error_code,''), duration_ms, started_at
+FROM tool_invocations WHERE tenant_id=$1 AND project_id=$2`
+	args := []any{tenantID, projectID}
+	if executionID != "" {
+		q += ` AND execution_id=$3`
+		args = append(args, executionID)
+	}
+	q += ` ORDER BY started_at ASC`
+	rows, err := p.pool.Query(ctx, q, args...)
+	if err != nil {
+		return nil, mapPGErr(err)
+	}
+	defer rows.Close()
+	out := []ToolInvocation{}
+	for rows.Next() {
+		var t ToolInvocation
+		if err := rows.Scan(&t.ID, &t.TenantID, &t.ProjectID, &t.ExecutionID, &t.AgentID, &t.ToolName, &t.Profile, &t.Status,
+			&t.PayloadSHA256, &t.PayloadRef, &t.ResultRef, &t.ErrorCode, &t.DurationMS, &t.StartedAt); err != nil {
+			return nil, mapPGErr(err)
+		}
+		out = append(out, t)
+	}
+	return out, mapPGErr(rows.Err())
+}
+
 func (p *Postgres) AppendAudit(ctx context.Context, e AuditEvent) error {
 	if e.CreatedAt.IsZero() {
 		e.CreatedAt = time.Now().UTC()

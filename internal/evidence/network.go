@@ -90,7 +90,10 @@ func validPort(port *int) bool {
 
 func validAttachment(source string, ref classic.ResourceReference) bool {
 	switch source + "/" + ref.Relation + "/" + ref.Kind {
-	case "vlan/primary_router/router", "vlan/attached_gateway/gateway", "vlan/protected_by/firewall", "gateway/protected_by/firewall", "gateway/gateway_member/hardware", "gateway/gateway_inside_vlan/vlan", "firewall/firewall_gateway/gateway":
+	case "vlan/primary_router/router", "vlan/attached_gateway/gateway", "vlan/protected_by/firewall", "gateway/protected_by/firewall", "gateway/gateway_member/hardware", "gateway/gateway_inside_vlan/vlan", "firewall/firewall_gateway/gateway",
+		// Source Design overlay may record VM↔storage attachments that Classic cannot discover.
+		"storage/attached_to/vm", "storage/attached_to/virtual_guest", "storage/attached_to/hardware",
+		"vm/attached_to/storage", "virtual_guest/attached_to/storage", "hardware/attached_to/storage":
 		return true
 	default:
 		return false

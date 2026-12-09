@@ -125,7 +125,10 @@ func TestAutonomousDiscoveryHandoff(t *testing.T) {
 		t.Fatalf("handoffs=%+v", handoffs)
 	}
 	sd, _ := mem.GetStage(t.Context(), tenantID, projectID, "SOURCE_DESIGN")
-	if sd.State != store.StageReady {
+	// Autonomous Discovery accept auto-starts Source Design; expect READY (if SD agent absent) or a terminal/running SD state.
+	switch sd.State {
+	case store.StageReady, store.StageCompleted, store.StageAwaitingApproval, store.StageAwaitingInput, store.StageValidationFailed, store.StageFailed, store.StageRunning:
+	default:
 		t.Fatalf("source design state %s", sd.State)
 	}
 }

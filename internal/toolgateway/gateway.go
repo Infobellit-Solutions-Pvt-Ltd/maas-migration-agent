@@ -227,10 +227,10 @@ func profileAllows(spec ToolSpec, profile string) bool {
 			return true
 		}
 	}
-	// Discovery agent ceiling is discovery-readonly ∪ platform-stage.
-	if profile == stageagent.ProfileDiscoveryReadonly {
+	// Stage agent ceilings are <stage>-readonly ∪ platform-stage.
+	if profile == stageagent.ProfileDiscoveryReadonly || profile == stageagent.ProfileDesignReadonly {
 		for _, p := range spec.Profiles {
-			if p == stageagent.ProfileDiscoveryReadonly || p == stageagent.ProfilePlatformStage {
+			if p == profile || p == stageagent.ProfilePlatformStage {
 				return true
 			}
 		}
