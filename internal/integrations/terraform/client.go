@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -132,14 +131,7 @@ func (c *Client) run(ctx context.Context, dir, binary string, args []string, cap
 		}
 	}
 	cmd.Env = append(cmd.Env, "IC_API_KEY="+c.key, "IBMCLOUD_API_KEY="+c.key, "IBMCLOUD_HOME="+c.home, "IBMCLOUD_VERSION_CHECK=false", "IBMCLOUD_COLOR=false", "TF_IN_AUTOMATION=1", "CHECKPOINT_DISABLE=1")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error {
-		if cmd.Process != nil {
-			return syscall.Kill(-cmd.Process.Pid, syscall.SIGINT)
-		}
-		return nil
-	}
-	cmd.WaitDelay = 7 * time.Second
+	configureProcess(cmd)
 	out := &limitedBuffer{limit: c.limit}
 	cmd.Stdout = io.Discard
 	cmd.Stderr = io.Discard
@@ -163,7 +155,7 @@ func (c *Client) run(ctx context.Context, dir, binary string, args []string, cap
 		case <-done:
 			return
 		case <-timer.C:
-			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			forceKill(cmd)
 		}
 	}()
 	err := cmd.Wait()

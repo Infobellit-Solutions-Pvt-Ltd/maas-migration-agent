@@ -1,0 +1,1067 @@
+// Package store persists Orchestrator project context, executions, artifacts,
+// handoffs, Guided stage approvals, validations, and audit history in PostgreSQL.
+package store
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/migrations"
+)
+
+// ErrNotFound is returned when a tenant-scoped row is missing.
+var ErrNotFound = errors.New("not found")
+
+// Store is a PostgreSQL-backed Orchestrator store.
+type Store struct {
+	pool *pgxpool.Pool
+	q    querier
+}
+
+type querier interface {
+	Exec(ctx context.Context, sql string, arguments ...any) (pgconnCommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// pgconnCommandTag is the subset of pgconn.CommandTag used by this package.
+type pgconnCommandTag interface {
+	RowsAffected() int64
+}
+
+type poolQuerier struct{ pool *pgxpool.Pool }
+
+func (p poolQuerier) Exec(ctx context.Context, sql string, arguments ...any) (pgconnCommandTag, error) {
+	return p.pool.Exec(ctx, sql, arguments...)
+}
+func (p poolQuerier) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	return p.pool.Query(ctx, sql, args...)
+}
+func (p poolQuerier) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	return p.pool.QueryRow(ctx, sql, args...)
+}
+
+type txQuerier struct{ tx pgx.Tx }
+
+func (t txQuerier) Exec(ctx context.Context, sql string, arguments ...any) (pgconnCommandTag, error) {
+	return t.tx.Exec(ctx, sql, arguments...)
+}
+func (t txQuerier) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	return t.tx.Query(ctx, sql, args...)
+}
+func (t txQuerier) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	return t.tx.QueryRow(ctx, sql, args...)
+}
+
+// Open connects, verifies connectivity, and applies migrations.
+func Open(ctx context.Context, databaseURL string) (*Store, error) {
+	if strings.TrimSpace(databaseURL) == "" {
+		return nil, errors.New("database connection string is required")
+	}
+	cfg, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		return nil, errors.New("configure database: invalid MAAS_DATABASE_URL")
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("open database: %w", err)
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ping database: %w", err)
+	}
+	s := &Store{pool: pool, q: poolQuerier{pool: pool}}
+	if err := s.Migrate(ctx); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+// Close releases the pool.
+func (s *Store) Close() {
+	if s != nil && s.pool != nil {
+		s.pool.Close()
+	}
+}
+
+// Ping checks database connectivity for health probes.
+func (s *Store) Ping(ctx context.Context) error {
+	if s == nil || s.pool == nil {
+		return errors.New("store is closed")
+	}
+	return s.pool.Ping(ctx)
+}
+
+const migrateLock int64 = 0x4D4141534D4947 // MAASMIG
+
+// Migrate applies the embedded orchestration schema under a session advisory lock.
+func (s *Store) Migrate(ctx context.Context) error {
+	var last error
+	for attempt := 0; attempt < 8; attempt++ {
+		last = s.migrateOnce(ctx)
+		if last == nil || !retryableMigrate(last) {
+			return last
+		}
+		time.Sleep(time.Duration(attempt+1) * 50 * time.Millisecond)
+	}
+	return last
+}
+
+func (s *Store) migrateOnce(ctx context.Context) error {
+	conn, err := s.pool.Acquire(ctx)
+	if err != nil {
+		return fmt.Errorf("migrate database: %w", err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock($1)", migrateLock); err != nil {
+		return fmt.Errorf("migrate database: %w", err)
+	}
+	defer func() {
+		_, _ = conn.Exec(context.Background(), "SELECT pg_advisory_unlock($1)", migrateLock)
+	}()
+	var ready bool
+	if err := conn.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM information_schema.tables
+			WHERE table_schema = 'public' AND table_name = 'schema_migrations'
+		)`).Scan(&ready); err != nil {
+		return fmt.Errorf("migrate database: %w", err)
+	}
+	for _, step := range []struct {
+		version string
+		sql     string
+	}{
+		{"001_orchestration", migrations.SQL},
+		{"002_rbac_escalation", migrations.SQLRBAC},
+	} {
+		if ready {
+			var applied bool
+			if err := conn.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = $1)`, step.version).Scan(&applied); err != nil {
+				return fmt.Errorf("migrate database: %w", err)
+			}
+			if applied {
+				continue
+			}
+		}
+		results, err := conn.Conn().PgConn().Exec(ctx, step.sql).ReadAll()
+		if err != nil {
+			return fmt.Errorf("migrate database: %w", err)
+		}
+		for _, result := range results {
+			if result.Err != nil {
+				return fmt.Errorf("migrate database: %w", result.Err)
+			}
+		}
+		if _, err := conn.Exec(ctx, `INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING`, step.version); err != nil {
+			return fmt.Errorf("migrate database: %w", err)
+		}
+		ready = true
+	}
+	return nil
+}
+
+func retryableMigrate(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "deadlock") || strings.Contains(msg, "duplicate key") || strings.Contains(msg, "tuple concurrently updated")
+}
+
+// InTx runs fn inside one transaction. Nested calls reuse the current transaction.
+func (s *Store) InTx(ctx context.Context, fn func(*Store) error) error {
+	if _, ok := s.q.(txQuerier); ok {
+		return fn(s)
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	inner := &Store{pool: s.pool, q: txQuerier{tx: tx}}
+	if err := fn(inner); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// Tenant is a tenant row.
+type Tenant struct {
+	ID            string
+	Status        string
+	PolicyVersion string
+}
+
+// Project is durable two-VM migration context.
+type Project struct {
+	ID             string
+	TenantID       string
+	Name           string
+	Status         string
+	ExecutionMode  string
+	ProjectVersion int
+	SourceVMIDs    []string
+	TargetRegion   string
+	TargetZone     string
+	AccountRef     string
+	CreatedBy      string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+// VM is one selected migration VM.
+type VM struct {
+	ID             string
+	TenantID       string
+	ProjectID      string
+	SourceVMID     string
+	TargetVSIID    *string
+	LifecycleState string
+}
+
+// Stage is one of the five workflow stages.
+type Stage struct {
+	ID                       string
+	TenantID                 string
+	ProjectID                string
+	StageType                string
+	State                    string
+	StateVersion             int
+	CurrentExecutionID       *string
+	AcceptedOutputArtifactID *string
+}
+
+// Execution is one agent run.
+type Execution struct {
+	ID                string
+	TenantID          string
+	ProjectID         string
+	StageID           string
+	AgentID           string
+	WorkflowType      string
+	AttemptNo         int
+	Trigger           string
+	State             string
+	InputRefs         []string
+	OutputArtifactID  *string
+	OutputSHA256      *string
+	OutputSchema      *string
+	Outcome           *string
+	Blockers          json.RawMessage
+	Warnings          json.RawMessage
+	Summary           *string
+	FailureCategory   *string
+	ValidationVerdict *string
+	Error             json.RawMessage
+	FencingToken      int64
+	StartedAt         time.Time
+	CompletedAt       *time.Time
+}
+
+// Artifact is an immutable versioned payload.
+type Artifact struct {
+	ID                   string
+	TenantID             string
+	ProjectID            string
+	Kind                 string
+	Version              int
+	ContentType          string
+	SHA256               string
+	SchemaName           string
+	PayloadJSON          json.RawMessage
+	PayloadBytes         []byte
+	Sensitivity          string
+	Origin               string
+	ParentArtifactID     *string
+	CreatedByExecutionID *string
+	CreatedAt            time.Time
+}
+
+// WriteArtifact inserts the next immutable artifact version.
+type WriteArtifact struct {
+	TenantID             string
+	ProjectID            string
+	Kind                 string
+	ContentType          string
+	SchemaName           string
+	Payload              []byte
+	Sensitivity          string
+	Origin               string
+	ParentArtifactID     *string
+	CreatedByExecutionID *string
+}
+
+// Handoff pins an accepted artifact for a downstream consumer.
+type Handoff struct {
+	ID                string
+	TenantID          string
+	ProjectID         string
+	FromStage         string
+	ToStage           string
+	SourceExecutionID string
+	ArtifactID        string
+	ArtifactVersion   int
+	ArtifactSHA256    string
+	ContractSchema    string
+	ValidationStatus  string
+	StageApprovalID   *string
+	Status            string
+	Selections        json.RawMessage
+	CreatedAt         time.Time
+}
+
+// Approval is a Guided stage approval or an ACTION approval of one exact artifact version.
+type Approval struct {
+	ID             string
+	TenantID       string
+	ProjectID      string
+	ApprovalType   string
+	StageType      string
+	Action         string
+	ResourceScope  json.RawMessage
+	PayloadVersion int
+	PayloadSHA256  string
+	ArtifactID     string
+	ApproverUserID string
+	Status         string
+	CreatedAt      time.Time
+}
+
+// Validation is one stage validation report.
+type Validation struct {
+	ID               string
+	TenantID         string
+	ProjectID        string
+	StageID          string
+	ExecutionID      string
+	ArtifactID       string
+	ArtifactSHA256   string
+	ValidatorVersion string
+	PolicyVersion    string
+	Verdict          string
+	Acceptance       string
+	Report           json.RawMessage
+	CreatedAt        time.Time
+}
+
+// AuditEvent is one append-only history row.
+type AuditEvent struct {
+	ID            string
+	TenantID      string
+	ProjectID     *string
+	Actor         string
+	Action        string
+	Target        *string
+	Decision      *string
+	Reason        *string
+	ApprovalID    *string
+	Checksums     json.RawMessage
+	CorrelationID *string
+	CreatedAt     time.Time
+}
+
+// GetTenant loads one tenant row.
+func (s *Store) GetTenant(ctx context.Context, tenantID string) (Tenant, error) {
+	var t Tenant
+	err := s.q.QueryRow(ctx, `SELECT id, status, policy_version FROM tenants WHERE id = $1`, tenantID).Scan(&t.ID, &t.Status, &t.PolicyVersion)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Tenant{}, ErrNotFound
+	}
+	return t, err
+}
+
+// EnsureTenant creates an ACTIVE tenant when the local identity is first seen.
+func (s *Store) EnsureTenant(ctx context.Context, tenantID string) error {
+	_, err := s.q.Exec(ctx, `
+		INSERT INTO tenants (id, status, policy_version)
+		VALUES ($1, 'ACTIVE', 'stage-validation-policy.v1')
+		ON CONFLICT (id) DO NOTHING`, tenantID)
+	return err
+}
+
+// InsertProject writes project, VMs, and five stages.
+func (s *Store) InsertProject(ctx context.Context, p Project, vms []VM, stages []Stage) error {
+	source, err := json.Marshal(p.SourceVMIDs)
+	if err != nil {
+		return err
+	}
+	target, err := json.Marshal(map[string]string{"region": p.TargetRegion, "zone": p.TargetZone})
+	if err != nil {
+		return err
+	}
+	_, err = s.q.Exec(ctx, `
+		INSERT INTO projects (
+			id, tenant_id, name, status, execution_mode, project_version,
+			source_scope, target_scope, account_ref, created_by
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+		p.ID, p.TenantID, p.Name, p.Status, p.ExecutionMode, p.ProjectVersion,
+		source, target, p.AccountRef, p.CreatedBy)
+	if err != nil {
+		return err
+	}
+	for _, vm := range vms {
+		_, err = s.q.Exec(ctx, `
+			INSERT INTO project_vms (id, tenant_id, project_id, source_vm_id, lifecycle_state)
+			VALUES ($1,$2,$3,$4,$5)`, vm.ID, vm.TenantID, vm.ProjectID, vm.SourceVMID, vm.LifecycleState)
+		if err != nil {
+			return err
+		}
+	}
+	for _, st := range stages {
+		_, err = s.q.Exec(ctx, `
+			INSERT INTO stages (id, tenant_id, project_id, stage_type, state, state_version)
+			VALUES ($1,$2,$3,$4,$5,$6)`, st.ID, st.TenantID, st.ProjectID, st.StageType, st.State, st.StateVersion)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// GetProject loads one tenant-scoped project.
+func (s *Store) GetProject(ctx context.Context, tenantID, projectID string) (Project, error) {
+	var p Project
+	var source, target []byte
+	err := s.q.QueryRow(ctx, `
+		SELECT id, tenant_id, name, status, execution_mode, project_version,
+		       source_scope, target_scope, account_ref, created_by, created_at, updated_at
+		FROM projects WHERE tenant_id = $1 AND id = $2`, tenantID, projectID).Scan(
+		&p.ID, &p.TenantID, &p.Name, &p.Status, &p.ExecutionMode, &p.ProjectVersion,
+		&source, &target, &p.AccountRef, &p.CreatedBy, &p.CreatedAt, &p.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Project{}, ErrNotFound
+	}
+	if err != nil {
+		return Project{}, err
+	}
+	if err := json.Unmarshal(source, &p.SourceVMIDs); err != nil {
+		return Project{}, err
+	}
+	var scope struct {
+		Region string `json:"region"`
+		Zone   string `json:"zone"`
+	}
+	if err := json.Unmarshal(target, &scope); err != nil {
+		return Project{}, err
+	}
+	p.TargetRegion, p.TargetZone = scope.Region, scope.Zone
+	return p, nil
+}
+
+// UpdateProjectStatus sets project status and bumps project_version.
+func (s *Store) UpdateProjectStatus(ctx context.Context, tenantID, projectID, status string) error {
+	tag, err := s.q.Exec(ctx, `
+		UPDATE projects SET status = $3, project_version = project_version + 1, updated_at = now()
+		WHERE tenant_id = $1 AND id = $2`, tenantID, projectID, status)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// ListVMs returns the project's migration VMs.
+func (s *Store) ListVMs(ctx context.Context, tenantID, projectID string) ([]VM, error) {
+	rows, err := s.q.Query(ctx, `
+		SELECT id, tenant_id, project_id, source_vm_id, target_vsi_id, lifecycle_state
+		FROM project_vms WHERE tenant_id = $1 AND project_id = $2
+		ORDER BY source_vm_id`, tenantID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []VM
+	for rows.Next() {
+		var vm VM
+		if err := rows.Scan(&vm.ID, &vm.TenantID, &vm.ProjectID, &vm.SourceVMID, &vm.TargetVSIID, &vm.LifecycleState); err != nil {
+			return nil, err
+		}
+		out = append(out, vm)
+	}
+	return out, rows.Err()
+}
+
+// ListStages returns the five stages in insertion order by stage type list later.
+func (s *Store) ListStages(ctx context.Context, tenantID, projectID string) ([]Stage, error) {
+	rows, err := s.q.Query(ctx, `
+		SELECT id, tenant_id, project_id, stage_type, state, state_version,
+		       current_execution_id, accepted_output_artifact_id
+		FROM stages WHERE tenant_id = $1 AND project_id = $2`, tenantID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Stage
+	for rows.Next() {
+		var st Stage
+		if err := rows.Scan(&st.ID, &st.TenantID, &st.ProjectID, &st.StageType, &st.State, &st.StateVersion, &st.CurrentExecutionID, &st.AcceptedOutputArtifactID); err != nil {
+			return nil, err
+		}
+		out = append(out, st)
+	}
+	return out, rows.Err()
+}
+
+// GetStage loads one stage by type.
+func (s *Store) GetStage(ctx context.Context, tenantID, projectID, stageType string) (Stage, error) {
+	var st Stage
+	err := s.q.QueryRow(ctx, `
+		SELECT id, tenant_id, project_id, stage_type, state, state_version,
+		       current_execution_id, accepted_output_artifact_id
+		FROM stages WHERE tenant_id = $1 AND project_id = $2 AND stage_type = $3`,
+		tenantID, projectID, stageType).Scan(
+		&st.ID, &st.TenantID, &st.ProjectID, &st.StageType, &st.State, &st.StateVersion,
+		&st.CurrentExecutionID, &st.AcceptedOutputArtifactID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Stage{}, ErrNotFound
+	}
+	return st, err
+}
+
+// UpdateStage writes state and pointers with optimistic state_version.
+func (s *Store) UpdateStage(ctx context.Context, st Stage) error {
+	tag, err := s.q.Exec(ctx, `
+		UPDATE stages
+		SET state = $4, state_version = state_version + 1,
+		    current_execution_id = $5, accepted_output_artifact_id = $6
+		WHERE tenant_id = $1 AND project_id = $2 AND id = $3 AND state_version = $7`,
+		st.TenantID, st.ProjectID, st.ID, st.State, st.CurrentExecutionID, st.AcceptedOutputArtifactID, st.StateVersion)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return errors.New("stage_version_mismatch")
+	}
+	return nil
+}
+
+// InsertExecution records a RUNNING execution.
+func (s *Store) InsertExecution(ctx context.Context, e Execution) error {
+	refs, err := json.Marshal(e.InputRefs)
+	if err != nil {
+		return err
+	}
+	_, err = s.q.Exec(ctx, `
+		INSERT INTO agent_executions (
+			id, tenant_id, project_id, stage_id, agent_id, workflow_type, attempt_no,
+			trigger, state, input_refs, fencing_token, started_at, blockers, warnings
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'[]'::jsonb,'[]'::jsonb)`,
+		e.ID, e.TenantID, e.ProjectID, e.StageID, e.AgentID, e.WorkflowType, e.AttemptNo,
+		e.Trigger, e.State, refs, e.FencingToken, e.StartedAt)
+	return err
+}
+
+// UpdateExecution stores the result envelope fields.
+func (s *Store) UpdateExecution(ctx context.Context, e Execution) error {
+	_, err := s.q.Exec(ctx, `
+		UPDATE agent_executions SET
+			state = $3, output_artifact_id = $4, output_sha256 = $5, output_schema = $6,
+			outcome = $7, blockers = $8, warnings = $9, summary = $10,
+			failure_category = $11, validation_verdict = $12, error = $13, completed_at = $14
+		WHERE tenant_id = $1 AND id = $2`,
+		e.TenantID, e.ID, e.State, e.OutputArtifactID, e.OutputSHA256, e.OutputSchema,
+		e.Outcome, jsonOrEmpty(e.Blockers), jsonOrEmpty(e.Warnings), e.Summary,
+		e.FailureCategory, e.ValidationVerdict, nullableJSON(e.Error), e.CompletedAt)
+	return err
+}
+
+// GetExecution loads one execution.
+func (s *Store) GetExecution(ctx context.Context, tenantID, executionID string) (Execution, error) {
+	var e Execution
+	var refs []byte
+	err := s.q.QueryRow(ctx, `
+		SELECT id, tenant_id, project_id, stage_id, agent_id, workflow_type, attempt_no,
+		       trigger, state, input_refs, output_artifact_id, output_sha256, output_schema,
+		       outcome, blockers, warnings, summary, failure_category, validation_verdict,
+		       error, fencing_token, started_at, completed_at
+		FROM agent_executions WHERE tenant_id = $1 AND id = $2`, tenantID, executionID).Scan(
+		&e.ID, &e.TenantID, &e.ProjectID, &e.StageID, &e.AgentID, &e.WorkflowType, &e.AttemptNo,
+		&e.Trigger, &e.State, &refs, &e.OutputArtifactID, &e.OutputSHA256, &e.OutputSchema,
+		&e.Outcome, &e.Blockers, &e.Warnings, &e.Summary, &e.FailureCategory, &e.ValidationVerdict,
+		&e.Error, &e.FencingToken, &e.StartedAt, &e.CompletedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Execution{}, ErrNotFound
+	}
+	if err != nil {
+		return Execution{}, err
+	}
+	if err := json.Unmarshal(refs, &e.InputRefs); err != nil {
+		return Execution{}, err
+	}
+	return e, nil
+}
+
+// ListExecutions lists executions for a stage, oldest first.
+func (s *Store) ListExecutions(ctx context.Context, tenantID, stageID string) ([]Execution, error) {
+	rows, err := s.q.Query(ctx, `
+		SELECT id FROM agent_executions
+		WHERE tenant_id = $1 AND stage_id = $2
+		ORDER BY attempt_no`, tenantID, stageID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]Execution, 0, len(ids))
+	for _, id := range ids {
+		e, err := s.GetExecution(ctx, tenantID, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, nil
+}
+
+// NextAttempt returns the next attempt number for a stage.
+func (s *Store) NextAttempt(ctx context.Context, stageID string) (int, error) {
+	var n int
+	err := s.q.QueryRow(ctx, `SELECT COALESCE(MAX(attempt_no), 0) + 1 FROM agent_executions WHERE stage_id = $1`, stageID).Scan(&n)
+	return n, err
+}
+
+// InsertArtifact stores the next version of an immutable artifact.
+func (s *Store) InsertArtifact(ctx context.Context, req WriteArtifact) (Artifact, error) {
+	if len(req.Payload) == 0 {
+		return Artifact{}, errors.New("artifact payload is required")
+	}
+	sum := sha256.Sum256(req.Payload)
+	digest := hex.EncodeToString(sum[:])
+	var version int
+	err := s.q.QueryRow(ctx, `
+		SELECT COALESCE(MAX(version), 0) + 1 FROM artifacts
+		WHERE project_id = $1 AND kind = $2`, req.ProjectID, req.Kind).Scan(&version)
+	if err != nil {
+		return Artifact{}, err
+	}
+	id := uuid.NewString()
+	contentType := req.ContentType
+	if contentType == "" {
+		contentType = "application/json"
+	}
+	sensitivity := req.Sensitivity
+	if sensitivity == "" {
+		sensitivity = "normal"
+	}
+	origin := req.Origin
+	if origin == "" {
+		origin = "AGENT"
+	}
+	_, err = s.q.Exec(ctx, `
+		INSERT INTO artifacts (
+			id, tenant_id, project_id, kind, version, content_type, sha256, schema_name,
+			payload_json, payload_bytes, sensitivity, origin, parent_artifact_id, created_by_execution_id
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+		id, req.TenantID, req.ProjectID, req.Kind, version, contentType, digest, req.SchemaName,
+		req.Payload, req.Payload, sensitivity, origin, req.ParentArtifactID, req.CreatedByExecutionID)
+	if err != nil {
+		return Artifact{}, err
+	}
+	return s.GetArtifact(ctx, req.TenantID, req.ProjectID, id)
+}
+
+// GetArtifact loads one artifact belonging to the tenant project.
+func (s *Store) GetArtifact(ctx context.Context, tenantID, projectID, artifactID string) (Artifact, error) {
+	var a Artifact
+	err := s.q.QueryRow(ctx, `
+		SELECT id, tenant_id, project_id, kind, version, content_type, sha256, schema_name,
+		       payload_json, payload_bytes, sensitivity, origin, parent_artifact_id,
+		       created_by_execution_id, created_at
+		FROM artifacts WHERE tenant_id = $1 AND project_id = $2 AND id = $3`,
+		tenantID, projectID, artifactID).Scan(
+		&a.ID, &a.TenantID, &a.ProjectID, &a.Kind, &a.Version, &a.ContentType, &a.SHA256, &a.SchemaName,
+		&a.PayloadJSON, &a.PayloadBytes, &a.Sensitivity, &a.Origin, &a.ParentArtifactID,
+		&a.CreatedByExecutionID, &a.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Artifact{}, ErrNotFound
+	}
+	return a, err
+}
+
+// ListArtifacts lists artifact metadata for a project.
+func (s *Store) ListArtifacts(ctx context.Context, tenantID, projectID string) ([]Artifact, error) {
+	rows, err := s.q.Query(ctx, `
+		SELECT id FROM artifacts WHERE tenant_id = $1 AND project_id = $2
+		ORDER BY kind, version`, tenantID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]Artifact, 0, len(ids))
+	for _, id := range ids {
+		a, err := s.GetArtifact(ctx, tenantID, projectID, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+// InsertHandoff writes one ACTIVE handoff.
+func (s *Store) InsertHandoff(ctx context.Context, h Handoff) error {
+	_, err := s.q.Exec(ctx, `
+		INSERT INTO handoffs (
+			id, tenant_id, project_id, from_stage, to_stage, source_execution_id,
+			artifact_id, artifact_version, artifact_sha256, contract_schema,
+			validation_status, stage_approval_id, status, selections
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+		h.ID, h.TenantID, h.ProjectID, h.FromStage, h.ToStage, h.SourceExecutionID,
+		h.ArtifactID, h.ArtifactVersion, h.ArtifactSHA256, h.ContractSchema,
+		h.ValidationStatus, h.StageApprovalID, h.Status, nullableJSON(h.Selections))
+	return err
+}
+
+// ListHandoffs returns handoff history oldest first.
+func (s *Store) ListHandoffs(ctx context.Context, tenantID, projectID string) ([]Handoff, error) {
+	rows, err := s.q.Query(ctx, `
+		SELECT id, tenant_id, project_id, from_stage, to_stage, source_execution_id,
+		       artifact_id, artifact_version, artifact_sha256, contract_schema,
+		       validation_status, stage_approval_id, status, selections, created_at
+		FROM handoffs WHERE tenant_id = $1 AND project_id = $2
+		ORDER BY created_at, id`, tenantID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Handoff
+	for rows.Next() {
+		var h Handoff
+		if err := rows.Scan(&h.ID, &h.TenantID, &h.ProjectID, &h.FromStage, &h.ToStage, &h.SourceExecutionID,
+			&h.ArtifactID, &h.ArtifactVersion, &h.ArtifactSHA256, &h.ContractSchema,
+			&h.ValidationStatus, &h.StageApprovalID, &h.Status, &h.Selections, &h.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
+// ActiveHandoffsTo returns ACTIVE inbound handoffs for a consumer stage.
+func (s *Store) ActiveHandoffsTo(ctx context.Context, tenantID, projectID, toStage string) ([]Handoff, error) {
+	all, err := s.ListHandoffs(ctx, tenantID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	var out []Handoff
+	for _, h := range all {
+		if h.ToStage == toStage && h.Status == "ACTIVE" {
+			out = append(out, h)
+		}
+	}
+	return out, nil
+}
+
+// InsertApproval records a Guided stage approval or ACTION approval.
+func (s *Store) InsertApproval(ctx context.Context, a Approval) error {
+	scope := a.ResourceScope
+	if len(scope) == 0 {
+		scope = json.RawMessage("null")
+	}
+	action := a.Action
+	var actionArg any
+	if action != "" {
+		actionArg = action
+	}
+	stage := a.StageType
+	var stageArg any
+	if stage != "" {
+		stageArg = stage
+	}
+	_, err := s.q.Exec(ctx, `
+		INSERT INTO approvals (
+			id, tenant_id, project_id, approval_type, stage_type, action, resource_scope,
+			payload_version, payload_sha256, artifact_id, approver_user_id, status
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+		a.ID, a.TenantID, a.ProjectID, a.ApprovalType, stageArg, actionArg, scope,
+		a.PayloadVersion, a.PayloadSHA256, a.ArtifactID, a.ApproverUserID, a.Status)
+	return err
+}
+
+// ListApprovals returns approvals oldest first.
+func (s *Store) ListApprovals(ctx context.Context, tenantID, projectID string) ([]Approval, error) {
+	rows, err := s.q.Query(ctx, `
+		SELECT id, tenant_id, project_id, approval_type, COALESCE(stage_type, ''), COALESCE(action, ''),
+		       resource_scope, payload_version, payload_sha256, artifact_id, approver_user_id, status, created_at
+		FROM approvals WHERE tenant_id = $1 AND project_id = $2
+		ORDER BY created_at, id`, tenantID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Approval
+	for rows.Next() {
+		var a Approval
+		if err := rows.Scan(&a.ID, &a.TenantID, &a.ProjectID, &a.ApprovalType, &a.StageType, &a.Action,
+			&a.ResourceScope, &a.PayloadVersion, &a.PayloadSHA256, &a.ArtifactID, &a.ApproverUserID, &a.Status, &a.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// FindGrantedActionApproval finds a GRANTED ACTION approval for the exact artifact pin.
+func (s *Store) FindGrantedActionApproval(ctx context.Context, tenantID, projectID, action, artifactID, sha256 string) (Approval, error) {
+	var a Approval
+	err := s.q.QueryRow(ctx, `
+		SELECT id, tenant_id, project_id, approval_type, COALESCE(stage_type, ''), COALESCE(action, ''),
+		       resource_scope, payload_version, payload_sha256, artifact_id, approver_user_id, status, created_at
+		FROM approvals
+		WHERE tenant_id = $1 AND project_id = $2 AND approval_type = 'ACTION' AND action = $3
+		  AND artifact_id = $4 AND lower(payload_sha256) = lower($5) AND status = 'GRANTED'
+		ORDER BY created_at DESC, id DESC
+		LIMIT 1`, tenantID, projectID, action, artifactID, sha256).Scan(
+		&a.ID, &a.TenantID, &a.ProjectID, &a.ApprovalType, &a.StageType, &a.Action,
+		&a.ResourceScope, &a.PayloadVersion, &a.PayloadSHA256, &a.ArtifactID, &a.ApproverUserID, &a.Status, &a.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Approval{}, ErrNotFound
+	}
+	return a, err
+}
+
+// UpdateApprovalStatus sets approval status (e.g. CONSUMED).
+func (s *Store) UpdateApprovalStatus(ctx context.Context, tenantID, approvalID, status string) error {
+	tag, err := s.q.Exec(ctx, `
+		UPDATE approvals SET status = $3
+		WHERE tenant_id = $1 AND id = $2 AND status = 'GRANTED'`, tenantID, approvalID, status)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// UpdateVMTarget sets target_vsi_id and lifecycle for one project VM.
+func (s *Store) UpdateVMTarget(ctx context.Context, tenantID, projectID, sourceVMID, targetVSIID, lifecycle string) error {
+	tag, err := s.q.Exec(ctx, `
+		UPDATE project_vms
+		SET target_vsi_id = $4, lifecycle_state = $5
+		WHERE tenant_id = $1 AND project_id = $2 AND source_vm_id = $3`,
+		tenantID, projectID, sourceVMID, targetVSIID, lifecycle)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// InsertValidation stores one validation report.
+func (s *Store) InsertValidation(ctx context.Context, v Validation) error {
+	_, err := s.q.Exec(ctx, `
+		INSERT INTO stage_validations (
+			id, tenant_id, project_id, stage_id, execution_id, artifact_id, artifact_sha256,
+			validator_version, policy_version, verdict, acceptance, report
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+		v.ID, v.TenantID, v.ProjectID, v.StageID, v.ExecutionID, v.ArtifactID, v.ArtifactSHA256,
+		v.ValidatorVersion, v.PolicyVersion, v.Verdict, v.Acceptance, v.Report)
+	return err
+}
+
+// LatestValidation returns the newest validation for an execution.
+func (s *Store) LatestValidation(ctx context.Context, tenantID, executionID string) (Validation, error) {
+	var v Validation
+	err := s.q.QueryRow(ctx, `
+		SELECT id, tenant_id, project_id, stage_id, execution_id, artifact_id, artifact_sha256,
+		       validator_version, policy_version, verdict, acceptance, report, created_at
+		FROM stage_validations WHERE tenant_id = $1 AND execution_id = $2
+		ORDER BY created_at DESC LIMIT 1`, tenantID, executionID).Scan(
+		&v.ID, &v.TenantID, &v.ProjectID, &v.StageID, &v.ExecutionID, &v.ArtifactID, &v.ArtifactSHA256,
+		&v.ValidatorVersion, &v.PolicyVersion, &v.Verdict, &v.Acceptance, &v.Report, &v.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Validation{}, ErrNotFound
+	}
+	return v, err
+}
+
+// InsertAudit appends one history event.
+func (s *Store) InsertAudit(ctx context.Context, e AuditEvent) error {
+	_, err := s.q.Exec(ctx, `
+		INSERT INTO audit_events (
+			id, tenant_id, project_id, actor, action, target, decision, reason,
+			approval_id, checksums, correlation_id
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+		e.ID, e.TenantID, e.ProjectID, e.Actor, e.Action, e.Target, e.Decision, e.Reason,
+		e.ApprovalID, nullableJSON(e.Checksums), e.CorrelationID)
+	return err
+}
+
+// ListAudit returns audit events oldest first.
+func (s *Store) ListAudit(ctx context.Context, tenantID, projectID string) ([]AuditEvent, error) {
+	rows, err := s.q.Query(ctx, `
+		SELECT id, tenant_id, project_id, actor, action, target, decision, reason,
+		       approval_id, checksums, correlation_id, created_at
+		FROM audit_events WHERE tenant_id = $1 AND project_id = $2
+		ORDER BY created_at, id`, tenantID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []AuditEvent
+	for rows.Next() {
+		var e AuditEvent
+		if err := rows.Scan(&e.ID, &e.TenantID, &e.ProjectID, &e.Actor, &e.Action, &e.Target, &e.Decision, &e.Reason,
+			&e.ApprovalID, &e.Checksums, &e.CorrelationID, &e.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// Escalation is one engineering referral.
+type Escalation struct {
+	ID                      string
+	TenantID                string
+	ProjectID               string
+	SourceStage             string
+	AffectedResourceIDs     json.RawMessage
+	Category                string
+	Description             string
+	Reason                  string
+	EvidenceRefs            json.RawMessage
+	ProposedResolution      *string
+	AssignedEngineeringRole string
+	Status                  string
+	EngineerDecision        *string
+	ResolutionArtifactRef   *string
+}
+
+// InsertEscalation writes one OPEN engineering escalation.
+func (s *Store) InsertEscalation(ctx context.Context, e Escalation) error {
+	_, err := s.q.Exec(ctx, `
+		INSERT INTO engineering_escalations (
+			id, tenant_id, project_id, source_stage, affected_resource_ids, category,
+			description, reason, evidence_refs, proposed_resolution, assigned_engineering_role,
+			status, engineer_decision, resolution_artifact_ref
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+		e.ID, e.TenantID, e.ProjectID, e.SourceStage, jsonOrEmpty(e.AffectedResourceIDs), e.Category,
+		e.Description, e.Reason, jsonOrEmpty(e.EvidenceRefs), e.ProposedResolution, e.AssignedEngineeringRole,
+		e.Status, e.EngineerDecision, e.ResolutionArtifactRef)
+	return err
+}
+
+// ListEscalations returns escalations oldest first for a tenant project.
+func (s *Store) ListEscalations(ctx context.Context, tenantID, projectID string) ([]Escalation, error) {
+	rows, err := s.q.Query(ctx, `
+		SELECT id FROM engineering_escalations
+		WHERE tenant_id = $1 AND project_id = $2
+		ORDER BY created_at, id`, tenantID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]Escalation, 0, len(ids))
+	for _, id := range ids {
+		row, err := s.GetEscalation(ctx, tenantID, projectID, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, row)
+	}
+	return out, nil
+}
+
+// GetEscalation loads one tenant-scoped escalation.
+func (s *Store) GetEscalation(ctx context.Context, tenantID, projectID, escalationID string) (Escalation, error) {
+	var e Escalation
+	err := s.q.QueryRow(ctx, `
+		SELECT id, tenant_id, project_id, source_stage, affected_resource_ids, category,
+		       description, reason, evidence_refs, proposed_resolution, assigned_engineering_role,
+		       status, engineer_decision, resolution_artifact_ref
+		FROM engineering_escalations
+		WHERE tenant_id = $1 AND project_id = $2 AND id = $3`,
+		tenantID, projectID, escalationID).Scan(
+		&e.ID, &e.TenantID, &e.ProjectID, &e.SourceStage, &e.AffectedResourceIDs, &e.Category,
+		&e.Description, &e.Reason, &e.EvidenceRefs, &e.ProposedResolution, &e.AssignedEngineeringRole,
+		&e.Status, &e.EngineerDecision, &e.ResolutionArtifactRef)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Escalation{}, ErrNotFound
+	}
+	return e, err
+}
+
+// UpdateEscalation writes engineer decision fields.
+func (s *Store) UpdateEscalation(ctx context.Context, e Escalation) error {
+	tag, err := s.q.Exec(ctx, `
+		UPDATE engineering_escalations
+		SET status = $4, engineer_decision = $5, proposed_resolution = $6, updated_at = now()
+		WHERE tenant_id = $1 AND project_id = $2 AND id = $3`,
+		e.TenantID, e.ProjectID, e.ID, e.Status, e.EngineerDecision, e.ProposedResolution)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// ExecSQL is a test helper for statements that must fail, such as artifact mutation.
+func (s *Store) ExecSQL(ctx context.Context, sql string, args ...any) error {
+	_, err := s.q.Exec(ctx, sql, args...)
+	return err
+}
+
+func jsonOrEmpty(raw json.RawMessage) []byte {
+	if len(raw) == 0 {
+		return []byte("[]")
+	}
+	return raw
+}
+
+func nullableJSON(raw json.RawMessage) any {
+	if len(raw) == 0 {
+		return nil
+	}
+	return []byte(raw)
+}

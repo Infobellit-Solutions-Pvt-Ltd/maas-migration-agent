@@ -1,0 +1,76 @@
+import type { ReactNode } from "react";
+import { orchestratorUrl } from "../lib/api";
+import { useConsole } from "../lib/useConsole";
+
+export function AppShell({ children }: { children: ReactNode }) {
+	const consoleState = useConsole();
+	const project = consoleState.project;
+
+	return (
+		<div>
+			<div className="banner">
+				<span>Orchestration Layer · Orchestrator {orchestratorUrl()}</span>
+				<span>Operator JWT Authorization Bearer</span>
+			</div>
+			<header className="mast">
+				<div className="brand">
+					<div className="mark">MS</div>
+					<div>
+						<h1>{project?.name || "Guided pipeline console"}</h1>
+						<div className="meta">
+							{project
+								? `${project.tenant_id} · ${project.execution_mode} · ${project.status}`
+								: "Create a two-VM project to run the five-agent pipeline."}
+						</div>
+					</div>
+				</div>
+				<div className="row">
+					<div className="row">
+						{project ? (
+							<>
+								<span className="chip plain">{project.execution_mode}</span>
+								<span
+									className={`chip ${
+										project.status === "FAILED" ||
+										project.status === "BLOCKED_ESCALATION"
+											? "bad"
+											: project.status === "CREATED"
+												? "plain"
+												: "warn"
+									}`}
+								>
+									{project.status}
+								</span>
+								<span className="chip orch">Orchestration</span>
+							</>
+						) : (
+							<span className="chip plain">Draft</span>
+						)}
+					</div>
+					<button
+						className="btn"
+						type="button"
+						onClick={() => void consoleState.refresh()}
+					>
+						Refresh
+					</button>
+					<button
+						className="btn"
+						type="button"
+						onClick={() => consoleState.newProject()}
+					>
+						New project
+					</button>
+				</div>
+			</header>
+			{consoleState.error ? (
+				<div className="error-banner" role="alert">
+					{consoleState.error}
+				</div>
+			) : null}
+			<div className="shell">
+				<div className="workspace">{children}</div>
+			</div>
+		</div>
+	);
+}

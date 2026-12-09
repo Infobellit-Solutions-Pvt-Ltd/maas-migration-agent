@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Idea 3 — Two-layer operations board</title>
+  <link rel="stylesheet" href="shared.css">
+  <style>
+    .board { padding: 16px 20px 24px; display: grid; gap: 14px; }
+    .layer { border: 1px solid var(--line); border-radius: 18px; overflow: hidden; background: rgba(17, 25, 35, 0.92); box-shadow: var(--shadow); }
+    .layer header { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 14px 16px; }
+    .layer.orch header { background: linear-gradient(90deg, rgba(91, 157, 255, 0.16), transparent); }
+    .layer.exec header { background: linear-gradient(90deg, rgba(62, 224, 197, 0.16), transparent); }
+    .layer h2 { margin: 0; font-size: 15px; }
+    .inner { padding: 16px; }
+    .agents { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+    .agent {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px;
+      background: var(--surface-2);
+      min-height: 118px;
+    }
+    .agent.READY, .agent.RUNNING { border-color: rgba(91, 157, 255, 0.45); }
+    .agent.AWAITING_APPROVAL { border-color: rgba(240, 195, 106, 0.55); background: var(--warn-soft); }
+    .agent.COMPLETED { border-color: rgba(74, 222, 154, 0.4); }
+    .execgrid { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 10px; }
+    .box { border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: var(--surface-2); min-height: 132px; }
+    .topo { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+    .topo span { font-size: 11px; padding: 3px 8px; border-radius: 999px; background: var(--bg-2); color: var(--ink-2); }
+    .split { display: grid; grid-template-columns: 1.2fr .8fr; gap: 14px; }
+    select { width: auto; min-width: 140px; }
+    @media (max-width: 1100px) { .agents, .execgrid, .split { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="banner"><span>Idea 3 · Layout C · Two-layer board · demo data only</span><a href="index.html">All options</a></div>
+  <header class="mast">
+    <div class="brand">
+      <div class="mark">MS</div>
+      <div>
+        <h1 id="title">One project, two layers</h1>
+        <div class="meta">Console → Orchestrator → agents. Tool Gateway is the only path into IBM, Terraform, and MMM.</div>
+      </div>
+    </div>
+    <div class="row">
+      <span class="chip" id="statusChip">Draft</span>
+      <select id="mode"><option>GUIDED</option><option>AUTONOMOUS</option></select>
+      <button class="btn primary" id="createBtn">Create 2-VM project</button>
+      <button class="btn action" id="stepBtn" disabled>Advance demo step</button>
+    </div>
+  </header>
+  <div class="board">
+    <section class="layer orch">
+      <header>
+        <div>
+          <div class="kicker">Orchestration Layer</div>
+          <h2>Project state, five agents, handoffs, approvals</h2>
+        </div>
+        <span class="chip orch">No agent-to-agent calls</span>
+      </header>
+      <div class="inner">
+        <div class="agents" id="agents"></div>
+        <p class="muted" id="handoff" style="margin:12px 0 0">No handoff yet. Agents do not call each other.</p>
+      </div>
+    </section>
+    <section class="layer exec">
+      <header>
+        <div>
+          <div class="kicker">Migration Execution Layer</div>
+          <h2>Terraform, MMM, diagnosis, readiness</h2>
+        </div>
+        <span class="chip exec" id="execChip">Idle until stage 5</span>
+      </header>
+      <div class="inner execgrid">
+        <div class="box" id="tf">
+          <div class="kicker">Provision</div>
+          <b>Terraform</b>
+          <div class="topo"><span>1 VPC</span><span>1 subnet</span><span>1 SG</span><span>2 VSIs</span></div>
+          <div class="mono" id="tfState">NOT_STARTED</div>
+        </div>
+        <div class="box" id="vm1"><div class="kicker">VM-1</div><b>vm-111</b><div class="mono" id="vm1State">SELECTED</div><div class="bar" style="margin-top:12px"><i id="vm1Bar" style="--p:12%"></i></div></div>
+        <div class="box" id="vm2"><div class="kicker">VM-2</div><b>vm-222</b><div class="mono" id="vm2State">SELECTED</div><div class="bar" style="margin-top:12px"><i id="vm2Bar" style="--p:12%"></i></div></div>
+      </div>
+    </section>
+    <section class="split">
+      <article class="card">
+        <div class="kicker">Shared history</div>
+        <h2 class="panel-title" style="margin-top:6px">One audit trail for both layers</h2>
+        <ol class="timeline" id="history"></ol>
+      </article>
+      <article class="card">
+        <div class="kicker">Next decision</div>
+        <h2 class="panel-title" style="margin-top:6px" id="decisionTitle">Create the project</h2>
+        <p class="muted" id="decisionCopy">Guided waits after every stage. Autonomous advances after valid output. Cloud actions always wait.</p>
+        <div class="dossier" style="margin-top:10px">
+          <header><b id="pinName">No pin</b><span class="chip" id="pinKind">IDLE</span></header>
+          <div class="body mono" id="pinSha">sha256 —</div>
+        </div>
+      </article>
+    </section>
+  </div>
+  <script src="demo-flow.js"></script>
+  <script>
+    const F = DemoFlow;
+    let state = F.blank();
+    const $ = (id) => document.getElementById(id);
+
+    function render() {
+      $("agents").innerHTML = F.stages.map((s, i) => `<div class="agent ${state.stages[s.id]}"><div class="kicker">0${i + 1}</div><b>${s.name}</b><div class="mono">${s.agent}</div><div style="margin-top:8px">${state.stages[s.id]}</div></div>`).join("");
+      $("history").innerHTML = state.history.map((h) => `<li><span class="when">${h.time}</span><span>${h.text}</span></li>`).join("");
+      $("title").textContent = state.created ? state.name + " · " + state.mode : "One project, two layers";
+      $("statusChip").textContent = state.created ? state.status : "Draft";
+      $("statusChip").className = "chip " + (state.status === "COMPLETED" ? "ok" : state.created ? "warn" : "plain");
+      $("tfState").textContent = state.provisioned ? "APPLIED after action approval" : (state.pending && state.pending.action === "terraform_apply" ? "AWAITING ACTION APPROVAL" : "NOT_STARTED");
+      $("vm1State").textContent = state.vms[0].migration + " / " + state.vms[0].ready;
+      $("vm2State").textContent = state.vms[1].migration + " / " + state.vms[1].ready;
+      $("vm1Bar").style.setProperty("--p", F.vmProgress(state.vms[0], state.provisioned) + "%");
+      $("vm2Bar").style.setProperty("--p", F.vmProgress(state.vms[1], state.provisioned) + "%");
+      $("execChip").textContent = state.current === "migration_execution" || state.provisioned ? "Execution active" : "Idle until stage 5";
+      const done = F.stages.filter((s) => state.stages[s.id] === "COMPLETED").map((s) => s.name);
+      $("handoff").textContent = done.length ? "Accepted handoffs: " + done.join(" → ") : "No handoff yet. Agents do not call each other.";
+      $("decisionTitle").textContent = state.pending ? (state.pending.kind + " approval") : (state.created ? "Advance the board" : "Create the project");
+      $("decisionCopy").textContent = F.nextAction(state);
+      $("pinName").textContent = state.pending ? state.pending.artifact : "No pin";
+      $("pinKind").textContent = state.pending ? state.pending.kind : "IDLE";
+      $("pinKind").className = "chip " + (state.pending && state.pending.kind === "ACTION" ? "exec" : state.pending ? "warn" : "plain");
+      $("pinSha").textContent = state.pending ? "sha256 " + state.pending.sha : "sha256 —";
+      $("createBtn").disabled = state.created;
+      $("stepBtn").disabled = !state.created || state.status === "COMPLETED";
+      $("mode").disabled = state.created;
+    }
+
+    $("createBtn").onclick = () => { F.create(state, "customer-a-2vm", $("mode").value); render(); };
+    $("stepBtn").onclick = () => {
+      if (state.pending && state.pending.kind === "STAGE") F.approveStage(state);
+      else if (state.pending && state.pending.kind === "ACTION") F.approveAction(state);
+      else if (state.stages[state.current] === "READY") F.startStage(state, state.current);
+      render();
+    };
+    render();
+  </script>
+</body>
+</html>

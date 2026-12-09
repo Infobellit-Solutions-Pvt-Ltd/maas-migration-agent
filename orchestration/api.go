@@ -1,0 +1,254 @@
+// Package orchestration is the public Orchestration Layer API used by cmd/orchestrator
+// and by tests that live outside this module.
+package orchestration
+
+import (
+	"context"
+	"net/http"
+	"os"
+	"strings"
+
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/contract"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/observability"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/store"
+)
+
+const testJWTSecret = "maas-local-jwt-secret"
+
+type (
+	Actor                     = orchestrator.Actor
+	CreateProjectRequest      = orchestrator.CreateProjectRequest
+	ProjectView               = orchestrator.ProjectView
+	VMView                    = orchestrator.VMView
+	StageView                 = orchestrator.StageView
+	ExecutionView             = orchestrator.ExecutionView
+	HandoffView               = orchestrator.HandoffView
+	HistoryView               = orchestrator.HistoryView
+	ApproveRequest            = orchestrator.ApproveRequest
+	StartResult               = orchestrator.StartResult
+	TokenRequest              = orchestrator.TokenRequest
+	TokenResponse             = orchestrator.TokenResponse
+	EscalationView            = orchestrator.EscalationView
+	EscalationDecisionRequest = orchestrator.EscalationDecisionRequest
+	ResumeRequest             = orchestrator.ResumeRequest
+	ResumePlan                = orchestrator.ResumePlan
+	ResumeAction              = orchestrator.ResumeAction
+	ActionApproveRequest      = orchestrator.ActionApproveRequest
+	ActionApprovalView        = orchestrator.ActionApprovalView
+	TerraformExecuteResult    = orchestrator.TerraformExecuteResult
+	StageAgent                = contract.StageAgent
+	ExecutionEnvelope         = contract.ExecutionEnvelope
+	ResultEnvelope            = contract.ResultEnvelope
+	Error                     = orchestrator.Error
+)
+
+// Runtime is one Orchestrator process bound to PostgreSQL.
+type Runtime struct {
+	store *store.Store
+	orch  *orchestrator.Orchestrator
+}
+
+// Open connects, migrates, and constructs the default five-agent Orchestrator.
+func Open(ctx context.Context, databaseURL string) (*Runtime, error) {
+	st, err := store.Open(ctx, databaseURL)
+	if err != nil {
+		return nil, err
+	}
+	orch, err := orchestrator.New(st, nil)
+	if err != nil {
+		st.Close()
+		return nil, err
+	}
+	orch.SetJWTSecret(jwtSecret())
+	return &Runtime{store: st, orch: orch}, nil
+}
+
+// OpenWithAgents constructs an Orchestrator with a custom StageAgent registry.
+func OpenWithAgents(ctx context.Context, databaseURL string, registry map[string]StageAgent) (*Runtime, error) {
+	st, err := store.Open(ctx, databaseURL)
+	if err != nil {
+		return nil, err
+	}
+	orch, err := orchestrator.New(st, registry)
+	if err != nil {
+		st.Close()
+		return nil, err
+	}
+	orch.SetJWTSecret(jwtSecret())
+	return &Runtime{store: st, orch: orch}, nil
+}
+
+func jwtSecret() string {
+	if secret := strings.TrimSpace(os.Getenv("MAAS_JWT_SECRET")); secret != "" {
+		return secret
+	}
+	return testJWTSecret
+}
+
+// SetJWTSecret replaces the HMAC secret used by HTTP JWT mint and parse.
+func (r *Runtime) SetJWTSecret(secret string) {
+	if r != nil && r.orch != nil {
+		r.orch.SetJWTSecret(secret)
+	}
+}
+
+// SetTelemetry attaches best-effort observability to the orchestrator.
+func (r *Runtime) SetTelemetry(tel *observability.Telemetry) {
+	if r != nil && r.orch != nil {
+		r.orch.SetTelemetry(tel)
+	}
+}
+
+// Telemetry returns the attached telemetry bundle.
+func (r *Runtime) Telemetry() *observability.Telemetry {
+	if r == nil || r.orch == nil {
+		return nil
+	}
+	return r.orch.Telemetry()
+}
+
+// EnableTelemetry configures best-effort JSON metrics/tracing for process or tests.
+func (r *Runtime) EnableTelemetry(tracing bool, otlpEndpoint string) {
+	cfg := observability.Config{
+		ServiceName:    "maas-orchestrator",
+		TracingEnabled: tracing,
+		OTLPEndpoint:   otlpEndpoint,
+		MetricsAddr:    "127.0.0.1:9091",
+	}
+	if cfg.OTLPEndpoint == "" {
+		cfg.OTLPEndpoint = "http://127.0.0.1:4318"
+	}
+	r.SetTelemetry(observability.New(cfg))
+}
+
+// MetricsText returns Prometheus exposition text for tests and probes.
+func (r *Runtime) MetricsText() string {
+	tel := r.Telemetry()
+	if tel == nil || tel.Metrics == nil {
+		return ""
+	}
+	return tel.Metrics.Expose()
+}
+
+// DefaultAgents returns a copy of the five contract agents (MEA includes Terraform planner).
+func (r *Runtime) DefaultAgents() map[string]StageAgent {
+	return r.orch.AgentRegistry()
+}
+
+// Close releases the database pool.
+func (r *Runtime) Close() {
+	if r != nil && r.store != nil {
+		r.store.Close()
+	}
+}
+
+// Handler returns the loopback JSON API.
+func (r *Runtime) Handler() http.Handler { return orchestrator.Handler(r.orch) }
+
+func (r *Runtime) CreateProject(ctx context.Context, actor Actor, req CreateProjectRequest) (ProjectView, error) {
+	return r.orch.CreateProject(ctx, actor, req)
+}
+func (r *Runtime) GetProject(ctx context.Context, actor Actor, projectID string) (ProjectView, error) {
+	return r.orch.GetProject(ctx, actor, projectID)
+}
+func (r *Runtime) ListVMs(ctx context.Context, actor Actor, projectID string) ([]VMView, error) {
+	return r.orch.ListVMs(ctx, actor, projectID)
+}
+func (r *Runtime) ListStages(ctx context.Context, actor Actor, projectID string) ([]StageView, error) {
+	return r.orch.ListStages(ctx, actor, projectID)
+}
+func (r *Runtime) ListExecutions(ctx context.Context, actor Actor, projectID, stagePath string) ([]ExecutionView, error) {
+	return r.orch.ListExecutions(ctx, actor, projectID, stagePath)
+}
+func (r *Runtime) ListHandoffs(ctx context.Context, actor Actor, projectID string) ([]HandoffView, error) {
+	return r.orch.ListHandoffs(ctx, actor, projectID)
+}
+func (r *Runtime) History(ctx context.Context, actor Actor, projectID string) (HistoryView, error) {
+	return r.orch.History(ctx, actor, projectID)
+}
+func (r *Runtime) StartStage(ctx context.Context, actor Actor, projectID, stagePath, traceID string) (StartResult, error) {
+	return r.orch.StartStage(ctx, actor, projectID, stagePath, traceID)
+}
+func (r *Runtime) Approve(ctx context.Context, actor Actor, projectID, stagePath string, req ApproveRequest) (StartResult, error) {
+	return r.orch.Approve(ctx, actor, projectID, stagePath, req)
+}
+func (r *Runtime) MintLocalToken(req TokenRequest) (TokenResponse, error) {
+	return r.orch.MintLocalToken(req)
+}
+func (r *Runtime) ListEscalations(ctx context.Context, actor Actor, projectID string) ([]EscalationView, error) {
+	return r.orch.ListEscalations(ctx, actor, projectID)
+}
+func (r *Runtime) DecideEscalation(ctx context.Context, actor Actor, projectID, escalationID string, req EscalationDecisionRequest) (EscalationView, error) {
+	return r.orch.DecideEscalation(ctx, actor, projectID, escalationID, req)
+}
+func (r *Runtime) RetryStage(ctx context.Context, actor Actor, projectID, stagePath, traceID string) (StartResult, error) {
+	return r.orch.RetryStage(ctx, actor, projectID, stagePath, traceID)
+}
+func (r *Runtime) Resume(ctx context.Context, actor Actor, projectID string, apply bool) (ResumePlan, error) {
+	return r.orch.Resume(ctx, actor, projectID, apply)
+}
+func (r *Runtime) ApproveAction(ctx context.Context, actor Actor, projectID, action string, req ActionApproveRequest) (ActionApprovalView, error) {
+	return r.orch.ApproveAction(ctx, actor, projectID, action, req)
+}
+func (r *Runtime) ExecuteTerraformApply(ctx context.Context, actor Actor, projectID string, req ActionApproveRequest) (TerraformExecuteResult, error) {
+	return r.orch.ExecuteTerraformApply(ctx, actor, projectID, req)
+}
+
+// ArtifactInfo is a stored artifact summary for tests.
+type ArtifactInfo struct {
+	ID      string
+	Kind    string
+	Version int
+	SHA256  string
+}
+
+// GetArtifact returns one stored artifact payload for credential scans in tests.
+func (r *Runtime) GetArtifact(ctx context.Context, tenantID, projectID, artifactID string) ([]byte, string, string, error) {
+	return bridge{store: r.store}.ReadArtifact(ctx, tenantID, projectID, artifactID)
+}
+
+// ListArtifacts returns stored artifacts for a project.
+func (r *Runtime) ListArtifacts(ctx context.Context, tenantID, projectID string) ([]ArtifactInfo, error) {
+	rows, err := r.store.ListArtifacts(ctx, tenantID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ArtifactInfo, 0, len(rows))
+	for _, a := range rows {
+		out = append(out, ArtifactInfo{ID: a.ID, Kind: a.Kind, Version: a.Version, SHA256: a.SHA256})
+	}
+	return out, nil
+}
+
+// ExecSQL runs a statement for immutability checks.
+func (r *Runtime) ExecSQL(ctx context.Context, sql string, args ...any) error {
+	return r.store.ExecSQL(ctx, sql, args...)
+}
+
+// WriteJSONArtifact writes an artifact as a contract agent would.
+func (r *Runtime) WriteJSONArtifact(ctx context.Context, tenantID, projectID, executionID, kind, schema string, payload []byte) (string, int, string, error) {
+	return bridge{store: r.store}.WriteJSONArtifact(ctx, tenantID, projectID, executionID, kind, schema, payload)
+}
+
+type bridge struct{ store *store.Store }
+
+func (b bridge) ReadArtifact(ctx context.Context, tenantID, projectID, artifactID string) ([]byte, string, string, error) {
+	a, err := b.store.GetArtifact(ctx, tenantID, projectID, artifactID)
+	if err != nil {
+		return nil, "", "", err
+	}
+	return a.PayloadBytes, a.SchemaName, a.SHA256, nil
+}
+
+func (b bridge) WriteJSONArtifact(ctx context.Context, tenantID, projectID, executionID, kind, schema string, payload []byte) (string, int, string, error) {
+	execID := executionID
+	a, err := b.store.InsertArtifact(ctx, store.WriteArtifact{
+		TenantID: tenantID, ProjectID: projectID, Kind: kind, SchemaName: schema, Payload: payload,
+		Origin: "AGENT", CreatedByExecutionID: &execID,
+	})
+	if err != nil {
+		return "", 0, "", err
+	}
+	return a.ID, a.Version, a.SHA256, nil
+}

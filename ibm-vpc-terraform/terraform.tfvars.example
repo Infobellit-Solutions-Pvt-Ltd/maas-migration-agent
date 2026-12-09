@@ -1,0 +1,26 @@
+# Copy to terraform.tfvars and edit. Export your API key instead of putting it here:
+#   export IC_API_KEY="<your IBM Cloud API key>"
+
+region = "us-south"
+# zone = "us-south-1"           # defaults to <region>-1
+
+prefix = "demo"
+# resource_group_name = "my-rg" # defaults to the account's default resource group
+
+tags = ["terraform", "env:dev"]
+
+# Who may SSH in. Use your own public IP; avoid 0.0.0.0/0.
+allowed_ssh_cidrs = ["203.0.113.10/32"]
+
+# Pick one:
+ssh_public_key = "ssh-ed25519 AAAAC3Nza...replace-me... you@laptop"
+# existing_ssh_key_name = "my-existing-key"
+
+instance_count   = 2
+instance_profile = "cx2-2x4"
+image_os         = "ubuntu-24-04-amd64"
+# image_name     = "ibm-ubuntu-24-04-3-minimal-amd64-1"   # pin an exact image instead
+
+# Optional extras (both off by default):
+create_public_gateway = false # outbound internet for the subnet
+create_floating_ips   = false # public IP per VSI for SSH

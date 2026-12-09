@@ -1,0 +1,376 @@
+package orchestrator
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/observability"
+)
+
+const maxRequestBytes = 64 << 10
+
+type actorKey struct{}
+
+// Handler serves the Orchestrator JSON API on loopback hosts.
+func Handler(o *Orchestrator) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", o.handleHealthz)
+	mux.HandleFunc("POST /v1/auth/token", o.handleMint)
+	mux.HandleFunc("POST /v1/projects", o.handleCreate)
+	mux.HandleFunc("GET /v1/projects/{id}", o.handleGetProject)
+	mux.HandleFunc("GET /v1/projects/{id}/vms", o.handleVMs)
+	mux.HandleFunc("GET /v1/projects/{id}/stages", o.handleStages)
+	mux.HandleFunc("POST /v1/projects/{id}/stages/{stage}/start", o.handleStart)
+	mux.HandleFunc("POST /v1/projects/{id}/stages/{stage}/retry", o.handleRetry)
+	mux.HandleFunc("POST /v1/projects/{id}/stages/{stage}/approve", o.handleApprove)
+	mux.HandleFunc("POST /v1/projects/{id}/resume", o.handleResume)
+	mux.HandleFunc("GET /v1/projects/{id}/handoffs", o.handleHandoffs)
+	mux.HandleFunc("GET /v1/projects/{id}/history", o.handleHistory)
+	mux.HandleFunc("GET /v1/projects/{id}/stages/{stage}/executions", o.handleExecutions)
+	mux.HandleFunc("GET /v1/projects/{id}/escalations", o.handleEscalations)
+	mux.HandleFunc("POST /v1/projects/{id}/escalations/{esc_id}/decision", o.handleEscalationDecision)
+	mux.HandleFunc("POST /v1/projects/{id}/actions/{action}/approve", o.handleActionApprove)
+	mux.HandleFunc("POST /v1/projects/{id}/actions/{action}/execute", o.handleActionExecute)
+	h := withConsoleCORS(localOnly(o.withAuth(mux)))
+	if o != nil && o.obs != nil {
+		h = o.obs.Middleware(h)
+	}
+	return withRequestID(h)
+}
+
+func (o *Orchestrator) handleHealthz(w http.ResponseWriter, r *http.Request) {
+	if err := o.PingDB(r.Context()); err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"status": "unavailable"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+}
+
+func (o *Orchestrator) withAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodOptions || r.URL.Path == "/v1/auth/token" || r.URL.Path == "/healthz" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		actor, err := o.ParseBearer(r.Header.Get("Authorization"))
+		if err != nil {
+			writeError(w, requestID(r), err)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), actorKey{}, actor)))
+	})
+}
+
+func (o *Orchestrator) handleMint(w http.ResponseWriter, r *http.Request) {
+	var req TokenRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, requestID(r), errValidation("request body must be strict JSON"))
+		return
+	}
+	view, err := o.MintLocalToken(req)
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handleCreate(w http.ResponseWriter, r *http.Request) {
+	var req CreateProjectRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, requestID(r), errValidation("request body must be strict JSON"))
+		return
+	}
+	view, err := o.CreateProject(r.Context(), actorFrom(r), req)
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, view)
+}
+
+func (o *Orchestrator) handleGetProject(w http.ResponseWriter, r *http.Request) {
+	view, err := o.GetProject(r.Context(), actorFrom(r), r.PathValue("id"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handleVMs(w http.ResponseWriter, r *http.Request) {
+	vms, err := o.ListVMs(r.Context(), actorFrom(r), r.PathValue("id"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"vms": vms})
+}
+
+func (o *Orchestrator) handleStages(w http.ResponseWriter, r *http.Request) {
+	stages, err := o.ListStages(r.Context(), actorFrom(r), r.PathValue("id"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"stages": stages})
+}
+
+func (o *Orchestrator) handleStart(w http.ResponseWriter, r *http.Request) {
+	if r.Body != nil {
+		_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, maxRequestBytes))
+	}
+	result, err := o.StartStage(r.Context(), actorFrom(r), r.PathValue("id"), r.PathValue("stage"), requestID(r))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, result)
+}
+
+func (o *Orchestrator) handleRetry(w http.ResponseWriter, r *http.Request) {
+	if r.Body != nil {
+		_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, maxRequestBytes))
+	}
+	result, err := o.RetryStage(r.Context(), actorFrom(r), r.PathValue("id"), r.PathValue("stage"), requestID(r))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, result)
+}
+
+func (o *Orchestrator) handleResume(w http.ResponseWriter, r *http.Request) {
+	var req ResumeRequest
+	if err := decodeJSON(r, &req); err != nil && !errors.Is(err, io.EOF) {
+		writeError(w, requestID(r), errValidation("request body must be strict JSON"))
+		return
+	}
+	plan, err := o.Resume(r.Context(), actorFrom(r), r.PathValue("id"), req.Apply)
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, plan)
+}
+
+func (o *Orchestrator) handleApprove(w http.ResponseWriter, r *http.Request) {
+	var req ApproveRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, requestID(r), errValidation("request body must be strict JSON"))
+		return
+	}
+	result, err := o.Approve(r.Context(), actorFrom(r), r.PathValue("id"), r.PathValue("stage"), req)
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (o *Orchestrator) handleHandoffs(w http.ResponseWriter, r *http.Request) {
+	rows, err := o.ListHandoffs(r.Context(), actorFrom(r), r.PathValue("id"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"handoffs": rows})
+}
+
+func (o *Orchestrator) handleHistory(w http.ResponseWriter, r *http.Request) {
+	view, err := o.History(r.Context(), actorFrom(r), r.PathValue("id"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handleExecutions(w http.ResponseWriter, r *http.Request) {
+	rows, err := o.ListExecutions(r.Context(), actorFrom(r), r.PathValue("id"), r.PathValue("stage"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"executions": rows})
+}
+
+func (o *Orchestrator) handleEscalations(w http.ResponseWriter, r *http.Request) {
+	rows, err := o.ListEscalations(r.Context(), actorFrom(r), r.PathValue("id"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"escalations": rows})
+}
+
+func (o *Orchestrator) handleEscalationDecision(w http.ResponseWriter, r *http.Request) {
+	var req EscalationDecisionRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, requestID(r), errValidation("request body must be strict JSON"))
+		return
+	}
+	view, err := o.DecideEscalation(r.Context(), actorFrom(r), r.PathValue("id"), r.PathValue("esc_id"), req)
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handleActionApprove(w http.ResponseWriter, r *http.Request) {
+	var req ActionApproveRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, requestID(r), errValidation("request body must be strict JSON"))
+		return
+	}
+	view, err := o.ApproveAction(r.Context(), actorFrom(r), r.PathValue("id"), r.PathValue("action"), req)
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handleActionExecute(w http.ResponseWriter, r *http.Request) {
+	var req ActionApproveRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, requestID(r), errValidation("request body must be strict JSON"))
+		return
+	}
+	if r.PathValue("action") != "terraform_apply" {
+		writeError(w, requestID(r), errValidation("unsupported action", ErrorDetail{Field: "action", Issue: "unsupported"}))
+		return
+	}
+	view, err := o.ExecuteTerraformApply(r.Context(), actorFrom(r), r.PathValue("id"), req)
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func actorFrom(r *http.Request) Actor {
+	if actor, ok := r.Context().Value(actorKey{}).(Actor); ok {
+		return actor
+	}
+	return Actor{}
+}
+
+func decodeJSON(r *http.Request, dest any) error {
+	defer r.Body.Close()
+	dec := json.NewDecoder(io.LimitReader(r.Body, maxRequestBytes+1))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dest); err != nil {
+		return err
+	}
+	if err := dec.Decode(new(any)); err != io.EOF {
+		return errors.New("trailing json")
+	}
+	return nil
+}
+
+func writeJSON(w http.ResponseWriter, status int, body any) {
+	raw, err := json.Marshal(body)
+	if err != nil || containsSecret(raw) {
+		writeJSONStatus(w, http.StatusInternalServerError, map[string]any{
+			"message": "internal error", "code": "internal", "details": []any{},
+		})
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write(append(raw, '\n'))
+}
+
+func writeError(w http.ResponseWriter, requestID string, err error) {
+	var oe *Error
+	if errors.As(err, &oe) {
+		msg := oe.Message
+		if containsSecret([]byte(msg)) {
+			msg = "request failed"
+		}
+		writeJSONStatus(w, oe.HTTPStatus, map[string]any{
+			"message": msg, "code": oe.Code, "request_id": requestID, "details": oe.Details,
+		})
+		return
+	}
+	writeJSONStatus(w, http.StatusInternalServerError, map[string]any{
+		"message": "internal error", "code": "internal", "request_id": requestID, "details": []any{},
+	})
+}
+
+func writeJSONStatus(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+func withRequestID(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := strings.TrimSpace(r.Header.Get("X-Request-Id"))
+		if id == "" {
+			id = uuid.NewString()
+		}
+		w.Header().Set("X-Request-Id", id)
+		r.Header.Set("X-Request-Id", id)
+		ctx := observability.WithRequestID(r.Context(), id)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func requestID(r *http.Request) string {
+	if id := r.Header.Get("X-Request-Id"); id != "" {
+		return id
+	}
+	return ""
+}
+
+func localOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.Host)
+		if err != nil {
+			host = r.Host
+		}
+		if host != "127.0.0.1" && host != "localhost" && host != "::1" {
+			http.Error(w, "forbidden host", http.StatusForbidden)
+			return
+		}
+		if r.Method == http.MethodPost && !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			http.Error(w, "json required", http.StatusUnsupportedMediaType)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// Console origins match the bun frontend listener, same as the MLS console on :3000.
+var consoleOrigins = map[string]struct{}{
+	"http://localhost:3000": {},
+	"http://127.0.0.1:3000": {},
+}
+
+func withConsoleCORS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		if _, ok := consoleOrigins[origin]; ok {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Vary", "Origin")
+			w.Header().Set("Access-Control-Allow-Headers", "Accept, Content-Type, Authorization, X-Tenant-Id, X-Actor-Id, X-Request-Id")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+			w.Header().Set("Access-Control-Expose-Headers", "X-Request-Id")
+		}
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}

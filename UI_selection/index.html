@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MaaS UI selection — Orchestration and Migration Execution</title>
+  <link rel="stylesheet" href="shared.css">
+  <style>
+    main { max-width: 1180px; margin: 0 auto; padding: 28px 20px 56px; }
+    .hero { display: grid; grid-template-columns: 1.3fr .7fr; gap: 18px; margin-bottom: 28px; }
+    .hero h2 { margin: 8px 0 10px; font-size: 28px; letter-spacing: -0.03em; }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .stat { padding: 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
+    .stat b { display: block; font-size: 20px; }
+    h2.section { margin: 28px 0 12px; font-size: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .idea { display: flex; flex-direction: column; gap: 10px; min-height: 100%; }
+    .idea h3 { margin: 0; font-size: 18px; }
+    .mock {
+      height: 148px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: var(--bg-2);
+      overflow: hidden;
+      padding: 10px;
+    }
+    .mock .bar { height: 10px; border-radius: 6px; background: var(--surface-3); margin-bottom: 8px; }
+    .mock.a .steps { display: flex; gap: 6px; }
+    .mock.a .steps i { flex: 1; height: 18px; border-radius: 6px; background: var(--accent-soft); }
+    .mock.a .body { display: grid; grid-template-columns: 1.4fr .8fr; gap: 8px; margin-top: 8px; }
+    .mock.a .body span { display: block; height: 72px; border-radius: 8px; background: var(--surface-2); }
+    .mock.b { display: grid; grid-template-columns: 56px 1fr 64px; gap: 6px; }
+    .mock.b i { display: block; border-radius: 8px; background: var(--surface-2); }
+    .mock.b i:nth-child(2) { background: var(--accent-soft); }
+    .mock.c .plane { height: 52px; border-radius: 8px; margin-top: 6px; }
+    .mock.c .orch { background: var(--orch-soft); }
+    .mock.c .exec { background: var(--exec-soft); }
+    .idea .btn { margin-top: auto; text-align: center; }
+    ul { margin: 8px 0 0 18px; padding: 0; color: var(--ink-2); }
+    li + li { margin-top: 6px; }
+    .flow {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px;
+    }
+    .flow span {
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      color: var(--ink-2);
+      background: var(--surface);
+    }
+    @media (max-width: 980px) {
+      .hero, .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="banner">
+    <span>Selection gallery. Static demo only. No backend, IBM, or MMM.</span>
+    <a href="../MaaS_Orchestration_and_Migration_Execution_Design.md">Design baseline</a>
+  </div>
+  <header class="mast">
+    <div class="brand">
+      <div class="mark">MS</div>
+      <div>
+        <h1>MaaS operator console</h1>
+        <div class="meta">Orchestration Layer and Migration Execution Layer in one surface</div>
+      </div>
+    </div>
+    <span class="chip orch">Phase 1 · two VMs</span>
+  </header>
+  <main>
+    <section class="hero">
+      <article class="card">
+        <div class="kicker">One UI, two layers</div>
+        <h2>The console is the only operator product.</h2>
+        <p class="muted">It speaks HTTPS JSON to the Orchestrator. Agents never call each other. The browser never holds cloud credentials or talks to IBM, Terraform, or MMM.</p>
+        <ul>
+          <li><b>Orchestration</b> owns project context, five-stage order, Guided approvals, Autonomous advance, handoffs, and history.</li>
+          <li><b>Migration Execution</b> appears in stage 5: Terraform apply, per-VM MMM, diagnosis, and readiness.</li>
+          <li>Shared chrome: project identity, two VM cards, approval centre, history, escalations.</li>
+          <li>Done means both VMs are <span class="mono">READY</span>.</li>
+        </ul>
+      </article>
+      <aside class="card">
+        <div class="kicker">Control model</div>
+        <div class="stats" style="margin-top:12px">
+          <div class="stat"><b>5</b><span class="muted">agents in fixed order</span></div>
+          <div class="stat"><b>2</b><span class="muted">VMs, one project</span></div>
+          <div class="stat"><b>Guided</b><span class="muted">stage approval after every agent</span></div>
+          <div class="stat"><b>Always</b><span class="muted">Terraform and MMM action approval</span></div>
+        </div>
+      </aside>
+    </section>
+
+    <h2 class="section">Three UI ideas</h2>
+    <div class="grid">
+      <article class="card idea">
+        <div class="mock a"><div class="bar"></div><div class="steps"><i></i><i></i><i></i><i></i><i></i></div><div class="body"><span></span><span></span></div></div>
+        <span class="chip orch">Idea 1 · Layout A</span>
+        <h3>Guided pipeline console</h3>
+        <p class="muted">Light pipeline console. A sidebar switches between Orchestration and Migration Execution in the same window.</p>
+        <a class="btn primary" href="idea-1-pipeline-console.html">Open demo</a>
+      </article>
+      <article class="card idea">
+        <div class="mock b"><i></i><i></i><i></i></div>
+        <span class="chip orch">Idea 2 · Layout B</span>
+        <h3>Approval centre</h3>
+        <p class="muted">Inbox, pin-exact approval dossier, and audit rail. Built from section 4.7 for Operator and Approver on one console.</p>
+        <a class="btn primary" href="idea-2-approval-centre.html">Open demo</a>
+      </article>
+      <article class="card idea">
+        <div class="mock c"><div class="bar"></div><div class="plane orch"></div><div class="plane exec"></div></div>
+        <span class="chip exec">Idea 3 · Layout C</span>
+        <h3>Two-layer operations board</h3>
+        <p class="muted">Orchestration plane above the execution plane. The layer split stays visible while project, history, and approvals stay unified.</p>
+        <a class="btn primary" href="idea-3-layered-board.html">Open demo</a>
+      </article>
+    </div>
+
+    <h2 class="section">Three layouts</h2>
+    <div class="grid">
+      <article class="card">
+        <h3>Layout A — pipeline + inspector</h3>
+        <p class="muted">Stage rail across the top. Main pane is the current agent output. Right inspector holds VM readiness and the audit timeline.</p>
+      </article>
+      <article class="card">
+        <h3>Layout B — three columns</h3>
+        <p class="muted">Inbox, current approval, history. Operator monitors, Approver decides, Engineer sees escalations.</p>
+      </article>
+      <article class="card">
+        <h3>Layout C — stacked layers</h3>
+        <p class="muted">Top: Orchestrator state and handoffs. Bottom: provision, VM-1, VM-2, diagnosis, readiness.</p>
+      </article>
+    </div>
+
+    <h2 class="section">Documented flow used by every demo</h2>
+    <div class="flow">
+      <span>Create 2 VMs + mode</span>
+      <span>Discovery</span>
+      <span>Source Design</span>
+      <span>Profile Mapping</span>
+      <span>Target Design · SG policy</span>
+      <span>Migration Execution</span>
+      <span>Approve Terraform</span>
+      <span>Approve MMM VM-1 / VM-2</span>
+      <span>Both READY</span>
+      <span>COMPLETED</span>
+    </div>
+    <p class="muted">Guided waits after every stage. Autonomous advances after valid output. Terraform and MMM still require action approval in both modes.</p>
+  </main>
+</body>
+</html>

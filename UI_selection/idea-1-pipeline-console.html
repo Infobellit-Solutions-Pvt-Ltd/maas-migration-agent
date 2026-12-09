@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Idea 1 — Guided pipeline console</title>
+  <link rel="stylesheet" href="shared.css">
+  <style>
+    .shell { display: grid; grid-template-columns: 248px 1fr; min-height: calc(100vh - 86px); }
+    .side {
+      border-right: 1px solid var(--line);
+      background: var(--surface);
+      padding: 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .side .kicker { padding: 0 8px 6px; }
+    .navbtn {
+      width: 100%;
+      text-align: left;
+      border: 1px solid transparent;
+      border-radius: 12px;
+      background: transparent;
+      padding: 12px;
+    }
+    .navbtn b { display: block; font-size: 14px; }
+    .navbtn span { display: block; margin-top: 4px; color: var(--ink-3); font-size: 12px; }
+    .navbtn.on.orch { background: var(--accent-soft); border-color: #c5d8ff; }
+    .navbtn.on.exec { background: var(--exec-soft); border-color: #b7e0db; }
+    .navbtn .hint { color: var(--ink-2); font-weight: 600; }
+    .workspace { min-width: 0; }
+    .pipe { display: flex; gap: 0; padding: 16px 20px 8px; overflow-x: auto; }
+    .pn { flex: 1; min-width: 150px; position: relative; padding: 0 10px 8px 0; }
+    .pn .step { display: flex; align-items: center; gap: 10px; }
+    .pn .dot {
+      width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+      border: 1px solid var(--line-strong); background: var(--surface); font-size: 12px; font-weight: 700;
+    }
+    .pn .line { flex: 1; height: 1px; background: var(--line-strong); }
+    .pn:last-child .line { display: none; }
+    .pn small { display: block; margin: 6px 0 0 38px; color: var(--ink-3); font-size: 11px; letter-spacing: 0.04em; }
+    .pn.READY .dot, .pn.RUNNING .dot { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+    .pn.AWAITING_APPROVAL .dot { border-color: #d4a017; color: var(--warn); background: var(--warn-soft); }
+    .pn.COMPLETED .dot { border-color: var(--ok); color: #fff; background: var(--ok); }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.45fr) 340px; gap: 16px; padding: 12px 20px 24px; }
+    .create-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .scope { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
+    .scope div { padding: 10px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
+    .handoffs { display: grid; gap: 8px; }
+    .handoffs div { padding: 8px 0; border-bottom: 1px solid var(--line); }
+    .board { padding: 16px 20px 24px; display: grid; gap: 14px; }
+    .execgrid { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 12px; }
+    .box { border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: var(--surface); box-shadow: var(--shadow); min-height: 148px; }
+    .topo { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+    .topo span { font-size: 11px; padding: 3px 8px; border-radius: 999px; background: var(--surface-3); color: var(--ink-2); }
+    .split { display: grid; grid-template-columns: 1.2fr .8fr; gap: 14px; }
+    @media (max-width: 1080px) {
+      .shell { grid-template-columns: 1fr; }
+      .side { border-right: 0; border-bottom: 1px solid var(--line); flex-direction: row; }
+      .side .kicker { display: none; }
+      .navbtn { flex: 1; }
+      .layout, .execgrid, .split { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .create-grid, .seg, .scope { grid-template-columns: 1fr; }
+      .dock { flex-direction: column; align-items: stretch; }
+    }
+  </style>
+</head>
+<body>
+  <div class="banner"><span>Idea 1 · Layout A · one console, two layer views · demo data only</span><a href="index.html">All options</a></div>
+  <header class="mast">
+    <div class="brand">
+      <div class="mark">MS</div>
+      <div>
+        <h1 id="title">Guided pipeline console</h1>
+        <div class="meta" id="subtitle">Use the sidebar to switch between Orchestration and Migration Execution.</div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="row" id="chips"></div>
+      <button class="btn" type="button" id="resetBtn">Reset demo</button>
+    </div>
+  </header>
+  <div class="shell">
+    <nav class="side" aria-label="Layer views">
+      <div class="kicker">Views</div>
+      <button type="button" class="navbtn orch on" id="navOrch">
+        <b>Orchestration</b>
+        <span>Project, five agents, approvals, handoffs</span>
+      </button>
+      <button type="button" class="navbtn exec" id="navExec">
+        <b>Migration Execution</b>
+        <span id="execHint">Terraform, MMM, diagnosis, readiness</span>
+      </button>
+    </nav>
+    <div class="workspace">
+      <div id="orchView">
+        <nav class="pipe" id="pipe" aria-label="Five agents"></nav>
+        <main class="layout">
+          <section class="card">
+            <div id="createBox">
+              <div class="kicker">Project intake</div>
+              <h2 class="panel-title" style="margin-top:6px">Open a Phase 1 migration</h2>
+              <p class="muted">Exactly two Classic VMs. Mode is immutable for the project lifetime. After Target Design, switch the sidebar to Migration Execution for cloud work.</p>
+              <div class="create-grid">
+                <label>Project name<input class="field" id="name" value="customer-a-2vm"></label>
+                <label>Tenant<input class="field" value="tenant-acme" disabled></label>
+              </div>
+              <div class="seg" style="margin-top:12px">
+                <label><input type="radio" name="mode" value="GUIDED" checked> <b>Guided</b><div class="muted">Stage approval after every agent.</div></label>
+                <label><input type="radio" name="mode" value="AUTONOMOUS"> <b>Autonomous</b><div class="muted">Advance after valid output. Cloud actions still wait.</div></label>
+              </div>
+              <div class="scope">
+                <div><div class="kicker">Source</div><b>vm-111</b><div class="mono">Classic · bx2-4x16</div></div>
+                <div><div class="kicker">Source</div><b>vm-222</b><div class="mono">Classic · bx2-2x8</div></div>
+                <div><div class="kicker">Target</div><b>us-south</b><div class="mono">us-south-1 · new VPC</div></div>
+                <div><div class="kicker">Boundary</div><b>1 VPC · 1 SG</b><div class="mono">2 VSIs after approval</div></div>
+              </div>
+              <button class="btn primary" id="createBtn">Create project</button>
+            </div>
+            <div id="workBox" hidden>
+              <div class="kicker">Orchestration</div>
+              <h2 class="panel-title" id="stageTitle">Current stage</h2>
+              <p id="stageCopy" class="muted"></p>
+              <div class="dossier">
+                <header>
+                  <div>
+                    <b id="artifactName">artifact</b>
+                    <div class="mono" id="artifactSha">sha256 —</div>
+                  </div>
+                  <span class="chip" id="artifactState">WAITING</span>
+                </header>
+                <div class="body">
+                  <table><tbody id="artifact"></tbody></table>
+                </div>
+              </div>
+              <div class="dock" style="margin-top:14px">
+                <div class="why" id="nextWhy"></div>
+                <div class="row">
+                  <button class="btn primary" id="startBtn">Start stage</button>
+                  <button class="btn approve" id="approveBtn">Approve exact artifact</button>
+                  <button class="btn action" id="toExecBtn">Open Migration Execution</button>
+                </div>
+              </div>
+            </div>
+          </section>
+          <aside>
+            <section class="card">
+              <div class="kicker">Handoffs</div>
+              <h2 class="panel-title" style="margin-top:6px">Pinned stage outputs</h2>
+              <div class="handoffs" id="handoffs"></div>
+            </section>
+            <section class="card" style="margin-top:12px">
+              <div class="kicker">Audit</div>
+              <h2 class="panel-title" style="margin-top:6px">History</h2>
+              <ol class="timeline" id="history"></ol>
+            </section>
+          </aside>
+        </main>
+      </div>
+      <div id="execView" hidden>
+        <div class="board">
+          <section class="card" id="waitBox">
+            <div class="kicker">Waiting</div>
+            <h2 class="panel-title" style="margin-top:6px" id="waitTitle">Create the project in Orchestration</h2>
+            <p class="muted" id="waitCopy">Migration Execution stays idle until Target Design hands work over.</p>
+            <button class="btn primary" type="button" id="waitOrchBtn">Switch to Orchestration</button>
+          </section>
+          <div class="execgrid">
+            <div class="box">
+              <div class="kicker">Provision</div>
+              <b>Terraform</b>
+              <div class="topo"><span>1 VPC</span><span>1 subnet</span><span>1 SG</span><span>2 VSIs</span></div>
+              <div class="mono" id="tfState">NOT_STARTED</div>
+            </div>
+            <div class="box">
+              <div class="kicker">VM-1</div>
+              <b>vm-111 → vsi-1</b>
+              <div class="mono" id="vm1State">NOT_STARTED</div>
+              <div class="bar" style="margin-top:12px"><i id="vm1Bar" style="--p:12%"></i></div>
+            </div>
+            <div class="box">
+              <div class="kicker">VM-2</div>
+              <b>vm-222 → vsi-2</b>
+              <div class="mono" id="vm2State">NOT_STARTED</div>
+              <div class="bar" style="margin-top:12px"><i id="vm2Bar" style="--p:12%"></i></div>
+            </div>
+          </div>
+          <div class="dock">
+            <div class="why" id="execWhy"></div>
+            <button class="btn action" id="actionBtn">Approve cloud action</button>
+          </div>
+          <section class="split">
+            <article class="card">
+              <div class="kicker">Execution audit</div>
+              <h2 class="panel-title" style="margin-top:6px">Provision, migrate, validate</h2>
+              <ol class="timeline" id="execHistory"></ol>
+            </article>
+            <article class="card">
+              <div class="kicker">Action pin</div>
+              <h2 class="panel-title" style="margin-top:6px" id="pinTitle">No cloud action</h2>
+              <div class="dossier" style="margin-top:10px">
+                <header><b id="pinName">No pin</b><span class="chip" id="pinKind">IDLE</span></header>
+                <div class="body mono" id="pinSha">sha256 —</div>
+              </div>
+            </article>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="demo-flow.js"></script>
+  <script src="idea-1-state.js"></script>
+  <script>
+    const F = DemoFlow;
+    const S = Idea1State;
+    let state = S.load();
+    let view = location.hash === "#execution" ? "execution" : "orchestration";
+    const $ = (id) => document.getElementById(id);
+
+    function chip(text, tone) {
+      return `<span class="chip ${tone || "plain"}">${text}</span>`;
+    }
+    function persist() { S.save(state); }
+    function actionPending() {
+      return state.pending && state.pending.kind === "ACTION";
+    }
+    function setView(next) {
+      view = next;
+      location.hash = next === "execution" ? "execution" : "orchestration";
+      render();
+    }
+    function render() {
+      $("orchView").hidden = view !== "orchestration";
+      $("execView").hidden = view !== "execution";
+      $("navOrch").classList.toggle("on", view === "orchestration");
+      $("navExec").classList.toggle("on", view === "execution");
+      $("chips").innerHTML = state.created
+        ? chip(state.mode, "plain") + chip(state.status, state.status === "COMPLETED" ? "ok" : "warn") + chip(view === "execution" ? "Migration Execution" : "Orchestration", view === "execution" ? "exec" : "orch")
+        : chip("Draft", "plain");
+      $("title").textContent = state.created ? state.name : "Guided pipeline console";
+      $("subtitle").textContent = state.created
+        ? state.tenant + " · " + state.region + " / " + state.zone + " · " + state.mode
+        : "Use the sidebar to switch between Orchestration and Migration Execution.";
+      $("execHint").textContent = actionPending()
+        ? "Action approval waiting"
+        : (S.executionReady(state) ? "Terraform, MMM, diagnosis, readiness" : "Opens after Target Design handoff");
+
+      $("pipe").innerHTML = F.stages.map((s, i) => `<div class="pn ${state.stages[s.id]}"><div class="step"><span class="dot">${state.stages[s.id] === "COMPLETED" ? "✓" : i + 1}</span><b>${s.short}</b><span class="line"></span></div><small>${state.stages[s.id]}</small></div>`).join("");
+      $("history").innerHTML = state.history.map((h) => `<li><span class="when">${h.time}</span><span>${h.text}</span></li>`).join("");
+      $("execHistory").innerHTML = $("history").innerHTML;
+      $("handoffs").innerHTML = F.stages.map((s) => `<div><b>${s.name}</b><div class="mono">${state.stages[s.id]}${state.stages[s.id] === "COMPLETED" ? " · " + s.output + "#1" : ""}</div></div>`).join("");
+      $("createBox").hidden = state.created;
+      $("workBox").hidden = !state.created;
+
+      if (state.created) {
+        const stage = F.stages.find((s) => s.id === state.current) || F.stages[0];
+        const pending = state.pending || {};
+        $("stageTitle").textContent = stage.name;
+        $("stageCopy").textContent = stage.agent + " proposes " + stage.output + ". " + stage.brief;
+        $("artifactName").textContent = pending.kind === "STAGE" ? pending.artifact : stage.output + "#1";
+        $("artifactSha").textContent = pending.kind === "STAGE" && pending.sha
+          ? "sha256 " + pending.sha
+          : (state.stages[stage.id] === "COMPLETED" ? "sha256 a3f1c8e29d17b0aa91c4e62f9c2e · pinned" : "sha256 pending until the agent returns");
+        $("artifactState").className = "chip " + (pending.kind === "STAGE" ? "warn" : state.stages[stage.id] === "COMPLETED" ? "ok" : "plain");
+        $("artifactState").textContent = pending.kind === "STAGE" ? "STAGE" : state.stages[stage.id];
+        $("artifact").innerHTML = [
+          ["schema", stage.output],
+          ["handoff in", stage.id === "discovery" ? "project context" : "pinned upstream artifacts"],
+          ["validation", state.stages[stage.id] === "NOT_STARTED" || state.stages[stage.id] === "READY" ? "not run" : "schema + policy valid"],
+          ["pending", pending.kind === "STAGE" ? "STAGE · " + pending.stage : (actionPending() ? "cloud action in Migration Execution" : "none")],
+          ["note", pending.kind === "STAGE" ? pending.summary : stage.brief]
+        ].map((r) => `<tr><th>${r[0]}</th><td class="mono">${r[1]}</td></tr>`).join("");
+        $("nextWhy").textContent = actionPending()
+          ? "Terraform and MMM approvals are on the Migration Execution view."
+          : F.nextAction(state);
+        $("startBtn").disabled = state.stages[state.current] !== "READY" || actionPending();
+        $("approveBtn").disabled = !(state.pending && state.pending.kind === "STAGE");
+        $("toExecBtn").disabled = !(S.executionReady(state) || actionPending());
+      }
+
+      const ready = S.executionReady(state);
+      $("waitBox").hidden = ready || state.status === "COMPLETED";
+      if (!state.created) {
+        $("waitTitle").textContent = "Create the project in Orchestration";
+        $("waitCopy").textContent = "Migration Execution stays idle until Target Design hands work over.";
+      } else if (!ready) {
+        $("waitTitle").textContent = "Waiting for Target Design handoff";
+        $("waitCopy").textContent = "Finish Discovery through Target Design on the Orchestration view. Stage 5 then opens here.";
+      }
+      $("tfState").textContent = state.provisioned ? "APPLIED after action approval" : (state.pending && state.pending.action === "terraform_apply" ? "AWAITING ACTION APPROVAL" : "NOT_STARTED");
+      $("vm1State").textContent = state.vms[0].migration + " / " + state.vms[0].ready + " · monitor " + state.vms[0].monitor;
+      $("vm2State").textContent = state.vms[1].migration + " / " + state.vms[1].ready + " · monitor " + state.vms[1].monitor;
+      $("vm1Bar").style.setProperty("--p", F.vmProgress(state.vms[0], state.provisioned) + "%");
+      $("vm2Bar").style.setProperty("--p", F.vmProgress(state.vms[1], state.provisioned) + "%");
+      const pending = state.pending && state.pending.kind === "ACTION" ? state.pending : null;
+      $("execWhy").textContent = pending ? F.nextAction(state) : (state.status === "COMPLETED" ? "Both VMs READY. Phase 1 is complete." : "Cloud actions appear here after Migration Execution prepares them.");
+      $("actionBtn").disabled = !pending;
+      $("pinTitle").textContent = pending ? (pending.action === "terraform_apply" ? "Approve Terraform apply" : "Approve MMM start") : "No cloud action";
+      $("pinName").textContent = pending ? pending.artifact : "No pin";
+      $("pinKind").textContent = pending ? "ACTION" : "IDLE";
+      $("pinKind").className = "chip " + (pending ? "exec" : "plain");
+      $("pinSha").textContent = pending ? "sha256 " + pending.sha + (pending.scope ? " · " + pending.scope : "") : "sha256 —";
+    }
+
+    $("createBtn").onclick = () => {
+      F.create(state, $("name").value, document.querySelector("input[name=mode]:checked").value);
+      persist();
+      render();
+    };
+    $("startBtn").onclick = () => { F.startStage(state, state.current); persist(); render(); };
+    $("approveBtn").onclick = () => { F.approveStage(state); persist(); render(); };
+    $("actionBtn").onclick = () => { F.approveAction(state); persist(); render(); };
+    $("toExecBtn").onclick = () => setView("execution");
+    $("navOrch").onclick = () => setView("orchestration");
+    $("navExec").onclick = () => setView("execution");
+    $("waitOrchBtn").onclick = () => setView("orchestration");
+    $("resetBtn").onclick = () => { state = S.reset(); persist(); setView("orchestration"); };
+    window.addEventListener("hashchange", () => {
+      view = location.hash === "#execution" ? "execution" : "orchestration";
+      render();
+    });
+    persist();
+    render();
+  </script>
+</body>
+</html>
