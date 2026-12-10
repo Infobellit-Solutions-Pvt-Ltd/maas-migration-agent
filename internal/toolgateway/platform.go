@@ -17,7 +17,7 @@ func RegisterPlatformTools(g *Gateway, s store.Store) {
 	g.Register(ToolSpec{
 		Name: "context.get", SideEffect: SideEffectReadOnly,
 		Profiles: []string{stageagent.ProfilePlatformStage},
-		Agents:   []string{stageagent.AgentDiscovery, stageagent.AgentSourceDesign},
+		Agents:   []string{stageagent.AgentDiscovery, stageagent.AgentSourceDesign, stageagent.AgentProfileMapping},
 		MaxRuntime: 5 * time.Second, MaxOutputBytes: 1 << 20,
 		Handler: func(ctx context.Context, req Request) (any, error) {
 			var args struct {
@@ -53,7 +53,7 @@ func RegisterPlatformTools(g *Gateway, s store.Store) {
 	g.Register(ToolSpec{
 		Name: "artifact.read", SideEffect: SideEffectReadOnly,
 		Profiles: []string{stageagent.ProfilePlatformStage},
-		Agents:   []string{stageagent.AgentDiscovery, stageagent.AgentSourceDesign},
+		Agents:   []string{stageagent.AgentDiscovery, stageagent.AgentSourceDesign, stageagent.AgentProfileMapping},
 		MaxRuntime: 10 * time.Second, MaxOutputBytes: 64 << 20,
 		Handler: func(ctx context.Context, req Request) (any, error) {
 			var args struct {
@@ -101,7 +101,7 @@ func RegisterPlatformTools(g *Gateway, s store.Store) {
 	g.Register(ToolSpec{
 		Name: "artifact.write", SideEffect: SideEffectDBWriteScoped,
 		Profiles: []string{stageagent.ProfilePlatformStage},
-		Agents:   []string{stageagent.AgentDiscovery, stageagent.AgentSourceDesign},
+		Agents:   []string{stageagent.AgentDiscovery, stageagent.AgentSourceDesign, stageagent.AgentProfileMapping},
 		MaxRuntime: 15 * time.Second, MaxOutputBytes: 1 << 20,
 		Handler: func(ctx context.Context, req Request) (any, error) {
 			var args struct {

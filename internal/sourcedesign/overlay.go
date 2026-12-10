@@ -419,6 +419,91 @@ func NeighborhoodKeys(inv classic.Inventory, selectedVMIDs []string) []string {
 	return sortedKeys(set)
 }
 
+// TopologyForDiagram returns a topology suitable for Render + validateArtifact when
+// SelectedVMIDs is set: Classic neighborhood only (no unrelated managed services).
+// The caller's Result.Topology should remain the full inventory for handoff/stagevalidate.
+func TopologyForDiagram(ctx context.Context, t Topology) (Topology, error) {
+	if len(t.SelectedVMIDs) == 0 {
+		return t, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return Topology{}, err
+	}
+	inv := classic.Inventory{Resources: t.Resources, Categories: t.Categories}
+	keep := map[string]bool{}
+	for _, k := range NeighborhoodKeys(inv, t.SelectedVMIDs) {
+		keep[k] = true
+	}
+	if len(keep) == 0 {
+		return t, nil
+	}
+	resources := make([]classic.Resource, 0, len(keep))
+	complete := map[string]bool{}
+	for _, c := range t.Categories {
+		complete[c.Kind] = c.Complete
+	}
+	for _, r := range t.Resources {
+		key := ResourceKey(r)
+		if !keep[key] {
+			continue
+		}
+		// Tasks Classic view: never pull managed_service onto the diagram scope.
+		if r.Kind == "managed_service" || r.ManagedService != nil {
+			continue
+		}
+		resources = append(resources, r)
+	}
+	counts := map[string]int{}
+	for _, r := range resources {
+		counts[r.Kind]++
+	}
+	categories := make([]classic.Category, 0, len(counts))
+	for kind, n := range counts {
+		categories = append(categories, classic.Category{Kind: kind, Complete: complete[kind] || true, Count: n})
+	}
+	sort.Slice(categories, func(i, j int) bool { return categories[i].Kind < categories[j].Kind })
+
+	rels, _, err := observedRelationships(ctx, resources)
+	if err != nil {
+		return Topology{}, err
+	}
+	findings := make([]Finding, 0, len(t.Findings))
+	for _, f := range t.Findings {
+		if f.ResourceKey != "" && !keep[f.ResourceKey] {
+			continue
+		}
+		// Drop findings that pointed only at filtered managed/unrelated resources.
+		if f.ResourceKey != "" {
+			still := false
+			for _, r := range resources {
+				if ResourceKey(r) == f.ResourceKey {
+					still = true
+					break
+				}
+			}
+			if !still {
+				continue
+			}
+		}
+		findings = append(findings, f)
+	}
+	highlighted := make([]string, 0, len(t.Highlighted))
+	for _, k := range t.Highlighted {
+		if keep[k] {
+			highlighted = append(highlighted, k)
+		}
+	}
+	return Topology{
+		Review:        t.Review,
+		Resources:     resources,
+		Categories:    categories,
+		Relationships: rels,
+		Findings:      findings,
+		SelectedVMIDs: append([]string(nil), t.SelectedVMIDs...),
+		Highlighted:   highlighted,
+	}, nil
+}
+
 func highlightKeySet(inv classic.Inventory, selectedVMIDs []string) map[string]bool {
 	set := map[string]bool{}
 	for _, id := range selectedVMIDs {

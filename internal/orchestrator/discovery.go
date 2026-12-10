@@ -30,10 +30,12 @@ type DiscoveryRunner interface {
 
 // Orchestrator runs stage transitions.
 type Orchestrator struct {
-	Store         store.Store
-	Agent         DiscoveryRunner
-	SourceDesign  SourceDesignRunner
-	Now           func() time.Time
+	Store          store.Store
+	Agent          DiscoveryRunner
+	SourceDesign   SourceDesignRunner
+	ProfileMapping ProfileMappingRunner
+	TargetDesign   TargetDesignRunner
+	Now            func() time.Time
 }
 
 func (o *Orchestrator) now() time.Time {
@@ -620,6 +622,14 @@ func (o *Orchestrator) AnswerDecision(ctx context.Context, tenantID, projectID, 
 	sd, sdErr := o.Store.GetStage(ctx, tenantID, projectID, stageagent.StageSourceDesign)
 	if sdErr == nil && d.StageID == sd.ID {
 		return o.AnswerSourceDesignDecision(ctx, tenantID, projectID, sd, d, expectedVersion, answer, actorID, comment)
+	}
+	pm, pmErr := o.Store.GetStage(ctx, tenantID, projectID, stageagent.StageProfileMapping)
+	if pmErr == nil && d.StageID == pm.ID {
+		return o.AnswerProfileMappingDecision(ctx, tenantID, projectID, pm, d, expectedVersion, answer, actorID, comment)
+	}
+	td, tdErr := o.Store.GetStage(ctx, tenantID, projectID, stageagent.StageTargetDesign)
+	if tdErr == nil && d.StageID == td.ID {
+		return o.AnswerTargetDesignDecision(ctx, tenantID, projectID, td, d, expectedVersion, answer, actorID, comment)
 	}
 
 	st, err := o.Store.GetStage(ctx, tenantID, projectID, stageagent.StageDiscovery)

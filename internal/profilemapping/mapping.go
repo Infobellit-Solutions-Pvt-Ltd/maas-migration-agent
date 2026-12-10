@@ -20,6 +20,7 @@ import (
 type mappingWork struct {
 	inventory classic.Inventory
 	facts     map[string]WorkloadFacts
+	selected  map[string]bool
 	result    Result
 }
 
@@ -63,17 +64,27 @@ func prepareInput(ctx context.Context, input Input, cfg AgentConfig) (*mappingWo
 	if err != nil {
 		return nil, err
 	}
+	if err := EnsureAgentCatalogs(); err != nil {
+		return nil, ErrCatalog
+	}
 	catalogHash, err := catalog.CatalogFingerprint()
 	if err != nil {
 		return nil, ErrCatalog
+	}
+	entries, _ := catalog.CatalogEntries()
+	catalogs := make([]CatalogRef, 0, len(entries))
+	for _, e := range entries {
+		catalogs = append(catalogs, CatalogRef{MappingVersion: e.MappingVersion, SourceSHA256: e.SourceSHA256})
 	}
 	result := Result{
 		PolicyVersion:     PolicyVersion,
 		AccountID:         input.AccountID,
 		SourceDesignHash:  artifact.SHA256,
 		CatalogHash:       catalogHash,
+		Catalogs:          catalogs,
 		RequiresReview:    true,
 		Mappings:          []Mapping{},
+		SkippedResources:  []SkippedResource{},
 		ExcludedResources: []string{},
 		Findings:          []Finding{},
 		Facts:             facts,
@@ -102,7 +113,7 @@ func prepareInput(ctx context.Context, input Input, cfg AgentConfig) (*mappingWo
 		return nil, ErrInvalidInput
 	}
 	result.InputHash = hashBytes(encoded)
-	work := &mappingWork{inventory: inventory, facts: map[string]WorkloadFacts{}, result: result}
+	work := &mappingWork{inventory: inventory, facts: map[string]WorkloadFacts{}, selected: selectedSet(input.SelectedVMIDs), result: result}
 	for _, fact := range facts {
 		work.facts[fact.ResourceKind+":"+fact.ResourceID] = fact
 	}
@@ -136,6 +147,14 @@ func validateFacts(input []WorkloadFacts, resources []classic.Resource) ([]Workl
 		seen[key] = true
 		f.ClassicProfile = strings.TrimSpace(f.ClassicProfile)
 		f.Processor = strings.TrimSpace(f.Processor)
+		f.BootDiskID = strings.TrimSpace(f.BootDiskID)
+		f.BootMode = strings.TrimSpace(strings.ToLower(f.BootMode))
+		if f.BootMode != "" && f.BootMode != "bios" && f.BootMode != "uefi" {
+			return nil, ErrInvalidInput
+		}
+		if !validText(f.BootDiskID) {
+			return nil, ErrInvalidInput
+		}
 		if f.ResourceKind == "vm" {
 			if f.Processor != "" || f.ProcessorCount != 0 || f.Category != "" {
 				return nil, ErrInvalidInput
@@ -166,6 +185,20 @@ func mapProfiles(ctx context.Context, work *mappingWork) (*mappingWork, error) {
 		}
 		key := sourcedesign.ResourceKey(resource)
 		if resource.Kind != "vm" && resource.Kind != "hardware" {
+			skip := SkippedResource{Resource: ResourceInfo{
+				ID: resource.ID, Kind: resource.Kind, Name: resource.Name,
+				Status: "skipped", Reason: "kind_unsupported",
+			}}
+			work.result.SkippedResources = append(work.result.SkippedResources, skip)
+			work.result.ExcludedResources = append(work.result.ExcludedResources, key)
+			continue
+		}
+		if len(work.selected) > 0 && !work.selected[key] && !work.selected[resource.ID] {
+			skip := SkippedResource{Resource: ResourceInfo{
+				ID: resource.ID, Kind: resource.Kind, Name: resource.Name,
+				Status: "skipped", Reason: "not_selected",
+			}}
+			work.result.SkippedResources = append(work.result.SkippedResources, skip)
 			work.result.ExcludedResources = append(work.result.ExcludedResources, key)
 			continue
 		}
@@ -200,14 +233,19 @@ func mapProfiles(ctx context.Context, work *mappingWork) (*mappingWork, error) {
 }
 
 func mapWorkload(r classic.Resource, f WorkloadFacts) (Mapping, string, error) {
-	row := Mapping{ResourceKind: r.Kind, ResourceID: r.ID, SourceCPU: r.CPU, SourceMemoryMB: r.MemoryMB, ObservedDisks: append([]classic.Disk{}, r.Disks...), Status: "unresolved"}
+	src := buildResourceSource(r, f)
+	row := Mapping{
+		Resource: ResourceInfo{ID: r.ID, Kind: r.Kind, Name: r.Name, Source: src},
+		Mapping:  MappingMeta{MappingStatus: "unresolved"},
+	}
 	var processorFinding string
 	if r.Kind == "hardware" {
 		f, processorFinding = resolveProcessorFacts(r, f)
-		row.SourceProcessor = f.Processor
-		row.SourceProcessorCount = copyInt(r.ProcessorCount)
-		if f.ProcessorCount > 0 {
-			row.SourceProcessorCount = copyInt(&f.ProcessorCount)
+		if row.Resource.Source != nil {
+			row.Resource.Source.Processor = f.Processor
+			if f.ProcessorCount > 0 {
+				row.Resource.Source.ProcessorCount = copyInt(&f.ProcessorCount)
+			}
 		}
 	}
 	if r.CPU == nil || *r.CPU <= 0 || r.MemoryMB == nil || *r.MemoryMB <= 0 {
@@ -221,7 +259,6 @@ func mapWorkload(r classic.Resource, f WorkloadFacts) (Mapping, string, error) {
 	var err error
 	if r.Kind == "vm" {
 		mapped, err = catalog.RecommendVSI(f.ClassicProfile, *r.CPU, ramGB)
-		// Exact presets take precedence in the reference: don't hide contradictory facts.
 		if err == nil && mapped.MappingStatus == "mapped" {
 			source := mapped.VSIOptions[0].Source
 			if source.VCPUs != *r.CPU || source.RAMGB != *r.MemoryMB/1024 || *r.MemoryMB%1024 != 0 {
@@ -232,7 +269,6 @@ func mapWorkload(r classic.Resource, f WorkloadFacts) (Mapping, string, error) {
 		if processorFinding != "" {
 			return row, processorFinding, nil
 		}
-		// The reference compares physical cores × 2; prevent integer overflow.
 		if *r.CPU > int(^uint(0)>>1)/2 {
 			return row, "unsupported_mapping", nil
 		}
@@ -250,8 +286,13 @@ func mapWorkload(r classic.Resource, f WorkloadFacts) (Mapping, string, error) {
 	if mapped.TargetProfile == "" {
 		return row, "unsupported_mapping", nil
 	}
-	row.Status = mapped.MappingStatus
-	// Copy scalar pointer values, never expose mutable pointers owned by the catalog.
+	row.Mapping = MappingMeta{
+		SourceMatchStatus: sourceMatchStatus(mapped),
+		MappingStatus:     mapped.MappingStatus,
+		MappingVersion:    mapped.MappingVersion,
+		RequestedCategory: mapped.RequestedCategory,
+		ResolvedCategory:  mapped.ResolvedCategory,
+	}
 	row.Recommendation = &Recommendation{
 		Profile:                    mapped.TargetProfile,
 		VCPUs:                      mapped.TargetVCPUs,
@@ -263,17 +304,141 @@ func mapWorkload(r classic.Resource, f WorkloadFacts) (Mapping, string, error) {
 		RelativePerformancePercent: copyInt(mapped.RelativePerfPct),
 		CustomerNote:               mapped.CustomerNote,
 	}
+	enrichRecommendation(row.Recommendation, mapped)
+	if mapped.BareMetalMapping != nil {
+		row.Recommendations = copyBMRecommendationsFrom(mapped)
+	}
+	if r.Kind == "vm" {
+		row.VSITarget = buildVSITarget(mapped)
+	}
+	opts, defIntent, optWarn := buildOptions(mapped)
+	row.Options = opts
+	row.Selection = Selection{
+		DefaultIntent: defIntent, SelectedIntent: defIntent, SelectedProfile: mapped.TargetProfile,
+	}
+	row.Guidance = Guidance{CustomerNote: mapped.CustomerNote, InternalNote: mapped.InternalNote}
+	row.View = buildView(r, mapped, row.Recommendation)
+	finding := ""
 	if mapped.ResolvedCategory == "downsize" || mapped.ResolvedCategory == "significant_downsize" {
-		return row, "downsizing_review", nil
+		finding = "downsizing_review"
+	} else if row.Mapping.MappingStatus == "fallback" {
+		finding = "fallback_review"
+	} else if optWarn != "" {
+		finding = optWarn
 	}
-	if row.Status == "fallback" {
-		return row, "fallback_review", nil
-	}
-	return row, "", nil
+	return row, finding, nil
 }
+
+func buildResourceSource(r classic.Resource, f WorkloadFacts) *ResourceSource {
+	src := &ResourceSource{}
+	ramGB := memoryGB(r.MemoryMB)
+	if r.Kind == "hardware" {
+		src.Processor = f.Processor
+		src.ProcessorCount = copyInt(r.ProcessorCount)
+		if f.ProcessorCount > 0 {
+			src.ProcessorCount = copyInt(&f.ProcessorCount)
+		}
+		src.Cores = copyInt(r.CPU)
+		src.MemoryGB = ramGB
+	} else {
+		src.VCPUs = copyInt(r.CPU)
+		src.RAMGB = ramGB
+		if boot, _ := diskSummary(r.Disks); boot != nil {
+			src.BootDiskGB = boot
+		}
+	}
+	for _, d := range r.Disks {
+		src.Disks = append(src.Disks, DiskFact{
+			ID: d.ID, CapacityGB: d.CapacityGB, Type: d.Type, Model: d.Model,
+		})
+	}
+	return src
+}
+
+func memoryGB(mb *int) *int {
+	if mb == nil {
+		return nil
+	}
+	gb := *mb / 1024
+	if *mb%1024 != 0 {
+		gb++
+	}
+	return &gb
+}
+
+func sourceMatchStatus(mapped catalog.ProfileMapping) string {
+	switch mapped.MappingStatus {
+	case "mapped":
+		return "matched"
+	case "fallback":
+		return "matched"
+	default:
+		return mapped.MappingStatus
+	}
+}
+
+func copyBMRecommendationsFrom(mapped catalog.ProfileMapping) *BMRecommendations {
+	if mapped.BareMetalMapping == nil {
+		return nil
+	}
+	r := mapped.BareMetalMapping.ExportRecommendations()
+	return &BMRecommendations{
+		SignificantDownsize: fromExportedTier(r.SignificantDownsize),
+		Downsize:            fromExportedTier(r.Downsize),
+		Equivalent:          fromExportedTier(r.Equivalent),
+		Upgrade:             fromExportedTier(r.Upgrade),
+		SignificantUpgrade:  fromExportedTier(r.SignificantUpgrade),
+		BareMetal:           fromExportedTier(r.BareMetal),
+	}
+}
+
+func fromExportedTier(src *catalog.ExportedTier) *TierRecommendation {
+	if src == nil {
+		return nil
+	}
+	return &TierRecommendation{
+		Profile: src.Profile, VCPUs: src.VCPUs, RAMGB: src.RAMGB,
+		DeltaVCPU: copyInt(src.DeltaVCPU), DeltaRAMGB: copyInt(src.DeltaRAMGB),
+		EstimatedCPUMark: copyInt(src.EstimatedCPUMark), RelativePerformancePercent: copyInt(src.RelativePerformancePercent),
+	}
+}
+
+func buildVSITarget(mapped catalog.ProfileMapping) *VSITargetBlock {
+	if len(mapped.VSIOptions) == 0 {
+		return &VSITargetBlock{
+			FlexProfile: mapped.TargetProfile, VCPUs: mapped.TargetVCPUs, RAMGB: mapped.TargetRAMGB,
+		}
+	}
+	presets := make([]string, 0, len(mapped.VSIOptions))
+	seen := map[string]bool{}
+	for _, opt := range mapped.VSIOptions {
+		p := opt.Source.ClassicProfile
+		if p != "" && !seen[p] {
+			seen[p] = true
+			presets = append(presets, p)
+		}
+	}
+	t := mapped.VSIOptions[0].Target
+	out := &VSITargetBlock{
+		Family: t.Family, FlexProfile: t.FlexProfile, VCPUs: t.VCPUs, RAMGB: t.RAMGB,
+		BootVolumeGB: copyInt(&t.BootVolumeGB), BootStorageType: t.BootStorageType,
+		NetworkGbps: copyInt(&t.NetworkGbps), ClassicProfiles: presets,
+	}
+	if t.DataVolumeGB != nil {
+		out.DataVolumeGB = copyInt(t.DataVolumeGB)
+	}
+	if t.DataStorageType != nil {
+		out.DataStorageType = *t.DataStorageType
+	}
+	return out
+}
+
+
 
 func findingMessage(code string) string {
 	switch code {
+	case "compute_option_unavailable":
+		return "No distinct Compute-family alternative was found; only the balanced option is listed."
 	case "missing_sizing":
 		return "Observed CPU and memory are required for mapping."
 	case "missing_processor":

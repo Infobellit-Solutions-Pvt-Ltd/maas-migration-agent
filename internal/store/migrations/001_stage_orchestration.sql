@@ -1,5 +1,6 @@
--- Discovery Phase-1 orchestration schema (§5.2 + §14).
--- Apply with: psql $DATABASE_URL -f 001_discovery_orchestration.sql
+-- Stage orchestration schema for Discovery, Source Design, Profile Mapping, and Target Design (§5.2 + §14).
+-- Apply with: psql $DATABASE_URL -f 001_stage_orchestration.sql
+-- Legacy name: 001_discovery_orchestration.sql (Migrate treats either as applied).
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 

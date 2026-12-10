@@ -1,0 +1,31 @@
+# Pre-migration readiness rules for Profile Mapping (design §12.7).
+# Hash of this file is part of the stage input hash. Boot disk is never inferred.
+version: readiness-v1
+weights:
+  OS: 30
+  DISK: 25
+  BOOT: 25
+  NETWORK: 20
+scores:
+  PASS: 100
+  WARN: 50
+  FAIL: 0
+# Status: any FAIL → NOT_READY; else any WARN → READY_WITH_WARNINGS; else READY.
+supported_os:
+  - ubuntu
+  - debian
+  - rhel
+  - red hat
+  - redhat
+  - centos
+  - rocky
+  - almalinux
+  - suse
+  - sles
+  - windows
+supported_boot_modes:
+  - bios
+  - uefi
+volume_limits:
+  max_boot_gb: 2000
+  max_data_gb: 16000

@@ -8,6 +8,44 @@ import (
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
 )
 
+func TestTopologyForDiagramScopesNeighborhood(t *testing.T) {
+	cpu, mem := 2, 4096
+	full := sourcedesign.Topology{
+		SelectedVMIDs: []string{"111"},
+		Resources: []classic.Resource{
+			{Kind: "vm", ID: "111", AccountID: 77, Name: "keep", DataCenter: "dal10", CPU: &cpu, MemoryMB: &mem, PrivateIP: "10.0.0.1", VLANIDs: []string{"2"}},
+			{Kind: "vm", ID: "222", AccountID: 77, Name: "drop", DataCenter: "dal10", CPU: &cpu, MemoryMB: &mem, PrivateIP: "10.0.0.2", VLANIDs: []string{"9"}},
+			{Kind: "vlan", ID: "2", AccountID: 77, DataCenter: "dal10", Network: "PRIVATE"},
+			{Kind: "vlan", ID: "9", AccountID: 77, DataCenter: "dal10", Network: "PRIVATE"},
+			{Kind: "managed_service", ID: "db", AccountID: 77, Name: "database", ManagedService: &classic.ManagedService{CloudAccountID: "a", Region: "r", CRN: "c", ServiceID: "s", Type: "service_instance"}},
+		},
+		Categories: []classic.Category{
+			{Kind: "vm", Count: 2, Complete: true},
+			{Kind: "vlan", Count: 2, Complete: true},
+			{Kind: "managed_service", Count: 1, Complete: true},
+		},
+		Highlighted: []string{"vm:111", "vlan:2", "vm:222"},
+	}
+	scoped, err := sourcedesign.TopologyForDiagram(t.Context(), full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range scoped.Resources {
+		if r.ID == "222" || r.Kind == "managed_service" {
+			t.Fatalf("diagram topology kept %s:%s", r.Kind, r.ID)
+		}
+	}
+	found := false
+	for _, r := range scoped.Resources {
+		if r.ID == "111" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("selected VM missing from diagram topology")
+	}
+}
+
 func sampleInv() classic.Inventory {
 	cpu, mem := 2, 4096
 	cap := 100.0

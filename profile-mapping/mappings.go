@@ -12,10 +12,56 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
-//go:embed rules/*.yml
+//go:embed testdata/*.yml
 var mappingFiles embed.FS
 
-// Catalogs are embedded snapshots of the approved workbook mappings.
+// Catalogs may be injected by the agent (LoadCatalogYAML) or fall back to
+// testdata snapshots for standalone library tests.
+
+var (
+	catalogMu       sync.RWMutex
+	injectedBM      []byte
+	injectedVSI     []byte
+	useInjected     bool
+	loadedCatalog   *mappingCatalog
+	loadCatalogErr  error
+	catalogLoaded   bool
+)
+
+// LoadCatalogYAML installs agent-owned BM/VSI YAML as the active catalog.
+func LoadCatalogYAML(bmYAML, vsiYAML []byte) error {
+	c, err := parseCatalogYAML(bmYAML, vsiYAML)
+	if err != nil {
+		return err
+	}
+	catalogMu.Lock()
+	defer catalogMu.Unlock()
+	injectedBM = append([]byte(nil), bmYAML...)
+	injectedVSI = append([]byte(nil), vsiYAML...)
+	useInjected = true
+	loadedCatalog = c
+	loadCatalogErr = nil
+	catalogLoaded = true
+	return nil
+}
+
+// CatalogEntry is one YAML workbook provenance row.
+type CatalogEntry struct {
+	MappingVersion string `json:"mapping_version"`
+	SourceSHA256   string `json:"source_sha256"`
+}
+
+// CatalogEntries returns BM then VSI provenance from the active catalog.
+func CatalogEntries() ([]CatalogEntry, error) {
+	c, err := catalog()
+	if err != nil {
+		return nil, err
+	}
+	return []CatalogEntry{
+		{MappingVersion: c.BareMetal.Metadata.MappingVersion, SourceSHA256: c.BareMetal.Metadata.SourceSHA256},
+		{MappingVersion: c.VSI.Metadata.MappingVersion, SourceSHA256: c.VSI.Metadata.SourceSHA256},
+	}, nil
+}
 
 type catalogMetadata struct {
 	SchemaVersion  int    `json:"schema_version"`
@@ -135,6 +181,60 @@ type BareMetalProfileMapping struct {
 	Recommendations bareMetalRecommendations `json:"recommendations"`
 }
 
+// ExportedTier is a public BM sizing tier with profile capacity filled in.
+type ExportedTier struct {
+	Profile                    string `json:"profile"`
+	VCPUs                      int    `json:"vcpus"`
+	RAMGB                      int    `json:"ram_gb"`
+	DeltaVCPU                  *int   `json:"delta_vcpu,omitempty"`
+	DeltaRAMGB                 *int   `json:"delta_ram_gb,omitempty"`
+	EstimatedCPUMark           *int   `json:"estimated_cpu_mark,omitempty"`
+	RelativePerformancePercent *int   `json:"relative_performance_percent,omitempty"`
+}
+
+// ExportedBMRecommendations is the full six-tier workbook block (nil = JSON null).
+type ExportedBMRecommendations struct {
+	SignificantDownsize *ExportedTier `json:"significant_downsize"`
+	Downsize            *ExportedTier `json:"downsize"`
+	Equivalent          *ExportedTier `json:"equivalent"`
+	Upgrade             *ExportedTier `json:"upgrade"`
+	SignificantUpgrade  *ExportedTier `json:"significant_upgrade"`
+	BareMetal           *ExportedTier `json:"bare_metal"`
+}
+
+// ExportRecommendations returns all BM tiers with vCPU/RAM parsed from profiles.
+func (m *BareMetalProfileMapping) ExportRecommendations() ExportedBMRecommendations {
+	if m == nil {
+		return ExportedBMRecommendations{}
+	}
+	r := m.Recommendations
+	return ExportedBMRecommendations{
+		SignificantDownsize: exportTier(r.SignificantDownsize),
+		Downsize:            exportTier(r.Downsize),
+		Equivalent:          exportTier(r.Equivalent),
+		Upgrade:             exportTier(r.Upgrade),
+		SignificantUpgrade:  exportTier(r.SignificantUpgrade),
+		BareMetal:           exportTier(r.BareMetal),
+	}
+}
+
+func exportTier(src *profileRecommendation) *ExportedTier {
+	if src == nil {
+		return nil
+	}
+	out := &ExportedTier{
+		Profile:                    src.Profile,
+		DeltaVCPU:                  src.DeltaVCPU,
+		DeltaRAMGB:                 src.DeltaRAMGB,
+		EstimatedCPUMark:           src.EstimatedCPUMark,
+		RelativePerformancePercent: src.RelativePerformancePercent,
+	}
+	if v, ram, ok := profileDimensions(src.Profile); ok {
+		out.VCPUs, out.RAMGB = v, ram
+	}
+	return out
+}
+
 // DiscoveredSourceFacts contains customer inventory values. These remain
 // separate from VSIOptions, whose source fields describe YAML catalog rows.
 type DiscoveredSourceFacts struct {
@@ -196,9 +296,6 @@ type ProfileMapping struct {
 }
 
 var (
-	loadCatalogOnce sync.Once
-	loadedCatalog   *mappingCatalog
-	loadCatalogErr  error
 	profilePattern  = regexp.MustCompile(`^[a-z0-9]+(?:-metal)?-\d+x\d+(?:x[a-z0-9]+)?$`)
 	generalProfile  = regexp.MustCompile(`^[a-z0-9]+-\d+x\d+$`)
 	profileCapacity = regexp.MustCompile(`-(?:metal-)?(\d+)x(\d+)`)
@@ -206,21 +303,41 @@ var (
 )
 
 func catalog() (*mappingCatalog, error) {
-	loadCatalogOnce.Do(func() {
+	catalogMu.RLock()
+	if catalogLoaded {
+		c, err := loadedCatalog, loadCatalogErr
+		catalogMu.RUnlock()
+		return c, err
+	}
+	catalogMu.RUnlock()
+
+	catalogMu.Lock()
+	defer catalogMu.Unlock()
+	if catalogLoaded {
+		return loadedCatalog, loadCatalogErr
+	}
+	if useInjected {
+		loadedCatalog, loadCatalogErr = parseCatalogYAML(injectedBM, injectedVSI)
+	} else {
 		loadedCatalog, loadCatalogErr = readCatalog()
-	})
+	}
+	catalogLoaded = true
 	return loadedCatalog, loadCatalogErr
 }
 
 func readCatalog() (*mappingCatalog, error) {
-	bmBytes, err := mappingFiles.ReadFile("rules/classic-bm-to-vpc-v1.yml")
+	bmBytes, err := mappingFiles.ReadFile("testdata/classic-bm-to-vpc-v1.yml")
 	if err != nil {
-		return nil, fmt.Errorf("read embedded bare-metal mapping YAML: %w", err)
+		return nil, fmt.Errorf("read bare-metal mapping YAML: %w", err)
 	}
-	vsiBytes, err := mappingFiles.ReadFile("rules/classic-vsi-to-vpc-v1.yml")
+	vsiBytes, err := mappingFiles.ReadFile("testdata/classic-vsi-to-vpc-v1.yml")
 	if err != nil {
-		return nil, fmt.Errorf("read embedded VSI mapping YAML: %w", err)
+		return nil, fmt.Errorf("read VSI mapping YAML: %w", err)
 	}
+	return parseCatalogYAML(bmBytes, vsiBytes)
+}
+
+func parseCatalogYAML(bmBytes, vsiBytes []byte) (*mappingCatalog, error) {
 	result := &mappingCatalog{}
 	if err := yaml.UnmarshalStrict(bmBytes, &result.BareMetal); err != nil {
 		return nil, fmt.Errorf("decode bare-metal mapping YAML: %w", err)
@@ -315,6 +432,28 @@ func (c *mappingCatalog) validate() error {
 		return a.FlexProfile < b.FlexProfile
 	})
 	return nil
+}
+
+// FindComputeAlternative returns the smallest Compute-family general profile
+// with at least vcpus/ramGB that differs from excludeProfile.
+func FindComputeAlternative(vcpus, ramGB int, excludeProfile string) (flexProfile, family string, outVCPUs, outRAM int, ok bool) {
+	c, err := catalog()
+	if err != nil {
+		return "", "", 0, 0, false
+	}
+	exclude := strings.TrimSpace(excludeProfile)
+	for _, target := range c.vsiTargets {
+		if !strings.EqualFold(target.Family, "Compute") {
+			continue
+		}
+		if target.FlexProfile == exclude {
+			continue
+		}
+		if target.VCPUs >= vcpus && target.RAMGB >= ramGB {
+			return target.FlexProfile, target.Family, target.VCPUs, target.RAMGB, true
+		}
+	}
+	return "", "", 0, 0, false
 }
 
 // RecommendVSIForSize sizes a server that has no Classic preset (an on-prem
@@ -513,6 +652,11 @@ func processorIdentity(value string) string {
 
 func bmKey(processor string, processors, cores, memory int) string {
 	return strings.Join([]string{processor, strconv.Itoa(processors), strconv.Itoa(cores), strconv.Itoa(memory)}, "|")
+}
+
+// ProfileDimensions parses vCPU and RAM GB from a Flex profile name.
+func ProfileDimensions(profile string) (vcpus, ramGB int, ok bool) {
+	return profileDimensions(profile)
 }
 
 func mappingBaseline(c *mappingCatalog) map[string]any {

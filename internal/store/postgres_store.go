@@ -834,7 +834,7 @@ func (p *Postgres) CreateEscalation(ctx context.Context, e EngineeringEscalation
 		e.CreatedAt = time.Now().UTC()
 	}
 	if e.Status == "" {
-		e.Status = "OPEN"
+		e.Status = EscalationOpen
 	}
 	if e.AssignedEngineeringRole == "" {
 		e.AssignedEngineeringRole = RoleEngineer
@@ -846,4 +846,128 @@ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
 		e.ID, e.TenantID, e.ProjectID, e.SourceStage, jsonOr(e.AffectedResourceIDs, "[]"), e.Category,
 		e.Description, jsonOr(e.EvidenceRefs, "[]"), e.AssignedEngineeringRole, e.Status, e.CreatedAt)
 	return mapPGErr(err)
+}
+
+func (p *Postgres) GetEscalation(ctx context.Context, tenantID, escalationID string) (EngineeringEscalation, error) {
+	var e EngineeringEscalation
+	var affected, evidence []byte
+	err := p.pool.QueryRow(ctx, `
+SELECT id, tenant_id, project_id, source_stage, affected_resource_ids, category, description,
+  evidence_refs, assigned_engineering_role, status, created_at
+FROM engineering_escalations WHERE id=$1 AND tenant_id=$2`, escalationID, tenantID).Scan(
+		&e.ID, &e.TenantID, &e.ProjectID, &e.SourceStage, &affected, &e.Category, &e.Description,
+		&evidence, &e.AssignedEngineeringRole, &e.Status, &e.CreatedAt)
+	if err != nil {
+		return EngineeringEscalation{}, mapPGErr(err)
+	}
+	e.AffectedResourceIDs = affected
+	e.EvidenceRefs = evidence
+	return e, nil
+}
+
+func (p *Postgres) ListEscalations(ctx context.Context, tenantID, projectID string) ([]EngineeringEscalation, error) {
+	rows, err := p.pool.Query(ctx, `
+SELECT id, tenant_id, project_id, source_stage, affected_resource_ids, category, description,
+  evidence_refs, assigned_engineering_role, status, created_at
+FROM engineering_escalations WHERE tenant_id=$1 AND project_id=$2 ORDER BY created_at`, tenantID, projectID)
+	if err != nil {
+		return nil, mapPGErr(err)
+	}
+	defer rows.Close()
+	out := []EngineeringEscalation{}
+	for rows.Next() {
+		var e EngineeringEscalation
+		var affected, evidence []byte
+		if err := rows.Scan(&e.ID, &e.TenantID, &e.ProjectID, &e.SourceStage, &affected, &e.Category, &e.Description,
+			&evidence, &e.AssignedEngineeringRole, &e.Status, &e.CreatedAt); err != nil {
+			return nil, err
+		}
+		e.AffectedResourceIDs = affected
+		e.EvidenceRefs = evidence
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+func (p *Postgres) UpdateEscalation(ctx context.Context, e EngineeringEscalation) error {
+	ct, err := p.pool.Exec(ctx, `
+UPDATE engineering_escalations SET status=$1, description=$2, evidence_refs=$3
+WHERE id=$4 AND tenant_id=$5`, e.Status, e.Description, jsonOr(e.EvidenceRefs, "[]"), e.ID, e.TenantID)
+	if err != nil {
+		return mapPGErr(err)
+	}
+	if ct.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (p *Postgres) CreateTask(ctx context.Context, t Task) error {
+	if t.CreatedAt.IsZero() {
+		t.CreatedAt = time.Now().UTC()
+	}
+	_, err := p.pool.Exec(ctx, `
+INSERT INTO tasks(id, tenant_id, project_id, stage_id, state, lease_owner, lease_expires_at, fencing_token, created_at)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+		t.ID, t.TenantID, t.ProjectID, nullStr(t.StageID), t.State, nullStr(t.LeaseOwner), t.LeaseExpiresAt, t.FencingToken, t.CreatedAt)
+	return mapPGErr(err)
+}
+
+func (p *Postgres) UpdateTask(ctx context.Context, t Task) error {
+	ct, err := p.pool.Exec(ctx, `
+UPDATE tasks SET state=$1, lease_owner=$2, lease_expires_at=$3, fencing_token=$4
+WHERE id=$5 AND tenant_id=$6`, t.State, nullStr(t.LeaseOwner), t.LeaseExpiresAt, t.FencingToken, t.ID, t.TenantID)
+	if err != nil {
+		return mapPGErr(err)
+	}
+	if ct.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (p *Postgres) GetTaskByStage(ctx context.Context, tenantID, projectID, stageID string) (Task, error) {
+	var t Task
+	var stageIDPtr, owner *string
+	err := p.pool.QueryRow(ctx, `
+SELECT id, tenant_id, project_id, stage_id, state, lease_owner, lease_expires_at, fencing_token, created_at
+FROM tasks WHERE tenant_id=$1 AND project_id=$2 AND stage_id=$3
+ORDER BY created_at DESC LIMIT 1`, tenantID, projectID, stageID).Scan(
+		&t.ID, &t.TenantID, &t.ProjectID, &stageIDPtr, &t.State, &owner, &t.LeaseExpiresAt, &t.FencingToken, &t.CreatedAt)
+	if err != nil {
+		return Task{}, mapPGErr(err)
+	}
+	if stageIDPtr != nil {
+		t.StageID = *stageIDPtr
+	}
+	if owner != nil {
+		t.LeaseOwner = *owner
+	}
+	return t, nil
+}
+
+func (p *Postgres) ListExpiredLeases(ctx context.Context, now time.Time) ([]Task, error) {
+	rows, err := p.pool.Query(ctx, `
+SELECT id, tenant_id, project_id, stage_id, state, lease_owner, lease_expires_at, fencing_token, created_at
+FROM tasks WHERE state=$1 AND lease_expires_at IS NOT NULL AND lease_expires_at < $2`, TaskRunning, now)
+	if err != nil {
+		return nil, mapPGErr(err)
+	}
+	defer rows.Close()
+	out := []Task{}
+	for rows.Next() {
+		var t Task
+		var stageIDPtr, owner *string
+		if err := rows.Scan(&t.ID, &t.TenantID, &t.ProjectID, &stageIDPtr, &t.State, &owner, &t.LeaseExpiresAt, &t.FencingToken, &t.CreatedAt); err != nil {
+			return nil, err
+		}
+		if stageIDPtr != nil {
+			t.StageID = *stageIDPtr
+		}
+		if owner != nil {
+			t.LeaseOwner = *owner
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
 }

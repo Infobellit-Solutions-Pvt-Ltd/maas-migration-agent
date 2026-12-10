@@ -301,9 +301,12 @@ func (o *Orchestrator) completeSourceDesign(ctx context.Context, tenantID, proje
 	st.PauseReason = ""
 	_ = o.Store.UpdateStage(ctx, tenantID, st, st.StateVersion)
 
-	if pm, err := o.Store.GetStage(ctx, tenantID, projectID, "PROFILE_MAPPING"); err == nil && (pm.State == store.StageNotStarted || pm.State == store.StageReady) {
+	if pm, err := o.Store.GetStage(ctx, tenantID, projectID, stageagent.StageProfileMapping); err == nil && (pm.State == store.StageNotStarted || pm.State == store.StageReady) {
 		pm.State = store.StageReady
 		_ = o.Store.UpdateStage(ctx, tenantID, pm, pm.StateVersion)
+		if _, err := o.EnsureProfileMappingInput(ctx, tenantID, projectID, art); err != nil {
+			return exec, err
+		}
 	}
 
 	if auto {

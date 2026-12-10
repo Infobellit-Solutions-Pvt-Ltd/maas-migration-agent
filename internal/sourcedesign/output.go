@@ -73,8 +73,9 @@ func BuildStageOutput(
 		DiagramRef:     &diagramRef,
 		DiagramSHA256:  artifact.SHA256,
 		ArtifactHashes: map[string]string{
-			"diagram": artifact.SHA256,
-			"rules":   artifact.RulesSHA256,
+			"diagram":  artifact.SHA256,
+			"rules":    artifact.RulesSHA256,
+			"renderer": artifact.RendererVersion,
 		},
 	}
 }

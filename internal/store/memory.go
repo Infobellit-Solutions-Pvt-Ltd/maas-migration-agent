@@ -27,6 +27,7 @@ type Memory struct {
 	tools        []ToolInvocation
 	audits       []AuditEvent
 	escalations  map[string]EngineeringEscalation
+	tasks        map[string]Task
 	attemptSeq   map[string]int
 }
 
@@ -46,6 +47,7 @@ func NewMemory() *Memory {
 		validations: map[string]StageValidation{},
 		decisions:   map[string]StageDecision{},
 		escalations: map[string]EngineeringEscalation{},
+		tasks:       map[string]Task{},
 		attemptSeq:  map[string]int{},
 	}
 }
@@ -575,8 +577,95 @@ func (m *Memory) CreateEscalation(_ context.Context, e EngineeringEscalation) er
 	if e.CreatedAt.IsZero() {
 		e.CreatedAt = time.Now().UTC()
 	}
+	if e.Status == "" {
+		e.Status = EscalationOpen
+	}
 	m.escalations[e.ID] = e
 	return nil
+}
+
+func (m *Memory) GetEscalation(_ context.Context, tenantID, escalationID string) (EngineeringEscalation, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e, ok := m.escalations[escalationID]
+	if !ok || e.TenantID != tenantID {
+		return EngineeringEscalation{}, ErrNotFound
+	}
+	return e, nil
+}
+
+func (m *Memory) ListEscalations(_ context.Context, tenantID, projectID string) ([]EngineeringEscalation, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []EngineeringEscalation{}
+	for _, e := range m.escalations {
+		if e.TenantID == tenantID && e.ProjectID == projectID {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+func (m *Memory) UpdateEscalation(_ context.Context, e EngineeringEscalation) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cur, ok := m.escalations[e.ID]
+	if !ok || cur.TenantID != e.TenantID {
+		return ErrNotFound
+	}
+	m.escalations[e.ID] = e
+	return nil
+}
+
+func (m *Memory) CreateTask(_ context.Context, t Task) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if t.CreatedAt.IsZero() {
+		t.CreatedAt = time.Now().UTC()
+	}
+	m.tasks[t.ID] = t
+	return nil
+}
+
+func (m *Memory) UpdateTask(_ context.Context, t Task) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.tasks[t.ID]; !ok {
+		return ErrNotFound
+	}
+	m.tasks[t.ID] = t
+	return nil
+}
+
+func (m *Memory) GetTaskByStage(_ context.Context, tenantID, projectID, stageID string) (Task, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var best Task
+	found := false
+	for _, t := range m.tasks {
+		if t.TenantID == tenantID && t.ProjectID == projectID && t.StageID == stageID {
+			if !found || t.CreatedAt.After(best.CreatedAt) {
+				best = t
+				found = true
+			}
+		}
+	}
+	if !found {
+		return Task{}, ErrNotFound
+	}
+	return best, nil
+}
+
+func (m *Memory) ListExpiredLeases(_ context.Context, now time.Time) ([]Task, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []Task{}
+	for _, t := range m.tasks {
+		if t.State == TaskRunning && t.LeaseExpiresAt != nil && t.LeaseExpiresAt.Before(now) {
+			out = append(out, t)
+		}
+	}
+	return out, nil
 }
 
 // MustJSON is a test helper.

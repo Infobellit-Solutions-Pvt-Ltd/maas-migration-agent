@@ -177,7 +177,7 @@ func TestGuidedSourceDesignReplaceDiagram(t *testing.T) {
 
 func TestSourceDesignToolAllowlist(t *testing.T) {
 	mem := store.NewMemory()
-	_, gw, _, _ := orchestrator.WireOrchestration(mem, toolgateway.DiscoveryDeps{}, toolgateway.SourceDesignDeps{})
+	_, gw, _, _, _, _ := orchestrator.WireOrchestration(mem, toolgateway.DiscoveryDeps{}, toolgateway.SourceDesignDeps{}, toolgateway.ProfileMappingDeps{}, toolgateway.TargetDesignDeps{})
 	env := stageagent.ExecutionEnvelope{
 		ExecutionID: "e1", TenantID: "t", ProjectID: "p", AgentID: stageagent.AgentSourceDesign,
 		FencingToken: 1,

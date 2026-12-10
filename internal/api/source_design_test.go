@@ -76,10 +76,10 @@ func TestSourceDesignAPIRunAndCompanion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	orch, _, _, _ := orchestrator.WireOrchestration(mem, toolgateway.DiscoveryDeps{
+	orch, _, _, _, _, _ := orchestrator.WireOrchestration(mem, toolgateway.DiscoveryDeps{
 		Classic: fakeClassicAPI{inv: richInv()}, Managed: fakeManagedAPI{}, Analyzer: agent,
 		Resolve: func(context.Context, string) (string, error) { return "k", nil },
-	}, toolgateway.SourceDesignDeps{})
+	}, toolgateway.SourceDesignDeps{}, toolgateway.ProfileMappingDeps{}, toolgateway.TargetDesignDeps{})
 	srv := api.NewServer(mem, orch)
 
 	tenant := postJSON(t, srv, "POST", "/v1/tenants", "", "", map[string]string{"role": "Tenant Administrator"})

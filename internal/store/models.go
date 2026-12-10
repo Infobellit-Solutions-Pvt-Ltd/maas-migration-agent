@@ -298,6 +298,14 @@ type AuditEvent struct {
 	CreatedAt time.Time
 }
 
+// Escalation statuses.
+const (
+	EscalationOpen              = "OPEN"
+	EscalationResolved          = "RESOLVED"
+	EscalationNeedsInformation  = "NEEDS_INFORMATION"
+	EscalationRejected          = "REJECTED"
+)
+
 // EngineeringEscalation is an unsupported-case handoff.
 type EngineeringEscalation struct {
 	ID                     string
@@ -311,4 +319,24 @@ type EngineeringEscalation struct {
 	AssignedEngineeringRole string
 	Status                 string
 	CreatedAt              time.Time
+}
+
+// Task lease states.
+const (
+	TaskRunning     = "RUNNING"
+	TaskCompleted   = "COMPLETED"
+	TaskInterrupted = "INTERRUPTED"
+)
+
+// Task is a leased stage-run unit for resume/sweeper.
+type Task struct {
+	ID             string
+	TenantID       string
+	ProjectID      string
+	StageID        string
+	State          string
+	LeaseOwner     string
+	LeaseExpiresAt *time.Time
+	FencingToken   int64
+	CreatedAt      time.Time
 }

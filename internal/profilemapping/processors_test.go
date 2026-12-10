@@ -90,10 +90,10 @@ func TestObservedAndSupplementalProcessorFacts(t *testing.T) {
 			}
 			row := result.Mappings[0]
 			if tt.code == "fallback_review" {
-				if row.Status != "fallback" || row.Recommendation.Profile != "cx3d-128x320" || row.SourceProcessor != observedModel || row.SourceProcessorCount == nil || *row.SourceProcessorCount != 2 {
+				if row.Status() != "fallback" || row.Recommendation.Profile != "cx3d-128x320" || row.Resource.Source == nil || row.Resource.Source.Processor != observedModel || row.Resource.Source.ProcessorCount == nil || *row.Resource.Source.ProcessorCount != 2 {
 					t.Fatalf("bad observed mapping %+v", row)
 				}
-			} else if row.Status != "unresolved" || row.Recommendation != nil {
+			} else if row.Status() != "unresolved" || row.Recommendation != nil {
 				t.Fatal("unsafe mapping", row)
 			}
 			if before != encoded(t, input) {
@@ -151,7 +151,7 @@ func TestCollectedProcessorsReachProfileMapping(t *testing.T) {
 		t.Fatal("hardware metadata missing or storage access drawn as attachment")
 	}
 	result, err := newAgent(t, config()).Generate(t.Context(), Input{AccountID: 77, SourceDesign: source})
-	if err != nil || len(result.Mappings) != 1 || result.Mappings[0].Status == "unresolved" || result.Mappings[0].SourceProcessor != observedModel || len(result.Facts) != 0 {
+	if err != nil || len(result.Mappings) != 1 || result.Mappings[0].Status() == "unresolved" || result.Mappings[0].Resource.Source == nil || result.Mappings[0].Resource.Source.Processor != observedModel || len(result.Facts) != 0 {
 		t.Fatalf("pipeline did not consume observed facts: %v %+v", err, result)
 	}
 	// Reordered components produce the same canonical input hash and diagram.
@@ -178,7 +178,7 @@ func TestCollectedProcessorsReachProfileMapping(t *testing.T) {
 		t.Fatal("diagram changed or processor provenance was lost")
 	}
 	// Returned effective counts cannot mutate the snapshot.
-	*result.Mappings[0].SourceProcessorCount = 999
+	*result.Mappings[0].Resource.Source.ProcessorCount = 999
 	if *source.Topology.Resources[0].ProcessorCount != 2 {
 		t.Fatal("processor count alias escaped")
 	}

@@ -58,6 +58,9 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("GET /v1/projects/{id}/history", s.history)
 	s.Mux.HandleFunc("GET /v1/projects/{id}/handoffs", s.handoffs)
 	s.registerSourceDesignRoutes()
+	s.registerProfileMappingRoutes()
+	s.registerTargetDesignRoutes()
+	s.registerEscalationAndResumeRoutes()
 }
 
 func (s *Server) auth(r *http.Request) (tenantID, userID, role string, err error) {

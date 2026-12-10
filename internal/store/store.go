@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 )
 
 // Sentinel errors.
@@ -70,6 +71,14 @@ type Store interface {
 	ListAudit(ctx context.Context, tenantID, projectID string) ([]AuditEvent, error)
 
 	CreateEscalation(ctx context.Context, e EngineeringEscalation) error
+	GetEscalation(ctx context.Context, tenantID, escalationID string) (EngineeringEscalation, error)
+	ListEscalations(ctx context.Context, tenantID, projectID string) ([]EngineeringEscalation, error)
+	UpdateEscalation(ctx context.Context, e EngineeringEscalation) error
+
+	CreateTask(ctx context.Context, t Task) error
+	UpdateTask(ctx context.Context, t Task) error
+	GetTaskByStage(ctx context.Context, tenantID, projectID, stageID string) (Task, error)
+	ListExpiredLeases(ctx context.Context, now time.Time) ([]Task, error)
 
 	// EnsureNotFrozen rejects mutating work when the tenant is frozen.
 	EnsureNotFrozen(ctx context.Context, tenantID string) error

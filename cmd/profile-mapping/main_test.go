@@ -42,7 +42,10 @@ func args(t *testing.T) ([]string, string) {
 	return []string{"-input", input, "-account-id", "77", "-output", output}, output
 }
 func completed() profilemapping.Result {
-	return profilemapping.Result{RequiresReview: true, Mappings: []profilemapping.Mapping{{ResourceKind: "vm", ResourceID: "1", Status: "mapped"}}}
+	return profilemapping.Result{RequiresReview: true, Mappings: []profilemapping.Mapping{{
+		Resource: profilemapping.ResourceInfo{ID: "1", Kind: "vm"},
+		Mapping:  profilemapping.MappingMeta{MappingStatus: "mapped"},
+	}}}
 }
 
 func TestArgumentValidation(t *testing.T) {
@@ -76,7 +79,7 @@ func TestOutputAndPartialResults(t *testing.T) {
 					}
 					result := completed()
 					if unresolved {
-						result.Mappings[0].Status = "unresolved"
+						result.Mappings[0].Mapping.MappingStatus = "unresolved"
 					}
 					return result, nil
 				}), nil

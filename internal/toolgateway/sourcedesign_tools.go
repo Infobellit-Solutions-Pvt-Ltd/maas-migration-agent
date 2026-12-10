@@ -90,7 +90,11 @@ func RegisterSourceDesignTools(g *Gateway, deps SourceDesignDeps) {
 			if json.Unmarshal(req.Arguments, &args) != nil {
 				return nil, ErrInvalidArgs
 			}
-			art, err := deps.Renderer.Render(ctx, args.Topology)
+			diagramTopo, err := sourcedesign.TopologyForDiagram(ctx, args.Topology)
+			if err != nil {
+				return nil, err
+			}
+			art, err := deps.Renderer.Render(ctx, diagramTopo)
 			if err != nil {
 				return nil, err
 			}

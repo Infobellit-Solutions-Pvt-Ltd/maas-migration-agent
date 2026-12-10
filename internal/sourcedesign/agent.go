@@ -116,11 +116,15 @@ func NewAgent(ctx context.Context, deps AgentDependencies, cfg AgentConfig) (*Ag
 		return work, nil
 	}
 	render := func(ctx context.Context, work *stageWork) (*stageWork, error) {
-		input, err := copyTopology(work.result.Topology)
+		full, err := copyTopology(work.result.Topology)
 		if err != nil {
 			return nil, err
 		}
-		work.artifact, err = deps.Renderer.Render(ctx, input)
+		diagramTopo, err := TopologyForDiagram(ctx, full)
+		if err != nil {
+			return nil, err
+		}
+		work.artifact, err = deps.Renderer.Render(ctx, diagramTopo)
 		if err != nil {
 			return nil, err
 		}
@@ -130,7 +134,11 @@ func NewAgent(ctx context.Context, deps AgentDependencies, cfg AgentConfig) (*Ag
 		return work, nil
 	}
 	finish := func(ctx context.Context, work *stageWork) (Result, error) {
-		if err := validateArtifact(ctx, work.artifact, work.result.Topology); err != nil {
+		diagramTopo, err := TopologyForDiagram(ctx, work.result.Topology)
+		if err != nil {
+			return Result{}, err
+		}
+		if err := validateArtifact(ctx, work.artifact, diagramTopo); err != nil {
 			return Result{}, err
 		}
 		work.result.Artifact = work.artifact

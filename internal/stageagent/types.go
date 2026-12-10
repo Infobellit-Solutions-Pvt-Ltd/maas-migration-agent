@@ -65,8 +65,12 @@ const (
 const (
 	StageDiscovery       = "DISCOVERY"
 	StageSourceDesign    = "SOURCE_DESIGN"
+	StageProfileMapping  = "PROFILE_MAPPING"
+	StageTargetDesign    = "TARGET_DESIGN"
 	AgentDiscovery       = "discovery-agent"
 	AgentSourceDesign    = "source-design-agent"
+	AgentProfileMapping  = "profile-mapping-agent"
+	AgentTargetDesign    = "target-design-agent"
 	ProfileDiscoveryReadonly = "discovery-readonly.v1"
 	ProfileDesignReadonly    = "design-readonly.v1"
 	ProfilePlatformStage     = "platform-stage.v1"
@@ -149,8 +153,11 @@ func MapFindingCategory(code string) (category, resolvableBy string) {
 		return CategoryEvidenceGap, ResolvableEngineer
 	case "invalid_inventory":
 		return CategoryUnsupported, ResolvableEngineer
-	case "inventory_import_invalid", "communication_missing", "overlay_conflict":
+	case "inventory_import_invalid", "communication_missing", "overlay_conflict",
+		"boot_disk_unknown", "disk_capacity_unknown", "network_evidence_missing":
 		return CategoryMissingInfo, ResolvableOperator
+	case "os_unsupported":
+		return CategoryUnsupported, ResolvableEngineer
 	default:
 		if code == "" {
 			return CategoryException, ResolvableEngineer

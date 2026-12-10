@@ -86,7 +86,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "discovery agent:", err)
 		os.Exit(2)
 	}
-	orch, _, _, _ := orchestrator.WireOrchestration(st, toolgateway.DiscoveryDeps{
+	orch, _, _, _, _, _ := orchestrator.WireOrchestration(st, toolgateway.DiscoveryDeps{
 		Classic:  classicClient,
 		Managed:  managed,
 		Analyzer: agent,
@@ -99,7 +99,8 @@ func main() {
 			}
 			return key, nil
 		},
-	}, toolgateway.SourceDesignDeps{})
+	}, toolgateway.SourceDesignDeps{}, toolgateway.ProfileMappingDeps{}, toolgateway.TargetDesignDeps{AppDir: "."})
+	orch.StartLeaseSweeper(ctx, 30*time.Second)
 	srv := api.NewServer(st, orch)
 	httpSrv := &http.Server{Addr: *addr, Handler: srv.Mux, ReadHeaderTimeout: 10 * time.Second}
 

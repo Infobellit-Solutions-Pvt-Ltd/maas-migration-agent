@@ -61,9 +61,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 		return err
 	}
 	files := []string{
-		"migrations/001_discovery_orchestration.sql",
+		"migrations/001_stage_orchestration.sql",
 		"migrations/002_membership_roles.sql",
 	}
+	const legacy001 = "migrations/001_discovery_orchestration.sql"
 	for _, name := range files {
 		var exists bool
 		if err := p.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE filename=$1)`, name).Scan(&exists); err != nil {
@@ -71,6 +72,19 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 		}
 		if exists {
 			continue
+		}
+		// Renamed 001: if the old filename was applied, record the new name and skip re-exec.
+		if name == "migrations/001_stage_orchestration.sql" {
+			var legacy bool
+			if err := p.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE filename=$1)`, legacy001).Scan(&legacy); err != nil {
+				return err
+			}
+			if legacy {
+				if _, err := p.pool.Exec(ctx, `INSERT INTO schema_migrations(filename) VALUES ($1) ON CONFLICT DO NOTHING`, name); err != nil {
+					return err
+				}
+				continue
+			}
 		}
 		body, err := migrationFS.ReadFile(name)
 		if err != nil {
