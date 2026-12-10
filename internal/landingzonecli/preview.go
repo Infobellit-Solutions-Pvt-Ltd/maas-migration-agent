@@ -63,8 +63,9 @@ func loadPreview(ctx context.Context, path string, maxBytes int) (preview, error
 	defer func() { _ = root.Close() }()
 	remaining := maxBytes - len(data)
 	for i, option := range p.result.Options {
+		// shortcut: landing-zone capture still keys slots option1/option2 by index; upgrade when capture selects by design option id
 		id := "option" + strconv.Itoa(i+1)
-		if option.ID != id || !isHash(option.DiagramHash) {
+		if option.ID == "" || !isHash(option.DiagramHash) {
 			return p, ErrDesign
 		}
 		filename := "diagram-" + id + ".svg"

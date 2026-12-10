@@ -1,4 +1,5 @@
-version: target-design-v3
+# Moved: see internal/targetdesign/rules/target_design.yaml (embedded by the agent).
+version: target-design-v4
 rules:
   - id: D1
     description: Selected workloads need one known matching Classic datacenter.
@@ -9,9 +10,9 @@ rules:
   - id: D4
     description: Gateway, floating IP and security-control locations must match the architecture.
   - id: D5
-    description: Detailed subnet ACL policy is deferred to a later security-design step.
+    description: Subnet ACL rules are authored for SG_AND_ACL options from the shared security group.
   - id: D6
-    description: Detailed security-group policy is deferred to a later security-design step.
+    description: Security-group policy is default-deny and traces to firewall rules or communication requirements.
   - id: D7
     description: Floating IPs are proposed only for explicitly selected public workloads.
   - id: D8

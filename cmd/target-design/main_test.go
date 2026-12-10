@@ -48,7 +48,17 @@ func fakeCommand(t *testing.T, result targetdesign.Result, runErr error) (comman
 	return c, stdout, stderr
 }
 func successful() targetdesign.Result {
-	return targetdesign.Result{Status: "PASS", RequiresReview: true, Report: "Review required\n", Options: []targetdesign.DesignSpec{{ID: "option1", Diagram: "<svg/>"}, {ID: "option2", Diagram: "<svg/>"}}}
+	return targetdesign.Result{
+		Status: "PASS", RequiresReview: true, Report: "Review required\n", RecommendedOption: "outbound_only_sg",
+		Options: []targetdesign.DesignSpec{
+			{ID: "outbound_only_sg", Diagram: "<svg/>"},
+			{ID: "outbound_only_sg_acl", Diagram: "<svg/>"},
+		},
+		SecurityGroupPolicy: &targetdesign.SecurityGroupPolicy{
+			SchemaVersion: "security-group-policy.v1", DefaultAction: "deny", Rules: []targetdesign.PolicyRule{},
+		},
+		SGPolicyHash: strings.Repeat("b", 64),
+	}
 }
 func TestSuccessfulFilesPermissionsAndOverwrite(t *testing.T) {
 	args := files(t)
@@ -61,7 +71,7 @@ func TestSuccessfulFilesPermissionsAndOverwrite(t *testing.T) {
 	if !strings.Contains(stdout.String(), "options=2") {
 		t.Fatal(stdout.String())
 	}
-	for _, name := range []string{"design.json", "report.md", "diagram-option1.svg", "diagram-option2.svg"} {
+	for _, name := range []string{"design.json", "report.md", "diagram-option1.svg", "diagram-option2.svg", "security-group-policy.json"} {
 		info, err := os.Stat(filepath.Join("result", name))
 		if err != nil || info.Mode().Perm() != 0600 {
 			t.Fatal(name, err)
@@ -180,7 +190,7 @@ func TestCancellationDuringGeneration(t *testing.T) {
 
 func guidedResult() targetdesign.Result {
 	result := successful()
-	result.PolicyVersion = "target-design-v3"
+	result.PolicyVersion = "target-design-v4"
 	result.InputHash = strings.Repeat("a", 64)
 	for i := range result.Options {
 		result.Options[i].DiagramHash = fmt.Sprintf("%x", sha256.Sum256([]byte(result.Options[i].Diagram)))

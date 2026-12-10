@@ -99,7 +99,7 @@ func main() {
 			}
 			return key, nil
 		},
-	}, toolgateway.SourceDesignDeps{}, toolgateway.ProfileMappingDeps{}, toolgateway.TargetDesignDeps{AppDir: "."})
+	}, toolgateway.SourceDesignDeps{}, toolgateway.ProfileMappingDeps{}, toolgateway.TargetDesignDeps{})
 	orch.StartLeaseSweeper(ctx, 30*time.Second)
 	srv := api.NewServer(st, orch)
 	httpSrv := &http.Server{Addr: *addr, Handler: srv.Mux, ReadHeaderTimeout: 10 * time.Second}

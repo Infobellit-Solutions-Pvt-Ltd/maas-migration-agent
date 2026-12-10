@@ -414,8 +414,12 @@ go run ./cmd/target-design \
   -source-design source-design.json \
   -profile-mapping profile-mapping-all-v2.json \
   -requirements target-requirements.json \
+  -comms comms.json \
   -out out/target-001
 ```
+
+Optional `-comms` is a JSON array of Discovery `communication_requirements` (from/to/protocol/port).
+Without firewall rules on selected VLANs or `-comms`, D6 stays `NEEDS_INPUT` and diagrams are not written.
 
 Fill in the expected account, explicit `vm:<id>`/`hardware:<id>` selection, one known
 Classic datacenter, and an operator-verified target region/zone mapping. Select

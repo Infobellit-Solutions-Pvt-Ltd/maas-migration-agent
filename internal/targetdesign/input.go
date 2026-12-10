@@ -10,12 +10,18 @@ import (
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/integrations/classic"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/profilemapping"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/sourcedesign"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
 )
 
 type designWork struct {
-	result   Result
-	selected []classic.Resource
-	mappings map[string]profilemapping.Mapping
+	result                    Result
+	selected                  []classic.Resource
+	mappings                  map[string]profilemapping.Mapping
+	intents                   map[string]string
+	sgPolicy                  *SecurityGroupPolicy
+	discoveryInventory        *classic.Inventory
+	communicationRequirements []stageagent.CommunicationRequirement
+	sourceResources           []classic.Resource
 }
 
 func prepareInput(ctx context.Context, input Input, cfg AgentConfig, refs references) (*designWork, error) {
@@ -41,27 +47,47 @@ func prepareInput(ctx context.Context, input Input, cfg AgentConfig, refs refere
 	if input.ProfileMapping.AccountID <= 0 {
 		return nil, ErrInvalidInput
 	}
-	mapper, err := profilemapping.NewAgent(ctx, profilemapping.AgentConfig{Timeout: cfg.Timeout, MaxResources: cfg.MaxResources, MaxInputBytes: cfg.MaxInputBytes, MaxOutputBytes: cfg.MaxInputBytes})
-	if err != nil {
-		return nil, ErrGeneration
-	}
-	computed, err := mapper.Generate(ctx, profilemapping.Input{AccountID: input.ProfileMapping.AccountID, SourceDesign: input.SourceDesign, Facts: input.ProfileMapping.Facts})
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		return nil, ErrInvalidInput
-	}
 	saved := input.ProfileMapping
-	if saved.PolicyVersion != computed.PolicyVersion || saved.InputHash != computed.InputHash || saved.SourceDesignHash != computed.SourceDesignHash || saved.CatalogHash != computed.CatalogHash {
-		return nil, ErrInvalidInput
+	computed := saved
+	if !input.TrustProfileMapping {
+		mapper, err := profilemapping.NewAgent(ctx, profilemapping.AgentConfig{Timeout: cfg.Timeout, MaxResources: cfg.MaxResources, MaxInputBytes: cfg.MaxInputBytes, MaxOutputBytes: cfg.MaxInputBytes})
+		if err != nil {
+			return nil, ErrGeneration
+		}
+		computed, err = mapper.Generate(ctx, profilemapping.Input{AccountID: input.ProfileMapping.AccountID, SourceDesign: input.SourceDesign, Facts: input.ProfileMapping.Facts})
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, ErrInvalidInput
+		}
+		if saved.PolicyVersion != computed.PolicyVersion || saved.InputHash != computed.InputHash || saved.SourceDesignHash != computed.SourceDesignHash || saved.CatalogHash != computed.CatalogHash {
+			return nil, ErrInvalidInput
+		}
 	}
 	req := input.Requirements
 	if err := resolvePublicWorkloads(ctx, &req, cfg.MaxResources); err != nil {
 		return nil, err
 	}
 	canonicalRequirements(&req)
-	work := &designWork{result: Result{Status: "PASS", PolicyVersion: policyVersion, RulesHash: refs.rulesHash, SkillHash: refs.skillHash, IconsHash: refs.iconsHash, SourceDesignHash: computed.SourceDesignHash, ProfileMappingHash: jsonHash(computed), Requirements: req, RequiresReview: true, Warnings: slices.Clone(refs.warnings)}, mappings: map[string]profilemapping.Mapping{}}
+	work := &designWork{
+		result: Result{
+			Status: "PASS", PolicyVersion: policyVersion, RulesHash: refs.rulesHash, SkillHash: refs.skillHash,
+			IconsHash: refs.iconsHash, SourceDesignHash: computed.SourceDesignHash, ProfileMappingHash: jsonHash(computed),
+			Requirements: req, RequiresReview: true, Warnings: slices.Clone(refs.warnings),
+		},
+		mappings:                  map[string]profilemapping.Mapping{},
+		intents:                   map[string]string{},
+		discoveryInventory:        input.DiscoveryInventory,
+		communicationRequirements: append([]stageagent.CommunicationRequirement(nil), input.CommunicationRequirements...),
+		sourceResources:           append([]classic.Resource(nil), input.SourceDesign.Topology.Resources...),
+	}
+	for _, c := range input.ProfileIntents {
+		work.intents[c.ResourceID] = c.Intent
+		if !strings.Contains(c.ResourceID, ":") {
+			work.intents["vm:"+c.ResourceID] = c.Intent
+		}
+	}
 	for _, finding := range computed.Findings {
 		if finding.Code == "source_evidence_incomplete" {
 			work.result.Warnings = append(work.result.Warnings, "Source inventory has unresolved evidence; inspect Source Design before deployment.")
@@ -69,14 +95,10 @@ func prepareInput(ctx context.Context, input Input, cfg AgentConfig, refs refere
 		}
 	}
 	if len(req.Ingress) > 0 || len(req.Egress) > 0 || len(req.InternalFlows) > 0 {
-		work.result.Warnings = append(work.result.Warnings, "Legacy transport settings are not applied; firewall policies are deferred. Legacy ingress workload identities are used only when public_workloads is absent.")
+		work.result.Warnings = append(work.result.Warnings, "Legacy transport settings are not applied as SG rules; use discovery communication requirements and firewall conversion.")
 	}
 	for _, r := range refs.rules.Rules {
-		status := "PASS"
-		if r.ID == "D5" || r.ID == "D6" {
-			status = "DEFERRED"
-		}
-		work.result.Rules = append(work.result.Rules, RuleResult{ID: r.ID, Status: status, Message: r.Description})
+		work.result.Rules = append(work.result.Rules, RuleResult{ID: r.ID, Status: "PASS", Message: r.Description})
 	}
 	work.result.InputHash = jsonHash(struct {
 		Source, Mapping, Rules, Skill, Icons string
@@ -84,7 +106,7 @@ func prepareInput(ctx context.Context, input Input, cfg AgentConfig, refs refere
 	}{computed.SourceDesignHash, jsonHash(computed), refs.rulesHash, refs.skillHash, refs.iconsHash, req})
 	savedRows := map[string]profilemapping.Mapping{}
 	for _, row := range saved.Mappings {
-		key := row.ResourceKind + ":" + row.ResourceID
+		key := row.Resource.Kind + ":" + row.Resource.ID
 		if _, exists := savedRows[key]; exists {
 			return nil, ErrInvalidInput
 		}
@@ -95,7 +117,7 @@ func prepareInput(ctx context.Context, input Input, cfg AgentConfig, refs refere
 		resources[sourcedesign.ResourceKey(resource)] = resource
 	}
 	for _, row := range computed.Mappings {
-		work.mappings[row.ResourceKind+":"+row.ResourceID] = row
+		work.mappings[row.Resource.Kind+":"+row.Resource.ID] = row
 	}
 	for i, key := range req.Selected {
 		if i > 0 && key == req.Selected[i-1] {
@@ -108,13 +130,13 @@ func prepareInput(ctx context.Context, input Input, cfg AgentConfig, refs refere
 			continue
 		}
 		row := work.mappings[key]
-		if row.Status == "fallback" && !slices.Contains(work.result.Warnings, "Selected profile proposals include catalog fallbacks; review Profile Mapping before deployment.") {
+		if row.Status() == "fallback" && !slices.Contains(work.result.Warnings, "Selected profile proposals include catalog fallbacks; review Profile Mapping before deployment.") {
 			work.result.Warnings = append(work.result.Warnings, "Selected profile proposals include catalog fallbacks; review Profile Mapping before deployment.")
 		}
 		if !reflect.DeepEqual(savedRows[key], row) {
 			return nil, ErrInvalidInput
 		}
-		if row.Status == "unresolved" || row.Recommendation == nil {
+		if row.Status() == "unresolved" || row.Recommendation == nil {
 			work.issue("D8", "NEEDS_INPUT", "Selected workloads need resolved profile mappings.")
 		} else if row.Recommendation.ResolvedCategory == "bare_metal" || strings.Contains(row.Recommendation.Profile, "metal") {
 			work.issue("D8", "BLOCK", "Physical target profiles are unsupported by this VSI design.")

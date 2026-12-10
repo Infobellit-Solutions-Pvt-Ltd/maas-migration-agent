@@ -22,6 +22,7 @@ import (
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/profilemapping"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/sourcedesign"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/sourcedesign/drawio"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
 	"github.com/cloudwego/eino/callbacks"
 	"github.com/cloudwego/eino/compose"
 	"go.uber.org/goleak"
@@ -29,14 +30,14 @@ import (
 
 func TestMain(m *testing.M) { goleak.VerifyTestMain(m) }
 func config() AgentConfig {
-	return AgentConfig{Timeout: 30 * time.Second, MaxResources: 5000, MaxInputBytes: 64 << 20, MaxOutputBytes: 10 << 20, MaxRules: 200, AppDir: "../.."}
+	return AgentConfig{Timeout: 30 * time.Second, MaxResources: 5000, MaxInputBytes: 64 << 20, MaxOutputBytes: 10 << 20, MaxRules: 200}
 }
 func ptr[T any](v T) *T { return &v }
 func fixture(t *testing.T, changes ...func([]classic.Resource)) Input {
 	t.Helper()
 	resources := []classic.Resource{
-		{Kind: "vm", ID: "1", Name: "one", AccountID: 77, CPU: ptr(4), MemoryMB: ptr(16384), DataCenter: "test-dc", OS: "Linux", OSVersion: "9", VLANIDs: []string{"10"}},
-		{Kind: "vm", ID: "2", Name: "two", AccountID: 77, CPU: ptr(4), MemoryMB: ptr(16384), DataCenter: "test-dc", OS: "Linux", OSVersion: "9", VLANIDs: []string{"10"}},
+		{Kind: "vm", ID: "1", Name: "one", AccountID: 77, CPU: ptr(4), MemoryMB: ptr(16384), DataCenter: "test-dc", OS: "Linux", OSVersion: "9", VLANIDs: []string{"10"}, PrivateIP: "10.1.1.11"},
+		{Kind: "vm", ID: "2", Name: "two", AccountID: 77, CPU: ptr(4), MemoryMB: ptr(16384), DataCenter: "test-dc", OS: "Linux", OSVersion: "9", VLANIDs: []string{"10"}, PrivateIP: "10.1.1.12"},
 		{Kind: "vlan", ID: "10", AccountID: 77, DataCenter: "test-dc", Network: "PRIVATE"},
 	}
 	for _, change := range changes {
@@ -70,8 +71,11 @@ func fixture(t *testing.T, changes ...func([]classic.Resource)) Input {
 		}
 	}
 	remap(t, &input)
-	input.Requirements = Requirements{AccountID: 77, Name: "migration", Selected: []string{"vm:1", "vm:2"}, Access: "outbound_only", Placement: Placement{ClassicDatacenter: "test-dc", Region: "test-region", Zone: "test-region-1"}, AddressPrefix: "10.100.0.0/16", SubnetCIDR: "10.100.1.0/24", ClassicCIDRs: []string{"10.1.0.0/16"}, OnPremCIDRs: []string{}, RangesReviewed: true,
+	input.Requirements = Requirements{AccountID: 77, Name: "migration", Selected: []string{"vm:1", "vm:2"}, Access: "outbound_only", Controls: ControlsSGOnly, Placement: Placement{ClassicDatacenter: "test-dc", Region: "test-region", Zone: "test-region-1"}, AddressPrefix: "10.100.0.0/16", SubnetCIDR: "10.100.1.0/24", ClassicCIDRs: []string{"10.1.0.0/16"}, OnPremCIDRs: []string{}, RangesReviewed: true,
 		PublicWorkloads: []string{"vm:1"}}
+	input.CommunicationRequirements = []stageagent.CommunicationRequirement{
+		{From: "vm-1", To: "vm-2", Protocol: "tcp", Port: 8080, Purpose: "app-api", EvidenceRef: "ev-1"},
+	}
 	return input
 }
 func remap(t *testing.T, input *Input) {
@@ -116,11 +120,18 @@ func TestGenerateBothOptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Status != "PASS" || !result.RequiresReview || result.RecommendedOption != "option1" || len(result.Options) != 2 {
-		t.Fatalf("unexpected decision: %s", result.Status)
+	if result.Status != "PASS" || !result.RequiresReview || result.RecommendedOption != "outbound_only_sg" || len(result.Options) != 4 {
+		t.Fatalf("unexpected decision: %s recommended=%s options=%d", result.Status, result.RecommendedOption, len(result.Options))
 	}
-	one, two := result.Options[0], result.Options[1]
-	if !one.PublicGateway || !two.PublicGateway || one.Workloads[0].FloatingIP || !two.Workloads[0].FloatingIP || two.Workloads[1].FloatingIP {
+	if len(result.IPMappings) != 2 || result.SecurityGroupPolicy == nil || result.SecurityGroupPolicy.DefaultAction != "deny" {
+		t.Fatal("missing ip mappings or sg policy")
+	}
+	byID := map[string]DesignSpec{}
+	for _, o := range result.Options {
+		byID[o.ID] = o
+	}
+	one, two := byID["outbound_only_sg"], byID["inbound_outbound_sg"]
+	if !one.PublicGateway || one.Workloads[0].FloatingIP || !two.Workloads[0].FloatingIP || two.Workloads[1].FloatingIP {
 		t.Fatal("invalid planned exposure")
 	}
 	if !reflect.DeepEqual(before, input) {
@@ -140,14 +151,23 @@ func TestGenerateBothOptions(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if !strings.Contains(option.Diagram, "stroke-dasharray") || !strings.Contains(option.Diagram, "Network ACL") {
+		if !strings.Contains(option.Diagram, "stroke-dasharray") || !strings.Contains(option.Diagram, "Public network") {
 			t.Fatal("missing visual semantics")
+		}
+		if option.Controls == ControlsSGAndACL && !strings.Contains(option.Diagram, "Network ACL") {
+			t.Fatal("SG_AND_ACL missing Network ACL label")
+		}
+		if option.Controls == ControlsSGOnly && strings.Contains(option.Diagram, "Network ACL") {
+			t.Fatal("SG_ONLY should not emphasize Network ACL")
+		}
+		if option.Access == AccessInboundOutbound && !strings.Contains(option.Diagram, "Public IPs on selected workloads") {
+			t.Fatal("inbound option missing public IP note")
 		}
 	}
 	input.Requirements.Access = "inbound_outbound"
 	result, err = agent(t, config()).Generate(t.Context(), input)
-	if err != nil || result.RecommendedOption != "option2" {
-		t.Fatal("access recommendation", err)
+	if err != nil || result.RecommendedOption != "inbound_outbound_sg" {
+		t.Fatal("access recommendation", err, result.RecommendedOption)
 	}
 }
 
@@ -170,8 +190,14 @@ func TestRequirementsRules(t *testing.T) {
 		{"noncanonical", "D2", "BLOCK", func(i *Input) { i.Requirements.SubnetCIDR = "10.100.1.1/24" }},
 		{"capacity", "D3", "BLOCK", func(i *Input) { i.Requirements.SubnetCIDR = "10.100.1.0/30" }},
 		{"ranges", "D2", "NEEDS_INPUT", func(i *Input) { i.Requirements.RangesReviewed = false }},
-		{"public missing", "D7", "NEEDS_INPUT", func(i *Input) { i.Requirements.PublicWorkloads = nil }},
-		{"public empty", "D7", "NEEDS_INPUT", func(i *Input) { i.Requirements.PublicWorkloads = []string{} }},
+		{"public missing inbound", "D7", "NEEDS_INPUT", func(i *Input) {
+			i.Requirements.Access = AccessInboundOutbound
+			i.Requirements.PublicWorkloads = nil
+		}},
+		{"public empty inbound", "D7", "NEEDS_INPUT", func(i *Input) {
+			i.Requirements.Access = AccessInboundOutbound
+			i.Requirements.PublicWorkloads = []string{}
+		}},
 		{"public duplicate", "D7", "BLOCK", func(i *Input) { i.Requirements.PublicWorkloads = []string{"vm:1", "vm:1"} }},
 		{"public unknown", "D7", "BLOCK", func(i *Input) { i.Requirements.PublicWorkloads = []string{"vm:3"} }},
 		{"public unselected", "D7", "BLOCK", func(i *Input) { i.Requirements.Selected = []string{"vm:2"} }},
@@ -269,8 +295,8 @@ func TestLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg = config()
-	cfg.AppDir = t.TempDir()
-	if _, err := NewAgent(t.Context(), cfg); !errors.Is(err, ErrReferences) {
+	cfg.AppDir = t.TempDir() // empty override falls back to embedded package rules
+	if _, err := NewAgent(t.Context(), cfg); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -288,6 +314,9 @@ func TestOptionPolicyRejectsUnexpectedRules(t *testing.T) {
 	if _, err = validateRequirements(t.Context(), work); err != nil {
 		t.Fatal(err)
 	}
+	if _, err = authorSecurity(t.Context(), work); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = buildBothOptions(t.Context(), work); err != nil {
 		t.Fatal(err)
 	}
@@ -296,12 +325,9 @@ func TestOptionPolicyRejectsUnexpectedRules(t *testing.T) {
 		func(o *DesignSpec) { o.PublicGateway = false },
 		func(o *DesignSpec) { o.Workloads = slices.Clone(o.Workloads); o.Workloads[0].FloatingIP = true },
 		func(o *DesignSpec) { o.NetworkACL = "" },
-		func(o *DesignSpec) { o.DefaultACLAction = "deny" },
 		func(o *DesignSpec) { o.SecurityPolicyStatus = "configured" },
 		func(o *DesignSpec) { o.ACL = []ACLRule{{Direction: "inbound"}} },
-		func(o *DesignSpec) {
-			o.SecurityGroups = append(slices.Clone(o.SecurityGroups), SGRule{Group: o.Workloads[0].SecurityGroup, Direction: "inbound", Protocol: "tcp", Ports: Ports{22, 22}, RemoteCIDR: "0.0.0.0/0"})
-		},
+		func(o *DesignSpec) { o.DefaultSGAction = "" },
 	}
 	for _, change := range tests {
 		work.result.Options[0] = original
@@ -333,12 +359,12 @@ func TestSafeSVGAndIcons(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(filepath.Join(dir, "vsi.svg"), filepath.Join(dir, "alias.svg")); err != nil {
-		t.Fatal(err)
+		t.Skip("symlink not permitted:", err)
 	}
 	for _, path := range []string{"../vsi.svg", "/tmp/vsi.svg", "escape.svg"} {
 		if path == "escape.svg" {
 			if err := os.Symlink(filepath.Join(t.TempDir(), "vsi.svg"), filepath.Join(dir, path)); err != nil {
-				t.Fatal(err)
+				t.Skip("symlink not permitted:", err)
 			}
 		}
 		manifest.Icons["vsi"] = iconAsset{Path: path, SHA256: digest(good)}
@@ -413,8 +439,13 @@ func TestAllExposedDoesNotNeedGateway(t *testing.T) {
 	input := fixture(t)
 	input.Requirements.PublicWorkloads = []string{"vm:1", "vm:2"}
 	result, err := agent(t, config()).Generate(t.Context(), input)
-	if err != nil || result.Options[1].PublicGateway {
-		t.Fatal("unexpected gateway", err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range result.Options {
+		if o.ID == "inbound_outbound_sg" && o.PublicGateway {
+			t.Fatal("unexpected gateway")
+		}
 	}
 }
 func TestGoldenDiagrams(t *testing.T) {
@@ -479,16 +510,21 @@ func TestReferenceHashBindingAndInvalidMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	for _, path := range []string{"rules/target_design.yaml", "rules/target_design_icons.json", "skills/vpc-design/SKILL.md"} {
-		data, err := os.ReadFile(filepath.Join(cfg.AppDir, path))
+	sources := map[string]string{
+		"rules/target_design.yaml":       "rules/target_design.yaml",
+		"rules/target_design_icons.json": "rules/target_design_icons.json",
+		"skills/vpc-design/SKILL.md":     "rules/SKILL.md",
+	}
+	for dest, src := range sources {
+		data, err := packageRules.ReadFile(src)
 		if err != nil {
 			t.Fatal(err)
 		}
-		target := filepath.Join(dir, path)
+		target := filepath.Join(dir, dest)
 		if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
 			t.Fatal(err)
 		}
-		if path == "skills/vpc-design/SKILL.md" {
+		if dest == "skills/vpc-design/SKILL.md" {
 			data = append(data, []byte("\nReviewed reference amendment.\n")...)
 		}
 		if err := os.WriteFile(target, data, 0600); err != nil {
@@ -558,9 +594,12 @@ func TestBundledIBMIconsAreDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, option := range result.Options {
-		// Every resource uses an embedded official glyph, including repeated SGs/NICs.
+		// internet + cloud/region/vpc/zone/subnet + optional ACL/PGW/FIP + per-VSI SG/VSI/NIC
 		count := strings.Count(option.Diagram, `<image `)
-		expected := 7 + 3*len(option.Workloads) // internet, five containers, ACL, then SG/VSI/NIC
+		expected := 6 + 3*len(option.Workloads)
+		if option.Controls == ControlsSGAndACL {
+			expected++
+		}
 		if option.PublicGateway {
 			expected++
 		}
@@ -588,7 +627,7 @@ func TestExplicitIconDirectoryDoesNotSilentlyUseBundle(t *testing.T) {
 }
 
 func TestBundledIconChecksumsAndPaths(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join(config().AppDir, "rules/target_design_icons.json"))
+	data, err := packageRules.ReadFile("rules/target_design_icons.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -615,7 +654,7 @@ func TestBundledIconChecksumsAndPaths(t *testing.T) {
 	}
 }
 
-func TestArchitectureOnlyDefersLegacyFirewallPolicies(t *testing.T) {
+func TestArchitectureAuthorsSGFromCommunication(t *testing.T) {
 	input := fixture(t)
 	input.Requirements.PublicWorkloads = nil
 	input.Requirements.Ingress = []Flow{{Workloads: []string{"vm:1"}}}
@@ -625,13 +664,19 @@ func TestArchitectureOnlyDefersLegacyFirewallPolicies(t *testing.T) {
 	if err != nil || result.Status != "PASS" {
 		t.Fatal("transport details still required", err)
 	}
+	if result.SecurityGroupPolicy == nil || result.SecurityGroupPolicy.DefaultAction != "deny" || len(result.SecurityGroupPolicy.Rules) == 0 {
+		t.Fatal("missing authored security group policy")
+	}
 	for _, option := range result.Options {
-		if len(option.ACL) != 0 || len(option.SecurityGroups) != 0 || option.DefaultACLAction != "" || option.DefaultSGAction != "" {
-			t.Fatal("architecture claimed configured firewall policy")
+		if option.DefaultSGAction != "deny" || option.SecurityPolicyStatus != "authored" {
+			t.Fatal("option missing authored SG status")
+		}
+		if option.Controls == ControlsSGAndACL && (option.DefaultACLAction != "deny" || len(option.ACL) == 0) {
+			t.Fatal("SG_AND_ACL option missing ACL rules")
 		}
 	}
-	if !strings.Contains(result.Report, "deferred") {
-		t.Fatal("missing deferred-policy explanation")
+	if !strings.Contains(result.Report, "Security group default action") {
+		t.Fatal("missing SG policy explanation")
 	}
 }
 
@@ -645,7 +690,7 @@ func TestPublicWorkloadPrecedenceAndLegacyDeduplication(t *testing.T) {
 	}{
 		{"absent uses legacy", nil, "PASS", []string{"vm:2"}},
 		{"explicit list wins", []string{"vm:1"}, "PASS", []string{"vm:1"}},
-		{"explicit empty needs input", []string{}, "NEEDS_INPUT", nil},
+		{"explicit empty outbound ok", []string{}, "PASS", []string{}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			input := fixture(t)
@@ -661,11 +706,16 @@ func TestPublicWorkloadPrecedenceAndLegacyDeduplication(t *testing.T) {
 			}
 			if tt.status == "PASS" {
 				if !reflect.DeepEqual(result.Requirements.PublicWorkloads, tt.expected) {
-					t.Fatal("wrong public selection")
+					t.Fatal("wrong public selection", result.Requirements.PublicWorkloads)
 				}
-				for _, vm := range result.Options[1].Workloads {
-					if vm.FloatingIP != slices.Contains(tt.expected, vm.SourceKey) {
-						t.Fatal("public selection ignored")
+				for _, o := range result.Options {
+					if o.Access != AccessInboundOutbound {
+						continue
+					}
+					for _, vm := range o.Workloads {
+						if vm.FloatingIP != slices.Contains(tt.expected, vm.SourceKey) {
+							t.Fatal("public selection ignored")
+						}
 					}
 				}
 			}
@@ -676,7 +726,7 @@ func TestPublicWorkloadPrecedenceAndLegacyDeduplication(t *testing.T) {
 	}
 }
 
-func TestArchitectureOmitsPoliciesAndTechnicalLabels(t *testing.T) {
+func TestArchitectureAuthorsPoliciesAndKeepsDraftLabels(t *testing.T) {
 	input := fixture(t, func(resources []classic.Resource) { resources[1].PublicIP = "203.0.113.9" })
 	cfg := config()
 	cfg.MaxRules = 0
@@ -684,26 +734,24 @@ func TestArchitectureOmitsPoliciesAndTechnicalLabels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !result.RequiresReview || result.Options[1].Workloads[1].FloatingIP {
+	inbound := DesignSpec{}
+	for _, o := range result.Options {
+		if o.ID == "inbound_outbound_sg" {
+			inbound = o
+			break
+		}
+	}
+	if !result.RequiresReview || inbound.Workloads[1].FloatingIP {
 		t.Fatal("source public IP implied target exposure or approval")
 	}
-	if ruleStatus(result, "D5") != "DEFERRED" || ruleStatus(result, "D6") != "DEFERRED" {
-		t.Fatal("security checks not deferred")
+	if ruleStatus(result, "D5") != "PASS" || ruleStatus(result, "D6") != "PASS" {
+		t.Fatal("security checks not authored", result.Rules)
 	}
 	for _, option := range result.Options {
-		if option.NetworkACL == "" || option.SecurityPolicyStatus != "deferred" {
+		if option.NetworkACL == "" || option.SecurityPolicyStatus != "authored" {
 			t.Fatal("missing architecture controls/status")
 		}
-		data, err := json.Marshal(option)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, field := range []string{"acl_allow_rules", "security_group_allow_rules", "default_acl_action", "default_sg_action"} {
-			if strings.Contains(string(data), field) {
-				t.Fatal("configured policy leaked into architecture")
-			}
-		}
-		for _, label := range []string{"TCP/UDP", "SNAT", "DNAT", "allow tuples", "default deny", "rejected custom assets", "Solid containers:"} {
+		for _, label := range []string{"TCP/UDP", "SNAT", "DNAT", "allow tuples", "rejected custom assets", "Solid containers:"} {
 			if strings.Contains(option.Diagram, label) {
 				t.Fatal("technical label remains in diagram")
 			}
@@ -712,8 +760,8 @@ func TestArchitectureOmitsPoliciesAndTechnicalLabels(t *testing.T) {
 			t.Fatal("missing draft note")
 		}
 	}
-	if !strings.Contains(result.Report, "SNAT") || !strings.Contains(result.Report, "DNAT") {
-		t.Fatal("technical explanation missing from report")
+	if result.SecurityGroupPolicy == nil || result.SecurityGroupPolicy.DefaultAction != "deny" {
+		t.Fatal("missing default-deny SG policy")
 	}
 }
 
@@ -763,13 +811,20 @@ func TestLegacyRequirementsFile(t *testing.T) {
 	if err != nil || result.Status != "PASS" {
 		t.Fatal("legacy draft failed", err)
 	}
-	if !reflect.DeepEqual(result.Requirements.PublicWorkloads, []string{"vm:1"}) || !result.Options[1].Workloads[0].FloatingIP || result.Options[1].Workloads[1].FloatingIP {
+	inbound := DesignSpec{}
+	for _, o := range result.Options {
+		if o.ID == "inbound_outbound_sg" {
+			inbound = o
+			break
+		}
+	}
+	if !reflect.DeepEqual(result.Requirements.PublicWorkloads, []string{"vm:1"}) || !inbound.Workloads[0].FloatingIP || inbound.Workloads[1].FloatingIP {
 		t.Fatal("legacy exposure changed")
 	}
 	if !strings.Contains(result.Report, "Legacy transport settings are not applied") {
 		t.Fatal("legacy firewall policy was silently discarded")
 	}
-	if len(result.Options[1].ACL) != 0 || len(result.Options[1].SecurityGroups) != 0 {
-		t.Fatal("legacy security rules were emitted")
+	if result.SecurityGroupPolicy == nil || result.SecurityGroupPolicy.DefaultAction != "deny" {
+		t.Fatal("expected authored SG from communication requirements")
 	}
 }
