@@ -151,3 +151,40 @@ func TestStorageAttachmentUnverifiedFinding(t *testing.T) {
 		t.Fatal("expected storage_attachment_unverified")
 	}
 }
+
+func TestApplyOverlayKeepsEmptyCompleteCategories(t *testing.T) {
+	inv := sampleInv()
+	for _, kind := range classic.InventoryKinds() {
+		n := 0
+		for _, r := range inv.Resources {
+			if r.Kind == kind {
+				n++
+			}
+		}
+		inv.Categories = append(inv.Categories, classic.Category{Kind: kind, Complete: true, Count: n})
+	}
+	inv.Categories = append(inv.Categories, classic.Category{Kind: "subnet", Complete: true, Count: 1})
+	res, err := sourcedesign.ApplyOverlay(t.Context(), inv, stageagent.Overlay{}, []string{"vm-111"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byKind := map[string]classic.Category{}
+	for _, c := range res.Inventory.Categories {
+		byKind[c.Kind] = c
+	}
+	for _, kind := range []string{"adc", "load_balancer", "managed_service", "router"} {
+		c, ok := byKind[kind]
+		if !ok || !c.Complete || c.Count != 0 {
+			t.Fatalf("%s category not preserved: ok=%v %+v", kind, ok, c)
+		}
+	}
+	topo, err := sourcedesign.NewBuilder().Build(t.Context(), res.Inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range topo.Findings {
+		if f.Code == "inventory_incomplete" {
+			t.Fatalf("unexpected inventory_incomplete: %+v", f)
+		}
+	}
+}

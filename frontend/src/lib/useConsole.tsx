@@ -10,67 +10,68 @@ import {
 } from "react";
 import {
 	ApiError,
-	approveAction,
 	approveStage,
+	type AuditView,
 	type CreateProjectRequest,
 	createProject,
+	createTenant,
+	type DecisionView,
 	type EscalationView,
-	executeAction,
 	type ExecutionView,
-	getHistory,
-	getProject,
+	getStage,
 	type HandoffView,
-	type HistoryView,
+	importInventoryFile,
+	listAllStages,
+	listAudit,
+	listDecisions,
 	listEscalations,
 	listExecutions,
 	listHandoffs,
-	listStages,
-	listVMs,
-	mintLocalToken,
-	type ProjectView,
-	retryStage,
+	listStageArtifacts,
+	type ProjectSnapshot,
+	rerunStage,
+	runStage,
 	type StageView,
-	startStage,
-	type VmView,
+	synthesizeProject,
 } from "./api";
 import {
-	CONSOLE_ROLES,
 	type ConsoleSession,
 	clearProject,
-	clearToken,
 	loadSession,
 	saveSession,
 } from "./session";
-import { STAGES, stageByType } from "./stages";
+import {
+	type AgentStagePath,
+	STAGES,
+	stageByPath,
+	stageByType,
+} from "./stages";
+
+export type CreateProjectInput = CreateProjectRequest & {
+	inventoryFile?: File | null;
+};
 
 type ConsoleValue = {
 	session: ConsoleSession;
-	project?: ProjectView;
+	project?: ProjectSnapshot;
 	stages: StageView[];
-	vms: VmView[];
 	handoffs: HandoffView[];
 	escalations: EscalationView[];
-	history?: HistoryView;
+	decisions: DecisionView[];
+	audit: AuditView[];
 	current?: StageView;
 	currentExec?: ExecutionView;
+	currentExecs: ExecutionView[];
+	pinArtifactVersion?: number;
 	loading: boolean;
 	busy: boolean;
 	error: string | null;
 	refresh: () => Promise<void>;
 	newProject: () => void;
-	create: (input: CreateProjectRequest) => Promise<void>;
+	create: (input: CreateProjectInput) => Promise<void>;
 	startCurrent: () => Promise<void>;
 	retryCurrent: () => Promise<void>;
 	approveCurrent: () => Promise<void>;
-	approveTerraform: () => Promise<void>;
-	provisionTerraform: () => Promise<void>;
-	terraformPlan?: {
-		artifact_id: string;
-		sha256: string;
-		version?: number;
-		plan_sha256?: string;
-	};
-	terraformActionGranted: boolean;
 };
 
 const ConsoleContext = createContext<ConsoleValue | null>(null);
@@ -93,13 +94,15 @@ function retryUnlessUnauthorized(count: number, err: Error) {
 	return count < 1 && !(err instanceof ApiError && err.status === 401);
 }
 
-function pickCurrent(stages: StageView[], project?: ProjectView) {
+function pickCurrent(stages: StageView[], project?: ProjectSnapshot) {
 	if (project?.current_stage) {
 		const match = stages.find((s) => s.stage === project.current_stage);
 		if (match) return match;
 	}
 	return (
-		stages.find((s) => s.state !== "COMPLETED") ?? stages[stages.length - 1]
+		stages.find((s) => s.state !== "COMPLETED" && s.state !== "NOT_STARTED") ??
+		stages.find((s) => s.state !== "COMPLETED") ??
+		stages[0]
 	);
 }
 
@@ -109,129 +112,120 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 	const [actionError, setActionError] = useState<string | null>(null);
 
 	const projectId = session.projectId;
-	const enabled = Boolean(projectId && session.token);
+	const enabled = Boolean(projectId && session.tenantId && session.userId);
+
+	const bootTenant = useCallback(async () => {
+		try {
+			const tok = await createTenant("Tenant Administrator");
+			setSession((prev) => {
+				const next = {
+					...prev,
+					tenantId: tok.tenant_id,
+					userId: tok.user_id,
+				};
+				saveSession(next);
+				return next;
+			});
+			setActionError(null);
+		} catch (err) {
+			const msg = errorMessage(err);
+			setActionError(
+				msg.includes("operator token")
+					? `${msg} — :8080 is cmd/orchestrator (JWT). Stop it and run: go run ./cmd/orchestration-api -addr 127.0.0.1:8080`
+					: msg,
+			);
+		}
+	}, []);
 
 	useEffect(() => {
-		if (session.token) return;
-		let cancelled = false;
-		void mintLocalToken(session.tenantId, session.actorId, [...CONSOLE_ROLES])
-			.then((tok) => {
-				if (cancelled) return;
-				const next = { ...session, token: tok.token };
-				saveSession(next);
-				setSession(next);
-				setActionError(null);
-			})
-			.catch((err) => {
-				if (!cancelled) setActionError(errorMessage(err));
-			});
-		return () => {
-			cancelled = true;
-		};
-	}, [session]);
+		if (session.tenantId && session.userId) return;
+		void bootTenant();
+	}, [session.tenantId, session.userId, bootTenant]);
 
-	const projectQuery = useQuery({
-		queryKey: ["project", session.tenantId, projectId],
-		enabled,
-		queryFn: () => getProject(session, requireProjectId(projectId)),
-		retry: retryUnlessUnauthorized,
-	});
 	const stagesQuery = useQuery({
 		queryKey: ["stages", session.tenantId, projectId],
 		enabled,
-		queryFn: async () =>
-			(await listStages(session, requireProjectId(projectId))).stages,
+		queryFn: () => listAllStages(session, requireProjectId(projectId)),
 		retry: retryUnlessUnauthorized,
 	});
-	const vmsQuery = useQuery({
-		queryKey: ["vms", session.tenantId, projectId],
-		enabled,
-		queryFn: async () =>
-			(await listVMs(session, requireProjectId(projectId))).vms,
-		retry: retryUnlessUnauthorized,
-	});
+
+	const stages = stagesQuery.data ?? [];
+	const project = synthesizeProject(session, stages);
+	const current = pickCurrent(stages, project);
+	const currentPath = (current?.path ?? "discovery") as AgentStagePath;
+
 	const handoffsQuery = useQuery({
 		queryKey: ["handoffs", session.tenantId, projectId],
 		enabled,
-		queryFn: async () =>
-			(await listHandoffs(session, requireProjectId(projectId))).handoffs,
+		queryFn: () => listHandoffs(session, requireProjectId(projectId)),
 		retry: retryUnlessUnauthorized,
 	});
-	const historyQuery = useQuery({
-		queryKey: ["history", session.tenantId, projectId],
+	const auditQuery = useQuery({
+		queryKey: ["audit", session.tenantId, projectId],
 		enabled,
-		queryFn: () => getHistory(session, requireProjectId(projectId)),
+		queryFn: () => listAudit(session, requireProjectId(projectId)),
+		retry: retryUnlessUnauthorized,
+	});
+	const decisionsQuery = useQuery({
+		queryKey: ["decisions", session.tenantId, projectId],
+		enabled,
+		queryFn: () => listDecisions(session, requireProjectId(projectId), "OPEN"),
 		retry: retryUnlessUnauthorized,
 	});
 	const escalationsQuery = useQuery({
 		queryKey: ["escalations", session.tenantId, projectId],
 		enabled,
-		queryFn: async () =>
-			(await listEscalations(session, requireProjectId(projectId))).escalations,
+		queryFn: () => listEscalations(session, requireProjectId(projectId)),
 		retry: retryUnlessUnauthorized,
 	});
-
-	const stages = stagesQuery.data ?? [];
-	const current = pickCurrent(stages, projectQuery.data);
-	const currentPath = current ? stageByType(current.stage).path : "discovery";
-
 	const currentExecQuery = useQuery({
 		queryKey: ["executions", session.tenantId, projectId, currentPath],
 		enabled: enabled && Boolean(current),
-		queryFn: async () =>
-			(await listExecutions(session, requireProjectId(projectId), currentPath))
-				.executions,
+		queryFn: () =>
+			listExecutions(session, requireProjectId(projectId), currentPath),
 		retry: retryUnlessUnauthorized,
 	});
-
-	useEffect(() => {
-		if (!session.token) return;
-		const unauthorized = [
-			projectQuery.error,
-			stagesQuery.error,
-			vmsQuery.error,
-			handoffsQuery.error,
-			historyQuery.error,
-			escalationsQuery.error,
-			currentExecQuery.error,
-		].some((err) => err instanceof ApiError && err.status === 401);
-		if (!unauthorized) return;
-		const next = clearToken(session);
-		setSession(next);
-		setActionError(null);
-		queryClient.clear();
-	}, [
-		session,
-		projectQuery.error,
-		stagesQuery.error,
-		vmsQuery.error,
-		handoffsQuery.error,
-		historyQuery.error,
-		escalationsQuery.error,
-		currentExecQuery.error,
-		queryClient,
-	]);
 
 	const invalidate = useCallback(async () => {
 		await queryClient.invalidateQueries();
 	}, [queryClient]);
 
 	const createMutation = useMutation({
-		mutationFn: async (input: CreateProjectRequest) => {
-			const tenantId = crypto.randomUUID();
-			const tok = await mintLocalToken(tenantId, session.actorId, [
-				...CONSOLE_ROLES,
-			]);
-			const nextSession = {
-				...session,
-				tenantId,
-				token: tok.token,
+		mutationFn: async (input: CreateProjectInput) => {
+			let active = session;
+			if (!active.tenantId || !active.userId) {
+				const tok = await createTenant("Tenant Administrator");
+				active = {
+					...active,
+					tenantId: tok.tenant_id,
+					userId: tok.user_id,
+				};
+			}
+			const { inventoryFile, ...body } = input;
+			const created = await createProject(active, body);
+			if (body.collection_preference === "IMPORT") {
+				if (!inventoryFile) throw new Error("inventory file required for IMPORT");
+				const disc = await getStage(active, created.project_id, "discovery");
+				await importInventoryFile(active, created.project_id, inventoryFile, {
+					account_id: body.account_id,
+					expected_stage_version: disc.state_version,
+					then_rerun: false,
+					reason: `file import ${inventoryFile.name}`,
+				});
+			}
+			const stored: ConsoleSession = {
+				...active,
+				projectId: created.project_id,
+				projectName: body.name,
+				executionMode: body.execution_mode,
+				collection: body.collection_preference,
+				accountRef: body.account_ref,
+				accountId: body.account_id,
+				sourceVmIds: body.source_vm_ids,
 			};
-			const project = await createProject(nextSession, input);
-			const stored = { ...nextSession, projectId: project.id };
 			saveSession(stored);
 			setSession(stored);
-			return project;
+			return created;
 		},
 		onSuccess: async () => {
 			setActionError(null);
@@ -242,8 +236,10 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 
 	const startMutation = useMutation({
 		mutationFn: async () => {
-			if (!projectId || !current) throw new Error("no project");
-			return startStage(session, projectId, currentPath);
+			if (!projectId) throw new Error("no project");
+			const def = stageByPath(currentPath);
+			if (!def?.agentsApi) throw new Error("Migration Execution is not on agents API");
+			return runStage(session, projectId, currentPath);
 		},
 		onSuccess: async () => {
 			setActionError(null);
@@ -255,7 +251,12 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 	const retryMutation = useMutation({
 		mutationFn: async () => {
 			if (!projectId || !current) throw new Error("no project");
-			return retryStage(session, projectId, currentPath);
+			const def = stageByPath(currentPath);
+			if (!def?.agentsApi) throw new Error("Migration Execution is not on agents API");
+			return rerunStage(session, projectId, currentPath, {
+				expected_stage_version: current.state_version,
+				reason: "console retry",
+			});
 		},
 		onSuccess: async () => {
 			setActionError(null);
@@ -267,19 +268,25 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 	const approveMutation = useMutation({
 		mutationFn: async () => {
 			if (!projectId || !current) throw new Error("no project");
-			const executions = currentExecQuery.data ?? [];
-			const exec = executions[executions.length - 1];
-			if (
-				!exec?.output_artifact_id ||
-				exec.output_artifact_version == null ||
-				!exec.output_sha256
-			) {
+			const def = stageByPath(currentPath);
+			if (!def?.agentsApi) throw new Error("Migration Execution is not on agents API");
+			// Fresh list — diagram replace bumps output id/sha; cached exec pin → conflict.
+			const executions = await listExecutions(session, projectId, currentPath);
+			const exec =
+				executions.find((e) => e.execution_id === current.current_execution_id) ??
+				executions[executions.length - 1];
+			if (!exec?.output_artifact_id) {
 				throw new Error("current stage has no artifact pin");
 			}
+			const arts = await listStageArtifacts(session, projectId, currentPath);
+			const meta = arts.find((a) => a.id === exec.output_artifact_id);
+			if (!meta?.id || !meta.sha256 || !meta.version) {
+				throw new Error("output artifact version/sha missing");
+			}
 			return approveStage(session, projectId, currentPath, {
-				artifact_id: exec.output_artifact_id,
-				artifact_version: exec.output_artifact_version,
-				artifact_sha256: exec.output_sha256,
+				artifact_id: meta.id,
+				artifact_version: meta.version,
+				artifact_sha256: meta.sha256,
 			});
 		},
 		onSuccess: async () => {
@@ -290,117 +297,45 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 	});
 
 	const loadError = [
-		projectQuery.error,
 		stagesQuery.error,
-		vmsQuery.error,
 		handoffsQuery.error,
-		historyQuery.error,
+		auditQuery.error,
+		decisionsQuery.error,
 		escalationsQuery.error,
 		currentExecQuery.error,
 	].find(Boolean);
 
-	const vms = vmsQuery.data ?? [];
-	const handoffs = handoffsQuery.data ?? [];
-	const escalations = escalationsQuery.data ?? [];
 	const currentExecs = currentExecQuery.data ?? [];
-
-	const terraformPlan = useMemo(() => {
-		const exec = currentExecs[currentExecs.length - 1];
-		const out = exec?.stage_output as
-			| {
-					terraform_plan?: {
-						artifact_id?: string;
-						sha256?: string;
-						version?: number;
-						plan_sha256?: string;
-					};
-			  }
-			| undefined;
-		const plan = out?.terraform_plan;
-		if (!plan?.artifact_id || !plan.sha256) return undefined;
-		return {
-			artifact_id: plan.artifact_id,
-			sha256: plan.sha256,
-			version: plan.version,
-			plan_sha256: plan.plan_sha256,
-		};
-	}, [currentExecs]);
-
-	const terraformActionGranted = useMemo(() => {
-		if (!terraformPlan) return false;
-		const approvals = historyQuery.data?.approvals ?? [];
-		return approvals.some(
-			(a) =>
-				a.approval_type === "ACTION" &&
-				a.action === "terraform_apply" &&
-				a.status === "GRANTED" &&
-				a.artifact_id === terraformPlan.artifact_id &&
-				a.payload_sha256.toLowerCase() === terraformPlan.sha256.toLowerCase(),
-		);
-	}, [historyQuery.data?.approvals, terraformPlan]);
-
-	const approveTerraformMutation = useMutation({
-		mutationFn: async () => {
-			if (!projectId || !terraformPlan || !projectQuery.data) {
-				throw new Error("no terraform plan");
-			}
-			const scope = projectQuery.data.vms.map((v) => v.source_vm_id);
-			if (scope.length !== 2) throw new Error("project must have two VMs");
-			return approveAction(session, projectId, "terraform_apply", {
-				payload_ref: terraformPlan.artifact_id,
-				payload_sha256: terraformPlan.sha256,
-				payload_version: terraformPlan.version,
-				resource_scope: scope,
-			});
-		},
-		onSuccess: async () => {
-			setActionError(null);
-			await invalidate();
-		},
-		onError: (err) => setActionError(errorMessage(err)),
-	});
-
-	const provisionMutation = useMutation({
-		mutationFn: async () => {
-			if (!projectId || !terraformPlan || !projectQuery.data) {
-				throw new Error("no terraform plan");
-			}
-			const scope = projectQuery.data.vms.map((v) => v.source_vm_id);
-			return executeAction(session, projectId, "terraform_apply", {
-				payload_ref: terraformPlan.artifact_id,
-				payload_sha256: terraformPlan.sha256,
-				payload_version: terraformPlan.version,
-				resource_scope: scope,
-			});
-		},
-		onSuccess: async () => {
-			setActionError(null);
-			await invalidate();
-		},
-		onError: (err) => setActionError(errorMessage(err)),
-	});
+	const currentExec =
+		currentExecs.find((e) => e.execution_id === current?.current_execution_id) ??
+		currentExecs[currentExecs.length - 1];
 
 	const value = useMemo<ConsoleValue>(
 		() => ({
 			session,
-			project: projectQuery.data,
+			project,
 			stages,
-			vms,
-			handoffs,
-			escalations,
-			history: historyQuery.data,
+			handoffs: handoffsQuery.data ?? [],
+			escalations: escalationsQuery.data ?? [],
+			decisions: decisionsQuery.data ?? [],
+			audit: auditQuery.data ?? [],
 			current,
-			currentExec: currentExecs[currentExecs.length - 1],
-			loading: enabled && (projectQuery.isLoading || stagesQuery.isLoading),
+			currentExec,
+			currentExecs,
+			loading: enabled && stagesQuery.isLoading,
 			busy:
 				createMutation.isPending ||
 				startMutation.isPending ||
 				retryMutation.isPending ||
-				approveMutation.isPending ||
-				approveTerraformMutation.isPending ||
-				provisionMutation.isPending,
+				approveMutation.isPending,
 			error: actionError || (loadError ? errorMessage(loadError) : null),
-			refresh: invalidate,
+			refresh: async () => {
+				if (!session.tenantId || !session.userId) {
+					await bootTenant();
+					return;
+				}
+				await invalidate();
+			},
 			newProject: () => {
 				const next = clearProject(session);
 				setSession(next);
@@ -419,46 +354,33 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 			approveCurrent: async () => {
 				await approveMutation.mutateAsync();
 			},
-			approveTerraform: async () => {
-				await approveTerraformMutation.mutateAsync();
-			},
-			provisionTerraform: async () => {
-				await provisionMutation.mutateAsync();
-			},
-			terraformPlan,
-			terraformActionGranted,
 		}),
 		[
 			session,
-			projectQuery.data,
-			projectQuery.isLoading,
+			project,
 			stages,
-			stagesQuery.isLoading,
-			vms,
-			handoffs,
-			escalations,
-			historyQuery.data,
+			handoffsQuery.data,
+			escalationsQuery.data,
+			decisionsQuery.data,
+			auditQuery.data,
 			current,
+			currentExec,
 			currentExecs,
 			enabled,
+			stagesQuery.isLoading,
 			createMutation.isPending,
 			startMutation.isPending,
 			retryMutation.isPending,
 			approveMutation.isPending,
-			approveTerraformMutation.isPending,
-			provisionMutation.isPending,
 			actionError,
 			loadError,
 			invalidate,
+			bootTenant,
 			queryClient,
 			createMutation,
 			startMutation,
 			retryMutation,
 			approveMutation,
-			approveTerraformMutation,
-			provisionMutation,
-			terraformPlan,
-			terraformActionGranted,
 		],
 	);
 
@@ -473,4 +395,4 @@ export function useConsole() {
 	return value;
 }
 
-export { STAGES };
+export { STAGES, stageByType };

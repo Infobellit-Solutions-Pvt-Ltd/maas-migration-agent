@@ -214,6 +214,7 @@ func (a StageAgent) Run(ctx context.Context, env stageagent.ExecutionEnvelope) (
 	sgRef := artifactRefFromAny(sgWrite)
 
 	diagramRefs := map[string]stageagent.ArtifactRef{}
+	drawioRefs := map[string]stageagent.ArtifactRef{}
 	for _, opt := range result.Options {
 		if opt.Diagram == "" {
 			continue
@@ -228,7 +229,7 @@ func (a StageAgent) Run(ctx context.Context, env stageagent.ExecutionEnvelope) (
 		}
 		diagramRefs[opt.ID] = artifactRefFromAny(diagWrite)
 		if opt.Drawio != "" {
-			_, err = a.Gateway.InvokeFromEnvelope(ctx, env, profile, "artifact.write", map[string]any{
+			dioWrite, err := a.Gateway.InvokeFromEnvelope(ctx, env, profile, "artifact.write", map[string]any{
 				"kind": stageagent.KindTargetDesignDrawio, "schema_name": stageagent.SchemaTargetDesignDrawio,
 				"sensitivity": "restricted", "origin": "AGENT", "content_type": "application/vnd.jgraph.mxfile",
 				"payload_text": opt.Drawio,
@@ -236,6 +237,7 @@ func (a StageAgent) Run(ctx context.Context, env stageagent.ExecutionEnvelope) (
 			if err != nil {
 				return failEnv(base, "drawio_write_failed"), err
 			}
+			drawioRefs[opt.ID] = artifactRefFromAny(dioWrite)
 		}
 	}
 
@@ -245,7 +247,7 @@ func (a StageAgent) Run(ctx context.Context, env stageagent.ExecutionEnvelope) (
 		result.SecurityGroupPolicy = &p
 		result.SGPolicyHash = jsonHash(p)
 	}
-	output := BuildStageOutput(input, result, &sgRef, diagramRefs)
+	output := BuildStageOutput(input, result, &sgRef, diagramRefs, drawioRefs)
 	outWrite, err := a.Gateway.InvokeFromEnvelope(ctx, env, profile, "artifact.write", map[string]any{
 		"kind": stageagent.KindTargetDesignOutput, "schema_name": stageagent.SchemaTargetDesignOutput,
 		"sensitivity": "normal", "origin": "AGENT", "payload": output,
@@ -521,6 +523,16 @@ func decodeAuthorSG(raw any) (AuthorSGPolicyResult, error) {
 }
 
 func decodeGenerateResult(raw any) (Result, error) {
+	// Prefer in-process Result so Diagram/Drawio (json:"-") survive the tool return path.
+	switch v := raw.(type) {
+	case Result:
+		return v, nil
+	case *Result:
+		if v == nil {
+			return Result{}, errors.New("nil generate result")
+		}
+		return *v, nil
+	}
 	b, err := json.Marshal(raw)
 	if err != nil {
 		return Result{}, err

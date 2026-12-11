@@ -3,7 +3,9 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/agentsorch"
@@ -23,8 +25,65 @@ func (s *Server) registerTargetDesignRoutes() {
 	s.Mux.HandleFunc("GET /v1/projects/{id}/stages/target_design/validation", s.getTargetDesignValidation)
 	s.Mux.HandleFunc("GET /v1/projects/{id}/stages/target_design/artifacts", s.listTargetDesignArtifacts)
 	s.Mux.HandleFunc("PUT /v1/projects/{id}/stages/target_design/input", s.editTargetDesignInput)
+	s.Mux.HandleFunc("PUT /v1/projects/{id}/stages/target_design/diagram", s.replaceTargetDesignDiagram)
 	s.Mux.HandleFunc("POST /v1/projects/{id}/stages/target_design/rerun", s.rerunTargetDesign)
 	s.Mux.HandleFunc("POST /v1/projects/{id}/stages/target_design/approve", s.approveTargetDesign)
+}
+
+func (s *Server) replaceTargetDesignDiagram(w http.ResponseWriter, r *http.Request) {
+	tenantID, userID, role, err := s.auth(r)
+	if err != nil {
+		writeAuthErr(w, err)
+		return
+	}
+	if !canOperate(role) && role != store.RoleEngineer {
+		writeErr(w, http.StatusForbidden, "forbidden", "role cannot replace diagram")
+		return
+	}
+	reason := r.URL.Query().Get("reason")
+	optionID := r.URL.Query().Get("option_id")
+	var xml []byte
+	ct := r.Header.Get("Content-Type")
+	switch {
+	case strings.HasPrefix(ct, "multipart/form-data"):
+		if err := r.ParseMultipartForm(64 << 20); err != nil {
+			writeErr(w, http.StatusBadRequest, "validation_failed", "multipart required")
+			return
+		}
+		if v := r.FormValue("reason"); v != "" {
+			reason = v
+		}
+		if v := r.FormValue("option_id"); v != "" {
+			optionID = v
+		}
+		file, _, err := r.FormFile("file")
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "validation_failed", "file required")
+			return
+		}
+		defer file.Close()
+		xml, err = io.ReadAll(io.LimitReader(file, 64<<20))
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "validation_failed", "cannot read file")
+			return
+		}
+	default:
+		xml, err = io.ReadAll(io.LimitReader(r.Body, 64<<20))
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "validation_failed", "cannot read body")
+			return
+		}
+	}
+	diag, out, err := s.Orch.ReplaceTargetDesignDiagram(r.Context(), tenantID, r.PathValue("id"), optionID, xml, reason, userID)
+	if err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"diagram_artifact_id": diag.ID, "diagram_version": diag.Version, "diagram_sha256": diag.SHA256,
+		"output_artifact_id": out.ID, "output_version": out.Version, "output_sha256": out.SHA256,
+		"option_id": optionID,
+	})
 }
 
 func (s *Server) runTargetDesign(w http.ResponseWriter, r *http.Request) {
@@ -131,7 +190,7 @@ func (s *Server) getTargetDesignResult(w http.ResponseWriter, r *http.Request) {
 		writeStoreErr(w, err)
 		return
 	}
-	if companion == "diagram" || companion == "sg-policy" {
+	if companion == "diagram" || companion == "drawio" || companion == "sg-policy" {
 		var out stageagent.TargetDesignOutput
 		if json.Unmarshal(art.PayloadJSON, &out) != nil {
 			writeErr(w, http.StatusBadRequest, "invalid_artifact", "cannot parse target-design-output")
@@ -144,12 +203,20 @@ func (s *Server) getTargetDesignResult(w http.ResponseWriter, r *http.Request) {
 			optID := r.URL.Query().Get("option_id")
 			for i := range out.Options {
 				if (optID == "" && out.Options[i].ID == out.RecommendedOption) || out.Options[i].ID == optID {
-					ref = out.Options[i].DiagramRef
+					if companion == "drawio" {
+						ref = out.Options[i].DrawioRef
+					} else {
+						ref = out.Options[i].DiagramRef
+					}
 					break
 				}
 			}
 			if ref == nil {
-				ref = out.Options[0].DiagramRef
+				if companion == "drawio" {
+					ref = out.Options[0].DrawioRef
+				} else {
+					ref = out.Options[0].DiagramRef
+				}
 			}
 		}
 		if ref == nil || ref.ArtifactID == "" {

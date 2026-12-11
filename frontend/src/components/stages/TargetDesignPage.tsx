@@ -1,0 +1,856 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+	answerDecision,
+	ApiError,
+	approveStage,
+	editStageInput,
+	getStage,
+	getStageResult,
+	getStageView,
+	getTargetDesignDiagramSvg,
+	getTargetDesignDrawioXml,
+	listExecutions,
+	listStageArtifacts,
+	replaceTargetDesignDiagram,
+} from "../../lib/api";
+import { resolveStageContext, type StageSearch } from "../../lib/stageNav";
+import {
+	profileMappingHandoffReady,
+	stageHasProducedOutput,
+	stageResultAvailable,
+} from "../../lib/stages";
+import { useConsole } from "../../lib/useConsole";
+import { DrawioEmbed, downloadDrawio } from "./DrawioEmbed";
+import { StageChrome } from "./StageChrome";
+
+type TargetView = {
+	schema_version?: string;
+	summary?: {
+		option_count?: number;
+		recommended_option?: string;
+		vsi_count?: number;
+		sg_rule_count?: number;
+		untranslated_count?: number;
+		status?: string;
+	};
+	placement?: {
+		classic_datacenter?: string;
+		region?: string;
+		zone?: string;
+	};
+	vpc?: {
+		name?: string;
+		address_prefix?: string;
+		subnet_cidr?: string;
+		access?: string;
+		controls?: string;
+		region?: string;
+		zone?: string;
+	};
+	ip_mappings?: Array<{
+		source_resource_id?: string;
+		source_ip?: string;
+		target_workload_id?: string;
+		target_ip?: string;
+		method?: string;
+	}>;
+	workloads?: Array<{
+		source_key?: string;
+		id?: string;
+		profile?: string;
+		vcpus?: number;
+		ram_gb?: number;
+		target_ip?: string;
+	}>;
+	options?: Array<{
+		id?: string;
+		name?: string;
+		access?: string;
+		controls?: string;
+		address_prefix?: string;
+		subnet_cidr?: string;
+		workloads?: TargetView["workloads"];
+	}>;
+	option_comparison?: Array<{
+		option_id?: string;
+		access?: string;
+		controls?: string;
+		recommended?: boolean;
+		sg_rule_count?: number;
+		warnings?: string[];
+	}>;
+	security_group_policy?: {
+		default_action?: string;
+		rules?: Array<{
+			direction?: string;
+			protocol?: string;
+			port_min?: number;
+			port_max?: number;
+			source?: string;
+			destination?: string;
+			origin?: string;
+		}>;
+	};
+	warnings?: string[];
+};
+
+function portsLabel(min?: number, max?: number) {
+	if (min == null && max == null) return "—";
+	if (min != null && max != null && min !== max) return `${min}-${max}`;
+	return String(min ?? max);
+}
+
+export function TargetDesignPage({ search }: { search: StageSearch }) {
+	const c = useConsole();
+	const qc = useQueryClient();
+	const { projectId, executionId } = resolveStageContext(c.session, search);
+	// Manual override only — do not seed from ?execution= (Answer link pins the pre-output run).
+	const [execOverride, setExecOverride] = useState("");
+	const [selected, setSelected] = useState<string>("");
+	const [msg, setMsg] = useState<string | null>(null);
+	const [editMode, setEditMode] = useState(false);
+	const [localXml, setLocalXml] = useState<string | null>(null);
+	const [exportReq, setExportReq] = useState(0);
+	const [reqName, setReqName] = useState("migration-vpc");
+	const [reqAccess, setReqAccess] = useState("outbound_only");
+	const [reqDc, setReqDc] = useState("dal13");
+	const [reqRegion, setReqRegion] = useState("us-south");
+	const [reqZone, setReqZone] = useState("us-south-1");
+	const [reqPrefix, setReqPrefix] = useState("10.240.0.0/16");
+	const [reqSubnet, setReqSubnet] = useState("10.240.0.0/24");
+	const [reqClassic, setReqClassic] = useState("");
+	const [reqOnPrem, setReqOnPrem] = useState("");
+	const [rangesReviewed, setRangesReviewed] = useState(false);
+
+	const stageRow = c.stages.find((s) => s.path === "target_design");
+	const pmReady = profileMappingHandoffReady(c.stages, c.handoffs);
+	// Page content when navigated here (incl. Answer → AWAITING_INPUT). Orchestration
+	// "Open Target Design" stays gated by stagePageOpenable (output only).
+	const live = stageResultAvailable(stageRow);
+	const produced = stageHasProducedOutput(stageRow);
+	const awaitingApproval = stageRow?.state === "AWAITING_APPROVAL";
+	const awaitingInput =
+		stageRow?.state === "AWAITING_INPUT" ||
+		c.decisions.some(
+			(d) =>
+				(d.kind === "MISSING_INFO" || d.kind === "missing_info") &&
+				(d.code.includes("range") ||
+					d.code.includes("requirement") ||
+					d.code.includes("missing_requirements") ||
+					d.prompt.toLowerCase().includes("requirement")),
+		);
+
+	const stageQuery = useQuery({
+		queryKey: ["td-stage", c.session.tenantId, projectId],
+		enabled: Boolean(projectId && c.session.tenantId && live),
+		queryFn: () => getStage(c.session, projectId, "target_design"),
+	});
+
+	const stageEid =
+		stageQuery.data?.current_execution_id ||
+		stageRow?.current_execution_id ||
+		"";
+	// Prefer the stage's current execution over a stale ?execution= from Answer/missing-input.
+	const eid = execOverride || stageEid || executionId || "";
+
+	const viewQuery = useQuery({
+		queryKey: ["td-view", c.session.tenantId, projectId, eid],
+		enabled: Boolean(projectId && eid && produced),
+		queryFn: async () =>
+			(await getStageView(
+				c.session,
+				projectId,
+				"target_design",
+				eid,
+			)) as TargetView,
+		retry: false,
+	});
+
+	const resultQuery = useQuery({
+		queryKey: ["td-result", c.session.tenantId, projectId, eid],
+		enabled: Boolean(projectId && eid && produced),
+		queryFn: () => getStageResult(c.session, projectId, "target_design", eid),
+	});
+
+	const view = viewQuery.data;
+	const active =
+		selected ||
+		view?.summary?.recommended_option ||
+		view?.options?.[0]?.id ||
+		"";
+
+	const diagramQuery = useQuery({
+		queryKey: ["td-diagram", c.session.tenantId, projectId, eid, active],
+		enabled: Boolean(projectId && eid && active && produced),
+		queryFn: () =>
+			getTargetDesignDiagramSvg(c.session, projectId, eid, active),
+		retry: false,
+	});
+
+	const drawioQuery = useQuery({
+		queryKey: ["td-drawio", c.session.tenantId, projectId, eid, active],
+		enabled: Boolean(projectId && eid && active && produced),
+		queryFn: () =>
+			getTargetDesignDrawioXml(c.session, projectId, eid, active),
+		retry: false,
+	});
+
+	const diagramSrc = useMemo(() => {
+		const svg = diagramQuery.data;
+		if (!svg) return "";
+		return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+	}, [diagramQuery.data]);
+
+	const drawioXml = localXml ?? drawioQuery.data ?? "";
+	const activeOption = view?.options?.find((o) => o.id === active);
+	const workloads = activeOption?.workloads || view?.workloads || [];
+	const failedNoOutput =
+		stageRow?.state === "FAILED" || stageRow?.state === "BLOCKED_ESCALATION";
+	const hasOutput =
+		Boolean(view?.options?.length) ||
+		Boolean(drawioQuery.data) ||
+		Boolean(diagramQuery.data);
+
+	useEffect(() => {
+		setMsg(null);
+	}, [stageRow?.state, eid]);
+
+	const saveDiagramMutation = useMutation({
+		mutationFn: async (xml: string) => {
+			if (!projectId) throw new Error("no project");
+			if (!active) throw new Error("no option selected");
+			if (!xml.includes("mxfile") && !xml.includes("mxGraphModel")) {
+				throw new Error("invalid draw.io XML");
+			}
+			return replaceTargetDesignDiagram(
+				c.session,
+				projectId,
+				xml,
+				active,
+				"ui",
+			);
+		},
+		onSuccess: async () => {
+			setMsg("Diagram saved (visual only).");
+			setEditMode(false);
+			setLocalXml(null);
+			await qc.invalidateQueries();
+			await c.refresh();
+		},
+		onError: (err) =>
+			setMsg(err instanceof ApiError ? err.message : String(err)),
+	});
+
+	const saveDiagram = saveDiagramMutation.mutateAsync;
+	const onExport = useCallback(
+		(next: string) => {
+			if (!next) return;
+			void saveDiagram(next);
+		},
+		[saveDiagram],
+	);
+
+	const approveMutation = useMutation({
+		mutationFn: async () => {
+			if (!projectId || !eid) throw new Error("no execution");
+			const executions = await listExecutions(
+				c.session,
+				projectId,
+				"target_design",
+			);
+			const exec =
+				executions.find((e) => e.execution_id === eid) ??
+				executions[executions.length - 1];
+			if (!exec?.output_artifact_id || !exec.output_sha256) {
+				throw new Error("no output artifact pin");
+			}
+			const arts = await listStageArtifacts(
+				c.session,
+				projectId,
+				"target_design",
+			);
+			const pin = arts.find((a) => a.id === exec.output_artifact_id);
+			if (!pin?.id || !pin.sha256 || !pin.version) {
+				throw new Error("no output artifact");
+			}
+			return approveStage(c.session, projectId, "target_design", {
+				artifact_id: pin.id,
+				artifact_version: pin.version,
+				artifact_sha256: pin.sha256,
+				selections: selected ? { selected_option: selected } : undefined,
+			});
+		},
+		onSuccess: async () => {
+			setMsg("Approval submitted.");
+			await qc.invalidateQueries();
+			await c.refresh();
+		},
+		onError: (err) =>
+			setMsg(err instanceof ApiError ? err.message : String(err)),
+	});
+
+	const requirementsMutation = useMutation({
+		mutationFn: async () => {
+			if (!projectId || !stageQuery.data) throw new Error("no stage");
+			if (!rangesReviewed) {
+				throw new Error("ranges_reviewed must be checked");
+			}
+			const split = (s: string) =>
+				s
+					.split(/[\s,]+/)
+					.map((x) => x.trim())
+					.filter(Boolean);
+			const requirements = {
+				name: reqName.trim(),
+				access: reqAccess.trim(),
+				placement: {
+					classic_datacenter: reqDc.trim(),
+					region: reqRegion.trim(),
+					zone: reqZone.trim(),
+				},
+				address_prefix: reqPrefix.trim(),
+				subnet_cidr: reqSubnet.trim(),
+				ranges_reviewed: true,
+				classic_cidrs: split(reqClassic),
+				on_prem_cidrs: split(reqOnPrem),
+				public_workloads: [] as string[],
+			};
+			if (
+				!requirements.name ||
+				!requirements.access ||
+				!requirements.address_prefix ||
+				!requirements.subnet_cidr ||
+				!requirements.placement.classic_datacenter ||
+				!requirements.placement.region ||
+				!requirements.placement.zone
+			) {
+				throw new Error("fill all required requirements fields");
+			}
+			const answer = { requirements };
+			const missing = c.decisions.find(
+				(d) => d.kind === "MISSING_INFO" || d.kind === "missing_info",
+			);
+			if (missing) {
+				return answerDecision(c.session, projectId, missing.id, {
+					expected_stage_version: stageQuery.data.state_version,
+					answer,
+					comment: "operator requirements",
+				});
+			}
+			const arts = await listStageArtifacts(
+				c.session,
+				projectId,
+				"target_design",
+			);
+			const base =
+				arts
+					.filter((a) => a.kind.includes("input"))
+					.sort((a, b) => b.version - a.version)[0]?.version || 1;
+			return editStageInput(c.session, projectId, "target_design", {
+				expected_stage_version: stageQuery.data.state_version,
+				base_artifact_version: base,
+				patch: answer,
+				reason: "operator requirements",
+				then_rerun: true,
+			});
+		},
+		onSuccess: async () => {
+			setMsg("Requirements submitted; stage will re-run.");
+			setExecOverride("");
+			setLocalXml(null);
+			setEditMode(false);
+			await qc.invalidateQueries();
+			await c.refresh();
+		},
+		onError: (err) =>
+			setMsg(err instanceof ApiError ? err.message : String(err)),
+	});
+
+	const vpc = view?.vpc;
+	const placement = view?.placement;
+
+	return (
+		<StageChrome
+			active="Target Design"
+			mark="TD"
+			title="Target Design"
+			subtitle={
+				view?.summary
+					? `${view.summary.status || "—"} · ${view.summary.option_count ?? 0} options · ${view.summary.vsi_count ?? 0} VSI`
+					: "Live target-design view from agents API"
+			}
+			actions={
+				<>
+					<input
+						className="field"
+						style={{ minWidth: 180 }}
+						placeholder="execution id"
+						value={execOverride || eid}
+						onChange={(e) => setExecOverride(e.target.value)}
+						disabled={!live}
+					/>
+					<button
+						className="btn"
+						type="button"
+						disabled={!live}
+						onClick={() => {
+							setLocalXml(null);
+							setEditMode(false);
+							void viewQuery.refetch();
+							void resultQuery.refetch();
+							void diagramQuery.refetch();
+							void drawioQuery.refetch();
+						}}
+					>
+						Reload
+					</button>
+					<button
+						className="btn"
+						type="button"
+						disabled={!produced || !drawioXml || !hasOutput}
+						onClick={() =>
+							downloadDrawio(
+								drawioXml,
+								`target-design-${active || "option"}.drawio`,
+							)
+						}
+					>
+						Download .drawio
+					</button>
+					<button
+						className="btn primary"
+						type="button"
+						disabled={!produced || !drawioXml || editMode || !hasOutput}
+						onClick={() => setEditMode(true)}
+					>
+						{editMode ? "Editing…" : "Edit in draw.io"}
+					</button>
+					<button
+						className="btn primary"
+						type="button"
+						disabled={
+							!produced ||
+							!awaitingApproval ||
+							!hasOutput ||
+							approveMutation.isPending ||
+							!eid
+						}
+						onClick={() => void approveMutation.mutateAsync()}
+					>
+						Approve design
+					</button>
+				</>
+			}
+		>
+			{!pmReady ? (
+				<div className="card" style={{ margin: "12px 20px" }}>
+					<p className="muted" style={{ margin: 0 }}>
+						Target Design stays closed until Profile Mapping has an accepted
+						handoff (COMPLETED or accepted output). Finish Profile Mapping first.
+					</p>
+				</div>
+			) : null}
+			{pmReady && !live ? (
+				<div className="card" style={{ margin: "12px 20px" }}>
+					<p className="muted" style={{ margin: 0 }}>
+						Start Target Design from Orchestration first. This page opens for
+						missing-input answers or after an output is produced.
+					</p>
+				</div>
+			) : null}
+			{msg ? (
+				<div className="card" style={{ margin: "12px 20px" }}>
+					<pre className="mono" style={{ margin: 0 }}>
+						{msg}
+					</pre>
+				</div>
+			) : null}
+			{live && awaitingInput ? (
+				<div className="card" style={{ margin: "12px 20px" }}>
+					<h3 style={{ marginTop: 0 }}>Missing requirements</h3>
+					<p className="muted" style={{ marginTop: 0 }}>
+						Submit VPC requirements, then the stage re-runs.{" "}
+						<code>ranges_reviewed</code> must be checked.
+					</p>
+					<div
+						style={{
+							display: "grid",
+							gridTemplateColumns: "repeat(auto-fill,minmax(200px,1fr))",
+							gap: 10,
+						}}
+					>
+						<label>
+							Name
+							<input
+								className="field"
+								value={reqName}
+								onChange={(e) => setReqName(e.target.value)}
+							/>
+						</label>
+						<label>
+							Access
+							<input
+								className="field"
+								value={reqAccess}
+								onChange={(e) => setReqAccess(e.target.value)}
+								placeholder="outbound_only"
+							/>
+						</label>
+						<label>
+							Classic DC
+							<input
+								className="field"
+								value={reqDc}
+								onChange={(e) => setReqDc(e.target.value)}
+							/>
+						</label>
+						<label>
+							Region
+							<input
+								className="field"
+								value={reqRegion}
+								onChange={(e) => setReqRegion(e.target.value)}
+							/>
+						</label>
+						<label>
+							Zone
+							<input
+								className="field"
+								value={reqZone}
+								onChange={(e) => setReqZone(e.target.value)}
+							/>
+						</label>
+						<label>
+							Address prefix
+							<input
+								className="field"
+								value={reqPrefix}
+								onChange={(e) => setReqPrefix(e.target.value)}
+							/>
+						</label>
+						<label>
+							Subnet CIDR
+							<input
+								className="field"
+								value={reqSubnet}
+								onChange={(e) => setReqSubnet(e.target.value)}
+							/>
+						</label>
+						<label>
+							Classic CIDRs (comma/space)
+							<input
+								className="field"
+								value={reqClassic}
+								onChange={(e) => setReqClassic(e.target.value)}
+							/>
+						</label>
+						<label>
+							On-prem CIDRs (comma/space)
+							<input
+								className="field"
+								value={reqOnPrem}
+								onChange={(e) => setReqOnPrem(e.target.value)}
+							/>
+						</label>
+					</div>
+					<label style={{ display: "flex", gap: 8, marginTop: 12, alignItems: "center" }}>
+						<input
+							type="checkbox"
+							checked={rangesReviewed}
+							onChange={(e) => setRangesReviewed(e.target.checked)}
+						/>
+						Ranges reviewed
+					</label>
+					<button
+						className="btn primary"
+						type="button"
+						style={{ marginTop: 12 }}
+						disabled={requirementsMutation.isPending || !rangesReviewed}
+						onClick={() => void requirementsMutation.mutateAsync()}
+					>
+						Submit requirements
+					</button>
+				</div>
+			) : null}
+			{live && failedNoOutput && !hasOutput ? (
+				<div className="card" style={{ margin: "12px 20px" }}>
+					<p className="muted" style={{ margin: 0 }}>
+						Stage {stageRow?.state}: no output artifact. Use Retry stage on
+						Orchestration after fixing the failure.
+					</p>
+				</div>
+			) : null}
+			{produced && !hasOutput ? (
+				<div className="card" style={{ margin: "12px 20px" }}>
+					<p className="muted" style={{ margin: 0 }}>
+						{viewQuery.isLoading || resultQuery.isLoading
+							? "Loading Target Design output…"
+							: viewQuery.error?.message ||
+								resultQuery.error?.message ||
+								"Output is ready but the view failed to load. Click Reload (execution should be the latest run)."}
+					</p>
+				</div>
+			) : null}
+			{produced && hasOutput ? (
+				<>
+					<div className="scope" style={{ margin: "0 20px" }}>
+						<span className="pill">
+							{placement?.classic_datacenter || "—"}
+						</span>
+						<span className="pill">
+							{placement?.region || vpc?.region || "—"} /{" "}
+							{placement?.zone || vpc?.zone || "—"}
+						</span>
+						<span className="pill">{vpc?.name || "—"}</span>
+						<span className="pill">
+							{(view?.ip_mappings || []).length} IP maps
+						</span>
+						<span className="pill">
+							{view?.summary?.sg_rule_count ?? 0} SG rules
+						</span>
+					</div>
+					{(view?.options || []).length > 1 ? (
+						<div className="row" style={{ margin: "8px 20px", gap: 8 }}>
+							{(view?.options || []).map((o) => (
+								<button
+									key={o.id}
+									className={`btn ${active === o.id ? "primary" : ""}`}
+									type="button"
+									disabled={editMode}
+									onClick={() => {
+										setSelected(o.id || "");
+										setLocalXml(null);
+										setEditMode(false);
+									}}
+								>
+									{o.id}
+								</button>
+							))}
+						</div>
+					) : null}
+					<p className="hint">
+						{editMode
+							? "Edit mode: change shapes in draw.io. Done editing saves XML via PUT …/diagram (visual only)."
+							: "Draw.io preview by default. Diagram edits are visual only and do not re-run the agent."}
+					</p>
+					<section className="canvas-wrap" style={{ margin: "14px 20px 0" }}>
+						<div className="canvas-head">
+							<div>
+								<h2 style={{ margin: 0, fontSize: 16 }}>
+									Architecture · option {active || "—"}
+								</h2>
+								<p className="muted" style={{ margin: "2px 0 0", fontSize: 12 }}>
+									Live target-design diagram companions for the selected option.
+								</p>
+							</div>
+						</div>
+						<div className={`edit-banner ${editMode ? "on" : ""}`}>
+							<span>
+								Replace this option diagram with a draw.io file, or edit shapes
+								then click <b>Done editing</b>.
+							</span>
+							<span className="row" style={{ gap: 8 }}>
+								<label className="btn" style={{ margin: 0 }}>
+									Import and replace diagram
+									<input
+										type="file"
+										accept=".drawio,.xml,application/xml,text/xml"
+										hidden
+										onChange={(e) => {
+											const file = e.target.files?.[0];
+											if (!file) return;
+											void file.text().then((text) => {
+												setLocalXml(text);
+												void saveDiagramMutation.mutateAsync(text);
+											});
+											e.target.value = "";
+										}}
+									/>
+								</label>
+								<button
+									className="btn primary"
+									type="button"
+									disabled={saveDiagramMutation.isPending || !editMode}
+									onClick={() => setExportReq((n) => n + 1)}
+								>
+									Done editing
+								</button>
+							</span>
+						</div>
+						{drawioQuery.isLoading && !drawioXml ? (
+							<div className="diagram-empty muted">Loading diagram…</div>
+						) : drawioXml ? (
+							<DrawioEmbed
+								xml={drawioXml}
+								editMode={editMode}
+								title="Target Design diagram"
+								exportRequestId={exportReq}
+								onExport={onExport}
+							/>
+						) : diagramSrc ? (
+							<div className="diagram" style={{ padding: 12, minHeight: 240 }}>
+								<object
+									title="target design diagram"
+									type="image/svg+xml"
+									data={diagramSrc}
+									style={{ width: "100%", minHeight: 420 }}
+								>
+									Diagram unavailable for this option.
+								</object>
+							</div>
+						) : (
+							<div className="diagram-empty muted">
+								{drawioQuery.error?.message ||
+									diagramQuery.error?.message ||
+									viewQuery.error?.message ||
+									"No diagram companion for this option yet."}
+							</div>
+						)}
+					</section>
+					<div
+						style={{
+							display: "grid",
+							gridTemplateColumns: "1.1fr .9fr",
+							gap: 14,
+							margin: "14px 20px 28px",
+						}}
+					>
+						<section className="card">
+							<h3 style={{ margin: "0 0 8px", fontSize: 15 }}>Design options</h3>
+							<div className="optgrid">
+								{(view?.options || []).map((opt) => {
+									const cmp = view?.option_comparison?.find(
+										(c) => c.option_id === opt.id,
+									);
+									const recommended =
+										cmp?.recommended ||
+										opt.id === view?.summary?.recommended_option;
+									return (
+										<button
+											key={opt.id}
+											type="button"
+											className={`opt ${opt.id === active ? "on" : ""}`}
+											onClick={() => {
+												setSelected(opt.id || "");
+												setEditMode(false);
+												setLocalXml(null);
+											}}
+										>
+											<div className="id">
+												{opt.id}
+												{recommended ? (
+													<span className="tag">recommended</span>
+												) : null}
+											</div>
+											<div className="meta">
+												{opt.name ||
+													`${opt.access || ""} × ${opt.controls || ""}`.trim() ||
+													cmp?.access ||
+													""}
+											</div>
+										</button>
+									);
+								})}
+							</div>
+							<div className="muted" style={{ marginTop: 14 }}>
+								{vpc ? (
+									<>
+										<b>{vpc.name}</b> · {vpc.address_prefix} / {vpc.subnet_cidr}
+									</>
+								) : null}
+							</div>
+						</section>
+						<section className="card">
+							<h3 style={{ margin: "0 0 8px", fontSize: 15 }}>
+								VSI sizing &amp; IP mapping
+							</h3>
+							<div style={{ overflow: "auto" }}>
+								<table className="inv">
+									<thead>
+										<tr>
+											<th>Source</th>
+											<th>Workload</th>
+											<th>Profile</th>
+											<th>vCPU / RAM</th>
+											<th>Source IP</th>
+											<th>Target IP</th>
+											<th>Method</th>
+										</tr>
+									</thead>
+									<tbody>
+										{(view?.ip_mappings || []).map((m) => {
+											const wl = workloads.find(
+												(w) =>
+													w.id === m.target_workload_id ||
+													w.source_key === m.source_resource_id,
+											);
+											return (
+												<tr
+													key={`${m.source_resource_id}-${m.target_ip}`}
+												>
+													<td className="mono">{m.source_resource_id}</td>
+													<td className="mono">
+														{m.target_workload_id || wl?.id || "—"}
+													</td>
+													<td className="mono">{wl?.profile || "—"}</td>
+													<td className="mono">
+														{wl?.vcpus ?? "—"} / {wl?.ram_gb ?? "—"}
+													</td>
+													<td className="mono">{m.source_ip || "—"}</td>
+													<td className="mono">
+														{m.target_ip || wl?.target_ip || "—"}
+													</td>
+													<td className="mono">{m.method || "—"}</td>
+												</tr>
+											);
+										})}
+									</tbody>
+								</table>
+							</div>
+						</section>
+					</div>
+					<section className="card" style={{ margin: "0 20px 28px" }}>
+						<h3 style={{ margin: "0 0 8px", fontSize: 15 }}>
+							Security group policy
+						</h3>
+						<p className="muted">
+							default {view?.security_group_policy?.default_action || "—"}
+							{(view?.warnings || []).length
+								? ` · warnings: ${(view?.warnings || []).join("; ")}`
+								: ""}
+						</p>
+						<div style={{ overflow: "auto" }}>
+							<table className="inv">
+								<thead>
+									<tr>
+										<th>Direction</th>
+										<th>Protocol</th>
+										<th>Ports</th>
+										<th>Source</th>
+										<th>Destination</th>
+										<th>Origin</th>
+									</tr>
+								</thead>
+								<tbody>
+									{(view?.security_group_policy?.rules || []).map((r, i) => (
+										<tr key={i}>
+											<td className="mono">{r.direction || "—"}</td>
+											<td className="mono">{r.protocol || "—"}</td>
+											<td className="mono">
+												{portsLabel(r.port_min, r.port_max)}
+											</td>
+											<td className="mono">{r.source || "—"}</td>
+											<td className="mono">{r.destination || "—"}</td>
+											<td className="mono">{r.origin || "—"}</td>
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</div>
+					</section>
+				</>
+			) : null}
+		</StageChrome>
+	);
+}

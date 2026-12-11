@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { orchestratorUrl } from "../lib/api";
+import { agentsApiUrl } from "../lib/api";
 import { useConsole } from "../lib/useConsole";
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -9,8 +9,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 	return (
 		<div>
 			<div className="banner">
-				<span>Orchestration Layer · Orchestrator {orchestratorUrl()}</span>
-				<span>Operator JWT Authorization Bearer</span>
+				<span>
+					Agents API · Discovery→Target Design · {agentsApiUrl()}
+				</span>
+				<span>X-Tenant-Id / X-User-Id</span>
 			</div>
 			<header className="mast">
 				<div className="brand">
@@ -19,8 +21,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 						<h1>{project?.name || "Guided pipeline console"}</h1>
 						<div className="meta">
 							{project
-								? `${project.tenant_id} · ${project.execution_mode} · ${project.status}`
-								: "Create a two-VM project to run the five-agent pipeline."}
+								? `${project.tenant_id} · ${project.execution_mode} · ${project.collection} · ${project.status}`
+								: "Create a two-VM project to run Discovery through Target Design."}
 						</div>
 					</div>
 				</div>
@@ -29,6 +31,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 						{project ? (
 							<>
 								<span className="chip plain">{project.execution_mode}</span>
+								<span className="chip plain">{project.collection}</span>
 								<span
 									className={`chip ${
 										project.status === "FAILED" ||

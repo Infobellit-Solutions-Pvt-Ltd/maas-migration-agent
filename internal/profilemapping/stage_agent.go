@@ -110,6 +110,10 @@ func (a StageAgent) Run(ctx context.Context, env stageagent.ExecutionEnvelope) (
 	mapped.ReadinessRulesHash = rulesHash
 
 	output := BuildStageOutput(input, mapped)
+	// Validator pins source_design_hash to the SD *output* artifact, not the diagram companion.
+	if input.SourceDesignRef.SHA256 != "" {
+		output.SourceDesignHash = input.SourceDesignRef.SHA256
+	}
 	outWrite, err := a.Gateway.InvokeFromEnvelope(ctx, env, profile, "artifact.write", map[string]any{
 		"kind": stageagent.KindProfileMappingOutput, "schema_name": stageagent.SchemaProfileMappingOutput,
 		"sensitivity": "normal", "origin": "AGENT", "payload": output,
@@ -218,8 +222,15 @@ func (a StageAgent) rebuildSourceDesign(ctx context.Context, env stageagent.Exec
 	if xml == "" {
 		return sourcedesign.Result{}, errors.New("empty diagram")
 	}
+	present := map[string]bool{}
+	for _, r := range normalized.Resources {
+		present[r.Kind+":"+r.ID] = true
+	}
 	rels := make([]sourcedesign.Relationship, 0, len(sdOut.Topology.Relationships))
 	for _, r := range sdOut.Topology.Relationships {
+		if !present[r.From] || !present[r.To] {
+			continue // Normalize drops subnets; drop dangling membership edges.
+		}
 		rels = append(rels, sourcedesign.Relationship{From: r.From, To: r.To, Kind: r.Kind, Origin: r.Origin})
 	}
 	return sourcedesign.Result{
@@ -303,24 +314,37 @@ func decodeSourceDesignOutput(raw any) (stageagent.SourceDesignOutput, string, e
 }
 
 func decodeDiagramArtifact(raw any, sdOut stageagent.SourceDesignOutput) (xml, sha, rules, renderer string) {
-	b, _ := json.Marshal(raw)
-	var wrap struct {
-		Payload     json.RawMessage `json:"payload"`
-		PayloadText string          `json:"payload_text"`
-		SHA256      string          `json:"sha256"`
-		ContentType string          `json:"content_type"`
-	}
-	_ = json.Unmarshal(b, &wrap)
-	sha = wrap.SHA256
-	if wrap.PayloadText != "" {
-		xml = wrap.PayloadText
-	} else if len(wrap.Payload) > 0 {
-		// Binary/XML may be stored as raw string JSON.
-		var s string
-		if json.Unmarshal(wrap.Payload, &s) == nil {
+	// Prefer map fields — remashaling fails if a non-JSON payload was attached.
+	if m, ok := raw.(map[string]any); ok {
+		if s, ok := m["payload_text"].(string); ok {
 			xml = s
-		} else {
-			xml = string(wrap.Payload)
+		}
+		if s, ok := m["sha256"].(string); ok {
+			sha = s
+		}
+	}
+	if xml == "" {
+		b, err := json.Marshal(raw)
+		if err == nil {
+			var wrap struct {
+				Payload     json.RawMessage `json:"payload"`
+				PayloadText string          `json:"payload_text"`
+				SHA256      string          `json:"sha256"`
+			}
+			_ = json.Unmarshal(b, &wrap)
+			if sha == "" {
+				sha = wrap.SHA256
+			}
+			if wrap.PayloadText != "" {
+				xml = wrap.PayloadText
+			} else if len(wrap.Payload) > 0 {
+				var s string
+				if json.Unmarshal(wrap.Payload, &s) == nil {
+					xml = s
+				} else if json.Valid(wrap.Payload) {
+					xml = string(wrap.Payload)
+				}
+			}
 		}
 	}
 	if sdOut.ArtifactHashes != nil {

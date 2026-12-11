@@ -103,8 +103,18 @@ func selectedSet(ids []string) map[string]bool {
 	m := map[string]bool{}
 	for _, id := range ids {
 		id = strings.TrimSpace(id)
-		if id != "" {
-			m[id] = true
+		if id == "" {
+			continue
+		}
+		m[id] = true
+		// UI/project often stores "vm-111" while inventory uses id "111" / key "vm:111".
+		if rest, ok := strings.CutPrefix(id, "vm-"); ok {
+			m[rest] = true
+			m["vm:"+rest] = true
+		}
+		if rest, ok := strings.CutPrefix(id, "vm:"); ok {
+			m[rest] = true
+			m["vm-"+rest] = true
 		}
 	}
 	return m

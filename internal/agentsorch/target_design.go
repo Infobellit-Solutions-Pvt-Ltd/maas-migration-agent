@@ -1,6 +1,7 @@
 package agentsorch
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -493,6 +494,160 @@ func applyTargetDesignPatch(input *stageagent.TargetDesignInput, patch map[strin
 		input.Requirements = *p.Requirements
 	}
 	return nil
+}
+
+// ReplaceTargetDesignDiagram visually replaces one option's draw.io companion (no agent re-run).
+func (o *Orchestrator) ReplaceTargetDesignDiagram(ctx context.Context, tenantID, projectID, optionID string, xml []byte, reason, actorID string) (drawioArt, outArt store.Artifact, err error) {
+	if err := o.Store.EnsureNotFrozen(ctx, tenantID); err != nil {
+		return store.Artifact{}, store.Artifact{}, err
+	}
+	st, err := o.Store.GetStage(ctx, tenantID, projectID, stageagent.StageTargetDesign)
+	if err != nil {
+		return store.Artifact{}, store.Artifact{}, err
+	}
+	switch st.State {
+	case store.StageReady, store.StageAwaitingApproval, store.StageAwaitingInput, store.StageValidationFailed:
+	default:
+		return store.Artifact{}, store.Artifact{}, fmt.Errorf("%w: diagram replace not allowed in state %s", ErrBadState, st.State)
+	}
+	if st.CurrentExecutionID == "" {
+		return store.Artifact{}, store.Artifact{}, store.ErrNotFound
+	}
+	maxXML := stageagent.DefaultSourceDesignLimits().MaxXMLBytes
+	if len(xml) == 0 || len(xml) > maxXML {
+		return store.Artifact{}, store.Artifact{}, store.ErrInvalid
+	}
+	trimmed := bytes.TrimSpace(xml)
+	if !bytes.Contains(trimmed, []byte("<mxfile")) && !bytes.Contains(trimmed, []byte("mxGraphModel")) {
+		return store.Artifact{}, store.Artifact{}, store.ErrInvalid
+	}
+
+	exec, err := o.Store.GetExecution(ctx, tenantID, st.CurrentExecutionID)
+	if err != nil {
+		return store.Artifact{}, store.Artifact{}, err
+	}
+	if exec.OutputArtifactID == "" {
+		return store.Artifact{}, store.Artifact{}, store.ErrNotFound
+	}
+	curOut, err := o.Store.GetArtifact(ctx, tenantID, exec.OutputArtifactID)
+	if err != nil {
+		return store.Artifact{}, store.Artifact{}, err
+	}
+	var out stageagent.TargetDesignOutput
+	if err := json.Unmarshal(curOut.PayloadJSON, &out); err != nil {
+		return store.Artifact{}, store.Artifact{}, store.ErrInvalid
+	}
+	if len(out.Options) == 0 {
+		return store.Artifact{}, store.Artifact{}, store.ErrNotFound
+	}
+	optIdx := -1
+	if optionID == "" {
+		optionID = out.RecommendedOption
+	}
+	for i := range out.Options {
+		if out.Options[i].ID == optionID || (optionID == "" && i == 0) {
+			optIdx = i
+			optionID = out.Options[i].ID
+			break
+		}
+	}
+	if optIdx < 0 {
+		return store.Artifact{}, store.Artifact{}, store.ErrNotFound
+	}
+
+	parentID := ""
+	if out.Options[optIdx].DrawioRef != nil {
+		parentID = out.Options[optIdx].DrawioRef.ArtifactID
+	}
+	sum := sha256.Sum256(trimmed)
+	drawioSHA := hex.EncodeToString(sum[:])
+	drawioVer, err := o.Store.NextArtifactVersion(ctx, projectID, stageagent.KindTargetDesignDrawio)
+	if err != nil {
+		return store.Artifact{}, store.Artifact{}, err
+	}
+	drawioArt = store.Artifact{
+		ID: uuid.NewString(), TenantID: tenantID, ProjectID: projectID,
+		Kind: stageagent.KindTargetDesignDrawio, Version: drawioVer, SchemaName: stageagent.SchemaTargetDesignDrawio,
+		SHA256: drawioSHA, PayloadBytes: append([]byte(nil), trimmed...), PayloadJSON: nil,
+		Sensitivity: "restricted", Origin: store.OriginUserEdit, ParentArtifactID: parentID,
+		ContentType: "application/xml", CreatedByExecutionID: exec.ID,
+	}
+	if err := o.Store.CreateArtifact(ctx, drawioArt); err != nil {
+		return store.Artifact{}, store.Artifact{}, err
+	}
+
+	ref := &stageagent.ArtifactRef{ArtifactID: drawioArt.ID, Version: drawioArt.Version, SHA256: drawioSHA}
+	out.Options[optIdx].DrawioRef = ref
+	payload, err := json.Marshal(out)
+	if err != nil {
+		return store.Artifact{}, store.Artifact{}, err
+	}
+	outSum := sha256.Sum256(payload)
+	outVer, err := o.Store.NextArtifactVersion(ctx, projectID, stageagent.KindTargetDesignOutput)
+	if err != nil {
+		return store.Artifact{}, store.Artifact{}, err
+	}
+	outArt = store.Artifact{
+		ID: uuid.NewString(), TenantID: tenantID, ProjectID: projectID,
+		Kind: stageagent.KindTargetDesignOutput, Version: outVer, SchemaName: stageagent.SchemaTargetDesignOutput,
+		SHA256: hex.EncodeToString(outSum[:]), PayloadJSON: payload, Sensitivity: curOut.Sensitivity,
+		Origin: store.OriginUserEdit, ParentArtifactID: curOut.ID, ContentType: "application/json",
+		CreatedByExecutionID: exec.ID,
+	}
+	if err := o.Store.CreateArtifact(ctx, outArt); err != nil {
+		return store.Artifact{}, store.Artifact{}, err
+	}
+
+	exec.OutputArtifactID = outArt.ID
+	exec.OutputSHA256 = outArt.SHA256
+	if err := o.Store.UpdateExecution(ctx, exec); err != nil {
+		return store.Artifact{}, store.Artifact{}, err
+	}
+
+	project, err := o.Store.GetProject(ctx, tenantID, projectID)
+	if err != nil {
+		return store.Artifact{}, store.Artifact{}, err
+	}
+	sgSHA := out.SGPolicyHash
+	if out.SecurityGroupPolicyRef != nil && out.SecurityGroupPolicyRef.SHA256 != "" {
+		sgSHA = out.SecurityGroupPolicyRef.SHA256
+	}
+	report, err := stagevalidate.ValidateTargetDesign(ctx, stagevalidate.TargetDesignInput{
+		ExecutionMode: project.ExecutionMode,
+		ArtifactID:    outArt.ID, ArtifactVersion: outArt.Version, ArtifactSHA256: outArt.SHA256,
+		ExecutionID: exec.ID, Payload: outArt.PayloadJSON,
+		DiscoverySHA256: out.DiscoveryHash, SourceDesignSHA256: out.SourceDesignHash,
+		ProfileMappingSHA256: out.ProfileMappingHash, SGPolicySHA256: sgSHA,
+		ExpectedPolicyVersion: "target-design-v4",
+	})
+	if err != nil {
+		return store.Artifact{}, store.Artifact{}, err
+	}
+	createdAt := o.now()
+	if prev, err := o.Store.LatestValidation(ctx, tenantID, st.ID); err == nil && !createdAt.After(prev.CreatedAt) {
+		createdAt = prev.CreatedAt.Add(time.Millisecond)
+	}
+	val := store.StageValidation{
+		ID: report.ValidationID, TenantID: tenantID, ProjectID: projectID, StageID: st.ID,
+		ExecutionID: exec.ID, ArtifactID: outArt.ID, ArtifactSHA256: outArt.SHA256,
+		ValidatorVersion: report.ValidatorVersion, PolicyVersion: report.PolicyVersion,
+		Verdict: report.Verdict, Acceptance: report.Acceptance, Report: store.MustJSON(report),
+		CreatedAt: createdAt,
+	}
+	_ = o.Store.CreateValidation(ctx, val)
+	exec.ValidationVerdict = report.Verdict
+	_ = o.Store.UpdateExecution(ctx, exec)
+
+	if reason == "" {
+		reason = "operator diagram replace"
+	}
+	_ = o.audit(ctx, tenantID, projectID, actorID, "DIAGRAM_REPLACED", map[string]any{
+		"reason": reason, "option_id": optionID,
+		"diagram_artifact_id": drawioArt.ID, "diagram_version": drawioArt.Version,
+		"output_artifact_id": outArt.ID, "output_version": outArt.Version, "execution_id": exec.ID,
+		"stage_state": st.State, "validation_verdict": report.Verdict, "stage": stageagent.StageTargetDesign,
+	})
+	return drawioArt, outArt, nil
 }
 
 func (o *Orchestrator) pauseTargetDesignMissingInfo(ctx context.Context, tenantID, projectID string, st store.Stage, exec store.AgentExecution, blockers []stageagent.Blocker, actorID string) (store.AgentExecution, error) {

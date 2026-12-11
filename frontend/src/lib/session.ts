@@ -1,33 +1,38 @@
-const STORAGE_KEY = "maas-console-session";
+const STORAGE_KEY = "maas-agents-console-session";
+
+export type CollectionPreference = "LIVE" | "IMPORT";
 
 export type ConsoleSession = {
 	tenantId: string;
-	actorId: string;
-	token?: string;
+	userId: string;
 	projectId?: string;
+	projectName?: string;
+	executionMode?: "GUIDED" | "AUTONOMOUS";
+	collection?: CollectionPreference;
+	accountRef?: string;
+	accountId?: number;
+	sourceVmIds?: [string, string];
 };
-
-export const CONSOLE_ROLES = ["PROJECT_OPERATOR", "APPROVER"] as const;
 
 function canUseStorage() {
 	return typeof window !== "undefined" && typeof localStorage !== "undefined";
 }
 
-export function newTenantSession(actorId = "local-operator"): ConsoleSession {
-	return { tenantId: crypto.randomUUID(), actorId };
+export function blankSession(): ConsoleSession {
+	return { tenantId: "", userId: "" };
 }
 
 export function loadSession(): ConsoleSession {
-	if (!canUseStorage()) return newTenantSession();
+	if (!canUseStorage()) return blankSession();
 	const raw = localStorage.getItem(STORAGE_KEY);
-	if (!raw) return newTenantSession();
+	if (!raw) return blankSession();
 	try {
 		const parsed = JSON.parse(raw) as ConsoleSession;
-		if (parsed.tenantId && parsed.actorId) return parsed;
+		if (parsed.tenantId && parsed.userId) return parsed;
 	} catch {
-		/* start a fresh local session */
+		/* start fresh */
 	}
-	return newTenantSession();
+	return blankSession();
 }
 
 export function saveSession(session: ConsoleSession) {
@@ -36,14 +41,10 @@ export function saveSession(session: ConsoleSession) {
 }
 
 export function clearProject(session: ConsoleSession): ConsoleSession {
-	const next = newTenantSession(session.actorId);
-	saveSession(next);
-	return next;
-}
-
-/** Drop a rejected JWT so the console remints without losing tenant/project. */
-export function clearToken(session: ConsoleSession): ConsoleSession {
-	const next = { ...session, token: undefined };
+	const next: ConsoleSession = {
+		tenantId: session.tenantId,
+		userId: session.userId,
+	};
 	saveSession(next);
 	return next;
 }

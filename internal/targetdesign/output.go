@@ -3,7 +3,7 @@ package targetdesign
 import "github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
 
 // BuildStageOutput assembles target-design-output.v1 from Generate result + companion refs.
-func BuildStageOutput(input stageagent.TargetDesignInput, result Result, sgRef *stageagent.ArtifactRef, diagramRefs map[string]stageagent.ArtifactRef) stageagent.TargetDesignOutput {
+func BuildStageOutput(input stageagent.TargetDesignInput, result Result, sgRef *stageagent.ArtifactRef, diagramRefs, drawioRefs map[string]stageagent.ArtifactRef) stageagent.TargetDesignOutput {
 	opts := make([]stageagent.TargetDesignOptionDTO, 0, len(result.Options))
 	for _, o := range result.Options {
 		wls := make([]stageagent.TargetDesignWorkloadDTO, 0, len(o.Workloads))
@@ -26,6 +26,10 @@ func BuildStageOutput(input stageagent.TargetDesignInput, result Result, sgRef *
 		if ref, ok := diagramRefs[o.ID]; ok {
 			cp := ref
 			dto.DiagramRef = &cp
+		}
+		if ref, ok := drawioRefs[o.ID]; ok {
+			cp := ref
+			dto.DrawioRef = &cp
 		}
 		opts = append(opts, dto)
 	}

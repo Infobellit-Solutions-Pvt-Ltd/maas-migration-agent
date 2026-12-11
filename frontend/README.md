@@ -1,57 +1,38 @@
 # MaaS operator console
 
-Bun frontend for the Orchestration Layer slice. The console talks JSON to the loopback Orchestrator only. Folder layout follows `D:\MLS-Server\mls-server\frontend`.
+Bun frontend for **Discovery → Target Design** against `cmd/orchestration-api`. The console talks JSON with `X-Tenant-Id` / `X-User-Id` headers. Layout matches `UI_selection` Idea 1 + stage companion pages.
 
 ## Getting Started
 
-Start PostgreSQL, the Orchestrator, then the console:
-
 ```bash
-# From maas-migration-agent/ (set MAAS_DATABASE_URL / JWT secret in .env)
-go run ./cmd/orchestrator -addr 127.0.0.1:8090
+# From maas-migration-agent/ — Postgres via docker compose; DATABASE_URL in .env
+docker compose up -d postgres
+go run ./cmd/orchestration-api -addr 127.0.0.1:8080
+
+# LIVE SoftLayer needs IBM_API_KEY in repo .env; IMPORT uses inventory file upload.
 
 # From frontend/
 bun install
+copy .env.example .env
 bun --bun run dev
 ```
 
-The console binds to `http://localhost:3000`. The API default is `http://127.0.0.1:8090`.
+Console: `http://localhost:3000` · Agents API default: `http://127.0.0.1:8080` (`VITE_AGENTS_API_URL`).
 
-History shows executions, **approvals**, and audit. When Autonomous stops on `VALIDATION_FAILED`, `FAILED`, or `BLOCKED_ESCALATION`, the dock explains why. **Retry stage** is enabled for `FAILED` / `VALIDATION_FAILED`. Escalation status appears after engineer `NEEDS_INFORMATION` or post-`RESOLVE` ready-to-start.
+## Operator flow
 
-Operator recovery APIs (Project Operator JWT):
+1. Create project (Guided/Autonomous, LIVE or IMPORT, account ref/id, two VM ids)
+2. Start Discovery → open Discovery inventory → Approve
+3. Source Design (overlay + diagram) → Profile Mapping → Target Design
+4. Migration Execution stays on the rail as **later** (cmd/orchestrator MEA is not wired here)
 
-- `POST /v1/projects/{id}/stages/{stage}/retry` — new attempt with `trigger=RETRY`
-- `POST /v1/projects/{id}/resume` — body `{"apply":false|true}`; never re-runs `COMPLETED` stages
+Stage routes:
 
-Migration Execution Terraform (module `ibm-vpc-terraform`):
-
-- Stage run prepares a plan (1 VPC / 1 subnet / 1 SG / 2 VSIs); apply is **not** in the stage agent
-- `POST /v1/projects/{id}/actions/terraform_apply/approve` — Approver pins plan artifact sha256 + VM scope
-- `POST /v1/projects/{id}/actions/terraform_apply/execute` — Operator provisions via Tool Gateway (mock when `MAAS_TERRAFORM_MODE=mock` or no IBM key; live when credentials + terraform/ibmcloud exist)
-- Set `MAAS_TERRAFORM_MODULE_DIR` if the module is not found by walking up from cwd
-
-Copy `.env.example` to `.env` once:
-
-```bash
-copy .env.example .env
-```
-
-Vite reads `frontend/.env`. The Orchestrator reads `maas-migration-agent/.env`.
-
-## Building For Production
-
-```bash
-bun --bun run build
-```
-
-## Linting & Formatting
-
-```bash
-bun --bun run lint
-bun --bun run format
-bun --bun run check
-```
+- `/` Orchestration
+- `/stages/discovery`
+- `/stages/source-design`
+- `/stages/profile-mapping`
+- `/stages/target-design`
 
 ## Tests
 
@@ -59,10 +40,8 @@ bun --bun run check
 bun test
 ```
 
-## Routing
+## Building
 
-File-based routes live in `src/routes`:
-
-- `/` Orchestration view
-
-Migration Execution is the fifth stage on this Orchestration console.
+```bash
+bun --bun run build
+```

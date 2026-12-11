@@ -10,33 +10,89 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as StagesDiscoveryRouteImport } from './routes/stages/discovery'
+import { Route as StagesProfileMappingRouteImport } from './routes/stages/profile-mapping'
+import { Route as StagesSourceDesignRouteImport } from './routes/stages/source-design'
+import { Route as StagesTargetDesignRouteImport } from './routes/stages/target-design'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StagesDiscoveryRoute = StagesDiscoveryRouteImport.update({
+  id: '/stages/discovery',
+  path: '/stages/discovery',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StagesProfileMappingRoute = StagesProfileMappingRouteImport.update({
+  id: '/stages/profile-mapping',
+  path: '/stages/profile-mapping',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StagesSourceDesignRoute = StagesSourceDesignRouteImport.update({
+  id: '/stages/source-design',
+  path: '/stages/source-design',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StagesTargetDesignRoute = StagesTargetDesignRouteImport.update({
+  id: '/stages/target-design',
+  path: '/stages/target-design',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/stages/discovery': typeof StagesDiscoveryRoute
+  '/stages/profile-mapping': typeof StagesProfileMappingRoute
+  '/stages/source-design': typeof StagesSourceDesignRoute
+  '/stages/target-design': typeof StagesTargetDesignRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/stages/discovery': typeof StagesDiscoveryRoute
+  '/stages/profile-mapping': typeof StagesProfileMappingRoute
+  '/stages/source-design': typeof StagesSourceDesignRoute
+  '/stages/target-design': typeof StagesTargetDesignRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/stages/discovery': typeof StagesDiscoveryRoute
+  '/stages/profile-mapping': typeof StagesProfileMappingRoute
+  '/stages/source-design': typeof StagesSourceDesignRoute
+  '/stages/target-design': typeof StagesTargetDesignRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/stages/discovery'
+    | '/stages/profile-mapping'
+    | '/stages/source-design'
+    | '/stages/target-design'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/stages/discovery'
+    | '/stages/profile-mapping'
+    | '/stages/source-design'
+    | '/stages/target-design'
+  id:
+    | '__root__'
+    | '/'
+    | '/stages/discovery'
+    | '/stages/profile-mapping'
+    | '/stages/source-design'
+    | '/stages/target-design'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  StagesDiscoveryRoute: typeof StagesDiscoveryRoute
+  StagesProfileMappingRoute: typeof StagesProfileMappingRoute
+  StagesSourceDesignRoute: typeof StagesSourceDesignRoute
+  StagesTargetDesignRoute: typeof StagesTargetDesignRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +104,43 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/stages/discovery': {
+      id: '/stages/discovery'
+      path: '/stages/discovery'
+      fullPath: '/stages/discovery'
+      preLoaderRoute: typeof StagesDiscoveryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/stages/profile-mapping': {
+      id: '/stages/profile-mapping'
+      path: '/stages/profile-mapping'
+      fullPath: '/stages/profile-mapping'
+      preLoaderRoute: typeof StagesProfileMappingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/stages/source-design': {
+      id: '/stages/source-design'
+      path: '/stages/source-design'
+      fullPath: '/stages/source-design'
+      preLoaderRoute: typeof StagesSourceDesignRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/stages/target-design': {
+      id: '/stages/target-design'
+      path: '/stages/target-design'
+      fullPath: '/stages/target-design'
+      preLoaderRoute: typeof StagesTargetDesignRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  StagesDiscoveryRoute: StagesDiscoveryRoute,
+  StagesProfileMappingRoute: StagesProfileMappingRoute,
+  StagesSourceDesignRoute: StagesSourceDesignRoute,
+  StagesTargetDesignRoute: StagesTargetDesignRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -109,6 +109,7 @@ type TargetDesignOptionDTO struct {
 	Workloads            []TargetDesignWorkloadDTO `json:"workloads"`
 	DiagramSHA256        string                    `json:"diagram_sha256,omitempty"`
 	DiagramRef           *ArtifactRef              `json:"diagram_ref,omitempty"`
+	DrawioRef            *ArtifactRef              `json:"drawio_ref,omitempty"`
 	ACLRuleCount         int                       `json:"acl_rule_count,omitempty"`
 }
 

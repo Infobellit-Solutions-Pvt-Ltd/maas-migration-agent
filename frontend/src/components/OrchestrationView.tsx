@@ -1,29 +1,51 @@
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { formatTime, STAGES, shortHash, stageByType } from "../lib/stages";
+import { answerDecision, ApiError } from "../lib/api";
+import type { CollectionPreference } from "../lib/session";
+import {
+	type AgentStagePath,
+	formatTime,
+	profileMappingHandoffReady,
+	STAGES,
+	shortHash,
+	stageByType,
+	stagePageOpenable,
+	stageRoute,
+} from "../lib/stages";
 import { useConsole } from "../lib/useConsole";
 
 export function OrchestrationView() {
 	const c = useConsole();
 	const [name, setName] = useState("customer-a-2vm");
-	const [vm1, setVm1] = useState("vm-111");
-	const [vm2, setVm2] = useState("vm-222");
-	const [region, setRegion] = useState("us-south");
-	const [zone, setZone] = useState("us-south-1");
+	const [vm1, setVm1] = useState("111");
+	const [vm2, setVm2] = useState("222");
+	const [accountRef, setAccountRef] = useState("acct-ref");
+	const [accountId, setAccountId] = useState("999001");
 	const [mode, setMode] = useState<"GUIDED" | "AUTONOMOUS">("GUIDED");
+	const [collect, setCollect] = useState<CollectionPreference>("LIVE");
+	const [inventoryFile, setInventoryFile] = useState<File | null>(null);
+	const [decisionBusy, setDecisionBusy] = useState<string | null>(null);
+	const [decisionErr, setDecisionErr] = useState<string | null>(null);
 
-	const stages = STAGES.map((def) => ({
-		def,
-		state: c.stages.find((s) => s.stage === def.type)?.state ?? "NOT_STARTED",
-	}));
+	const stages = STAGES.map((def) => {
+		if (!def.agentsApi) {
+			return { def, state: "NOT_STARTED" as const };
+		}
+		return {
+			def,
+			state: c.stages.find((s) => s.stage === def.type)?.state ?? "NOT_STARTED",
+		};
+	});
 	const currentDef = stageByType(c.current?.stage ?? c.project?.current_stage);
 	const currentState = c.current?.state ?? "READY";
 	const pin = c.currentExec;
 	const awaiting =
 		c.project?.execution_mode === "GUIDED" &&
 		currentState === "AWAITING_APPROVAL";
-	const executions = c.history?.executions ?? [];
-	const approvals = c.history?.approvals ?? [];
-	const audit = c.history?.audit ?? [];
+	const canRetry =
+		currentState === "FAILED" ||
+		currentState === "VALIDATION_FAILED" ||
+		currentState === "BLOCKED_ESCALATION";
 	const openEscalation = c.escalations.find(
 		(e) =>
 			e.status === "OPEN" ||
@@ -32,58 +54,87 @@ export function OrchestrationView() {
 			e.status === "ASSIGNED",
 	);
 	const resolvedEscalation = c.escalations.find((e) => e.status === "RESOLVED");
-	const canRetry =
-		currentState === "FAILED" || currentState === "VALIDATION_FAILED";
-	const tfPlan = c.terraformPlan;
-	const canApproveTf =
-		Boolean(tfPlan) &&
-		currentDef.type === "MIGRATION_EXECUTION" &&
-		!c.terraformActionGranted &&
-		(currentState === "COMPLETED" ||
-			currentState === "AWAITING_APPROVAL" ||
-			Boolean(pin?.stage_output));
-	const canProvision =
-		Boolean(tfPlan) &&
-		c.terraformActionGranted &&
-		currentDef.type === "MIGRATION_EXECUTION";
+	const pmReady = profileMappingHandoffReady(c.stages, c.handoffs);
+	const canStart =
+		currentState === "READY" &&
+		currentDef.agentsApi &&
+		(currentDef.path !== "target_design" || pmReady);
+
+	const canOpen = (path: AgentStagePath) =>
+		stagePageOpenable(path, c.stages, c.handoffs);
+
+	const execFor = (path: AgentStagePath) =>
+		c.stages.find((s) => s.path === path)?.current_execution_id || undefined;
+
+	const answerPath =
+		currentDef.path === "profile_mapping" || currentDef.path === "target_design"
+			? currentDef.path
+			: null;
 
 	const nextWhy = !c.project
-		? "Create a two-VM project. Mode is immutable for the project lifetime."
-		: currentState === "READY"
-			? resolvedEscalation
-				? `Engineering resolved the escalation. Start ${currentDef.name} for a new attempt.`
-				: `Start ${currentDef.name}. The Orchestrator runs that agent and saves the output.`
-			: awaiting
-				? "Approve the exact artifact id, version, and sha256. The Orchestrator then starts the next stage."
-				: currentState === "BLOCKED_ESCALATION" ||
-						c.project.status === "BLOCKED_ESCALATION"
-					? openEscalation?.status === "NEEDS_INFORMATION"
-						? "Engineer needs more information. Autonomous and Guided both stay stopped until RESOLVE or REJECT."
-						: "This stage is referred to an engineer. Autonomous will not advance until engineering decides."
-					: currentState === "VALIDATION_FAILED"
-						? c.project.execution_mode === "AUTONOMOUS"
-							? "Autonomous stopped: validation rejected this stage. Use Retry stage — the next stage will not start."
-							: "Validation rejected this stage. Use Retry stage after fixing inputs."
-						: currentState === "FAILED"
-							? c.project.execution_mode === "AUTONOMOUS"
-								? "Autonomous stopped: the agent failed. Use Retry stage — completed upstream work is kept."
-								: "Stage failed. Use Retry stage; completed upstream stages stay intact."
-							: tfPlan && !c.terraformActionGranted
-								? "Terraform plan is ready (1 VPC, 1 subnet, 1 SG, 2 VSIs). Approver must grant terraform_apply on the exact plan checksum."
-								: canProvision
-									? "ACTION approval is granted. Operator can provision within the approved scope."
+		? "Create a two-VM project. SoftLayer LIVE uses server IBM_API_KEY; otherwise upload an inventory file."
+		: !currentDef.agentsApi
+			? "Target Design is the last stage on this agents API. Migration Execution stays on cmd/orchestrator."
+			: currentDef.path === "target_design" &&
+					currentState === "READY" &&
+					!pmReady
+				? "Approve Profile Mapping first. Target Design needs an active Profile Mapping handoff."
+				: currentState === "AWAITING_INPUT"
+					? `Open ${currentDef.name} and answer the missing-info decisions before continuing.`
+					: currentState === "READY"
+						? resolvedEscalation
+							? `Engineering resolved the escalation. Start ${currentDef.name} for a new attempt.`
+							: `Start ${currentDef.name}. The Orchestrator runs that agent and saves the output.`
+						: awaiting
+							? "Approve the exact artifact id, version, and sha256. The Orchestrator then starts the next stage."
+							: currentState === "BLOCKED_ESCALATION" ||
+									c.project.status === "BLOCKED_ESCALATION"
+								? openEscalation?.status === "NEEDS_INFORMATION"
+									? "Engineer needs more information. Both modes stay stopped until RESOLVE or REJECT."
+									: "This stage is referred to an engineer."
+								: currentState === "VALIDATION_FAILED" ||
+										currentState === "FAILED"
+									? "Use Retry stage after fixing inputs. Completed upstream work is kept."
 									: currentState === "COMPLETED" &&
-											currentDef.type === "MIGRATION_EXECUTION"
-										? "All five stages are COMPLETED. Provision separately if a plan is still pending."
+											currentDef.path === "target_design"
+										? "Discovery through Target Design are complete on the agents API."
 										: c.project.execution_mode === "AUTONOMOUS"
-											? "Autonomous mode advances after a valid output. No stage approval is used."
+											? "Autonomous mode advances after a valid output."
 											: `Current stage is ${currentState}.`;
+
+	const answerException = async (decisionId: string, action: "RETRY" | "ESCALATE") => {
+		if (!c.project?.id || !c.current) return;
+		setDecisionBusy(decisionId);
+		setDecisionErr(null);
+		try {
+			await answerDecision(c.session, c.project.id, decisionId, {
+				expected_stage_version: c.current.state_version,
+				answer: { action },
+				comment: `console ${action.toLowerCase()}`,
+			});
+			await c.refresh();
+		} catch (err) {
+			setDecisionErr(
+				err instanceof ApiError
+					? err.message
+					: err instanceof Error
+						? err.message
+						: "decision answer failed",
+			);
+		} finally {
+			setDecisionBusy(null);
+		}
+	};
 
 	return (
 		<>
 			<nav className="pipe" aria-label="Five agents">
 				{stages.map((row, i) => (
-					<div key={row.def.type} className={`pn ${row.state}`}>
+					<div
+						key={row.def.type}
+						className={`pn ${row.state}`}
+						style={row.def.agentsApi ? undefined : { opacity: 0.45 }}
+					>
 						<div className="step">
 							<span className="dot">
 								{row.state === "COMPLETED" ? "✓" : i + 1}
@@ -91,7 +142,7 @@ export function OrchestrationView() {
 							<b>{row.def.short}</b>
 							<span className="line" />
 						</div>
-						<small>{row.state}</small>
+						<small>{row.def.agentsApi ? row.state : "later"}</small>
 					</div>
 				))}
 			</nav>
@@ -104,9 +155,10 @@ export function OrchestrationView() {
 								Open a Phase 1 migration
 							</h2>
 							<p className="muted">
-								Exactly two Classic VMs. Create posts to the Orchestrator with a
-								new tenant id. Migration Execution is the fifth stage on this
-								pipeline.
+								Exactly two Classic VMs. SoftLayer LIVE needs{" "}
+								<code>IBM_API_KEY</code> on the agents API process; without a key
+								upload Cognos Excel / UTF-16 TSV / discovery JSON. Mode is
+								immutable.
 							</p>
 							<div className="create-grid">
 								<label className="block">
@@ -118,8 +170,24 @@ export function OrchestrationView() {
 									/>
 								</label>
 								<label className="block">
-									Actor
-									<input className="field" value={c.session.actorId} disabled />
+									Operator
+									<input className="field" value={c.session.userId || "…"} disabled />
+								</label>
+								<label className="block">
+									Account ref
+									<input
+										className="field"
+										value={accountRef}
+										onChange={(e) => setAccountRef(e.target.value)}
+									/>
+								</label>
+								<label className="block">
+									Account id
+									<input
+										className="field"
+										value={accountId}
+										onChange={(e) => setAccountId(e.target.value)}
+									/>
 								</label>
 								<label className="block">
 									Source VM 1
@@ -135,22 +203,6 @@ export function OrchestrationView() {
 										className="field"
 										value={vm2}
 										onChange={(e) => setVm2(e.target.value)}
-									/>
-								</label>
-								<label className="block">
-									Target region
-									<input
-										className="field"
-										value={region}
-										onChange={(e) => setRegion(e.target.value)}
-									/>
-								</label>
-								<label className="block">
-									Target zone
-									<input
-										className="field"
-										value={zone}
-										onChange={(e) => setZone(e.target.value)}
 									/>
 								</label>
 							</div>
@@ -176,8 +228,46 @@ export function OrchestrationView() {
 									/>{" "}
 									<b>Autonomous</b>
 									<div className="muted">
-										Advance after valid output. Cloud actions are later work.
+										Advance after valid output. Cloud actions stay later.
 									</div>
+								</label>
+							</div>
+							<div className="seg" style={{ marginTop: 12 }}>
+								<label>
+									<input
+										type="radio"
+										name="collect"
+										value="LIVE"
+										checked={collect === "LIVE"}
+										onChange={() => setCollect("LIVE")}
+									/>{" "}
+									<b>Connect IBM API key</b>
+									<div className="muted">
+										Uses server <code>IBM_API_KEY</code> at Discovery run. Never
+										sent from the browser.
+									</div>
+								</label>
+								<label>
+									<input
+										type="radio"
+										name="collect"
+										value="IMPORT"
+										checked={collect === "IMPORT"}
+										onChange={() => setCollect("IMPORT")}
+									/>{" "}
+									<b>Upload inventory file</b>
+									<div className="muted">
+										Required when no key. Accepts .xlsx .csv .tsv .json
+									</div>
+									<input
+										className="field"
+										type="file"
+										accept=".xlsx,.csv,.tsv,.json"
+										style={{ marginTop: 8 }}
+										onChange={(e) =>
+											setInventoryFile(e.target.files?.[0] ?? null)
+										}
+									/>
 								</label>
 							</div>
 							<div className="scope">
@@ -192,9 +282,9 @@ export function OrchestrationView() {
 									<div className="mono">Classic</div>
 								</div>
 								<div>
-									<div className="kicker">Target</div>
-									<b>{region}</b>
-									<div className="mono">{zone}</div>
+									<div className="kicker">Account</div>
+									<b>{accountRef}</b>
+									<div className="mono">{accountId}</div>
 								</div>
 								<div>
 									<div className="kicker">Boundary</div>
@@ -206,15 +296,26 @@ export function OrchestrationView() {
 								className="btn primary"
 								type="button"
 								disabled={c.busy}
-								onClick={() =>
+								onClick={() => {
+									const idNum = Number(accountId);
+									if (!Number.isFinite(idNum) || idNum <= 0) {
+										alert("account id must be a positive number");
+										return;
+									}
+									if (collect === "IMPORT" && !inventoryFile) {
+										alert("Upload an inventory file for IMPORT, or switch to LIVE.");
+										return;
+									}
 									void c.create({
 										name,
 										execution_mode: mode,
+										account_ref: accountRef.trim(),
+										account_id: idNum,
 										source_vm_ids: [vm1.trim(), vm2.trim()],
-										target_region: region,
-										target_zone: zone,
-									})
-								}
+										collection_preference: collect,
+										inventoryFile,
+									});
+								}}
 							>
 								Create project
 							</button>
@@ -227,47 +328,29 @@ export function OrchestrationView() {
 								{currentDef.agent} proposes {currentDef.output}.{" "}
 								{currentDef.brief}
 							</p>
-							<section className="vm-strip" aria-label="VM migration status">
-								{c.vms.length === 0 ? (
-									<div className="muted">Loading VMs…</div>
-								) : (
-									c.vms.map((vm) => (
-										<div key={vm.id} className="vm-card">
-											<div className="kicker">Source VM</div>
-											<b className="mono">{vm.source_vm_id}</b>
-											<div className="mono">lifecycle {vm.state}</div>
-											<div className="mono">
-												migration {vm.migration_status ?? "NOT_STARTED"}
-											</div>
-											<div className="mono">
-												monitoring {vm.monitoring_status ?? "UNKNOWN"}
-											</div>
-											<div className="mono">
-												readiness {vm.readiness ?? "NOT_STARTED"}
-											</div>
-											<div className="muted" style={{ marginTop: 4 }}>
-												Baseline until Migration Execution owns status.
-											</div>
-										</div>
-									))
-								)}
+							<section className="vm-strip" aria-label="Selected source VMs">
+								{c.project.source_vm_ids.map((id) => (
+									<div key={id} className="vm-card">
+										<div className="kicker">Source VM</div>
+										<b className="mono">{id}</b>
+										<div className="mono">collection {c.project?.collection}</div>
+										<div className="mono">account {c.project?.account_ref}</div>
+									</div>
+								))}
 							</section>
 							<div className="dossier">
 								<header>
 									<div>
 										<b>
 											{pin?.output_schema || currentDef.output}
-											{pin?.output_artifact_version
-												? `#${pin.output_artifact_version}`
-												: ""}
+											{pin?.attempt_no ? `#${pin.attempt_no}` : ""}
 										</b>
 										<div className="mono">
 											{pin?.output_artifact_id
 												? `id ${pin.output_artifact_id}`
 												: "artifact pending"}
 											{" · "}
-											sha256{" "}
-											{pin?.output_sha256 || "pending until the agent returns"}
+											sha256 {pin?.output_sha256 || "pending until the agent returns"}
 										</div>
 									</div>
 									<span
@@ -315,7 +398,7 @@ export function OrchestrationView() {
 												<th>pin</th>
 												<td className="mono">
 													{pin?.output_sha256
-														? `${shortHash(pin.output_sha256)} · v${pin.output_artifact_version ?? "?"}`
+														? shortHash(pin.output_sha256)
 														: "sha256 pending"}
 												</td>
 											</tr>
@@ -323,47 +406,6 @@ export function OrchestrationView() {
 									</table>
 								</div>
 							</div>
-							{tfPlan ? (
-								<section
-									className="dossier"
-									style={{ marginTop: 12 }}
-									aria-label="Terraform plan"
-								>
-									<header>
-										<div>
-											<b>Terraform plan</b>
-											<div className="mono">
-												1 VPC · 1 subnet · 1 SG · 2 VSIs · module defaults
-											</div>
-										</div>
-										<span
-											className={`chip ${c.terraformActionGranted ? "ok" : "warn"}`}
-										>
-											{c.terraformActionGranted ? "APPROVED" : "PLAN_READY"}
-										</span>
-									</header>
-									<div className="body">
-										<table>
-											<tbody>
-												<tr>
-													<th>plan artifact</th>
-													<td className="mono">{tfPlan.artifact_id}</td>
-												</tr>
-												<tr>
-													<th>sha256</th>
-													<td className="mono">{shortHash(tfPlan.sha256)}</td>
-												</tr>
-												<tr>
-													<th>plan digest</th>
-													<td className="mono">
-														{shortHash(tfPlan.plan_sha256)}
-													</td>
-												</tr>
-											</tbody>
-										</table>
-									</div>
-								</section>
-							) : null}
 							{c.escalations.length > 0 ? (
 								<section
 									className="dossier"
@@ -374,11 +416,7 @@ export function OrchestrationView() {
 										<div>
 											<b>Engineering escalations</b>
 										</div>
-										<span
-											className={`chip ${
-												openEscalation ? "warn" : "plain"
-											}`}
-										>
+										<span className={`chip ${openEscalation ? "warn" : "plain"}`}>
 											{openEscalation?.status ??
 												resolvedEscalation?.status ??
 												c.escalations[0]?.status}
@@ -386,32 +424,114 @@ export function OrchestrationView() {
 									</header>
 									<div className="body">
 										{c.escalations.map((esc) => (
-											<div key={esc.id} className="mono" style={{ marginBottom: 6 }}>
+											<div
+												key={esc.id}
+												className="mono"
+												style={{ marginBottom: 6 }}
+											>
 												{esc.source_stage} · {esc.status}
 												{esc.engineer_decision
 													? ` · ${esc.engineer_decision}`
 													: ""}
-												<div className="muted">{esc.reason || esc.description}</div>
+												<div className="muted">
+													{esc.reason || esc.description}
+												</div>
 											</div>
 										))}
 									</div>
 								</section>
 							) : null}
+							{c.decisions.length > 0 ? (
+								<section
+									className="dossier"
+									style={{ marginTop: 12 }}
+									aria-label="Open decisions"
+								>
+									<header>
+										<div>
+											<b>Open decisions</b>
+										</div>
+										<span className="chip warn">{c.decisions.length}</span>
+									</header>
+									<div className="body">
+										{c.decisions.map((d) => (
+											<div key={d.id} className="mono" style={{ marginBottom: 8 }}>
+												{d.code} · {d.kind}
+												<div className="muted">{d.prompt}</div>
+												<div
+													className="row"
+													style={{ gap: 8, marginTop: 6, flexWrap: "wrap" }}
+												>
+													{d.kind === "EXCEPTION" || d.kind === "exception" ? (
+														<>
+															<button
+																className="btn"
+																type="button"
+																disabled={
+																	c.busy || decisionBusy === d.id || !c.current
+																}
+																onClick={() =>
+																	void answerException(d.id, "RETRY")
+																}
+															>
+																Retry
+															</button>
+															<button
+																className="btn"
+																type="button"
+																disabled={
+																	c.busy || decisionBusy === d.id || !c.current
+																}
+																onClick={() =>
+																	void answerException(d.id, "ESCALATE")
+																}
+															>
+																Escalate
+															</button>
+														</>
+													) : answerPath ? (
+														<Link
+															className="btn primary"
+															to={stageRoute(answerPath)}
+															search={{
+																project: c.project?.id,
+																execution: execFor(answerPath),
+															}}
+														>
+															Answer on {currentDef.name}
+														</Link>
+													) : null}
+												</div>
+											</div>
+										))}
+										{decisionErr ? (
+											<div className="error" style={{ marginTop: 8 }}>
+												{decisionErr}
+											</div>
+										) : null}
+									</div>
+								</section>
+							) : null}
 							<div className="dock" style={{ marginTop: 14 }}>
 								<div className="why">{nextWhy}</div>
-								<div className="row">
+								<div className="row" style={{ flexWrap: "wrap" }}>
 									<button
 										className="btn primary"
 										type="button"
-										disabled={c.busy || currentState !== "READY"}
+										disabled={c.busy || !canStart}
 										onClick={() => void c.startCurrent()}
+										title={
+											currentDef.path === "target_design" && !pmReady
+												? "Profile Mapping handoff required"
+												: undefined
+										}
 									>
 										Start stage
 									</button>
 									<button
 										className="btn"
 										type="button"
-										disabled={c.busy || !canRetry}
+										disabled={c.busy || !currentDef.agentsApi || !canRetry}
 										onClick={() => void c.retryCurrent()}
 									>
 										Retry stage
@@ -424,22 +544,43 @@ export function OrchestrationView() {
 									>
 										Approve exact artifact
 									</button>
-									<button
-										className="btn approve"
-										type="button"
-										disabled={c.busy || !canApproveTf}
-										onClick={() => void c.approveTerraform()}
-									>
-										Approve Terraform apply
-									</button>
-									<button
-										className="btn primary"
-										type="button"
-										disabled={c.busy || !canProvision}
-										onClick={() => void c.provisionTerraform()}
-									>
-										Provision
-									</button>
+									{(
+										[
+											["discovery", "Open Discovery inventory"],
+											["source_design", "Open Source Design"],
+											["profile_mapping", "Open Profile Mapping"],
+											["target_design", "Open Target Design"],
+										] as const
+									).map(([path, label]) =>
+										canOpen(path) ? (
+											<Link
+												key={path}
+												className="btn"
+												to={stageRoute(path)}
+												search={{
+													project: c.project?.id,
+													execution: execFor(path),
+												}}
+											>
+												{label}
+											</Link>
+										) : (
+											<button
+												key={path}
+												className="btn"
+												type="button"
+												disabled
+												title={
+													path === "target_design" && !pmReady
+														? "Approve Profile Mapping first"
+														: "Run this stage first"
+												}
+												style={{ opacity: 0.45 }}
+											>
+												{label}
+											</button>
+										),
+									)}
 								</div>
 							</div>
 						</div>
@@ -478,16 +619,16 @@ export function OrchestrationView() {
 					<section className="card" style={{ marginTop: 12 }}>
 						<div className="kicker">Executions</div>
 						<h2 className="panel-title" style={{ marginTop: 6 }}>
-							History
+							Current stage
 						</h2>
 						<div className="exec-history">
-							{executions.length === 0 ? (
+							{c.currentExecs.length === 0 ? (
 								<div className="muted">No stage executions yet.</div>
 							) : (
-								executions.map((ex) => (
+								c.currentExecs.map((ex) => (
 									<div key={ex.execution_id} className="exec-row">
 										<b>
-											{ex.stage} · attempt {ex.attempt_no}
+											{currentDef.path} · attempt {ex.attempt_no}
 											{ex.trigger ? ` · ${ex.trigger}` : ""}
 										</b>
 										<div className="mono">
@@ -511,42 +652,21 @@ export function OrchestrationView() {
 							)}
 						</div>
 						<div className="kicker" style={{ marginTop: 14 }}>
-							Approvals
-						</div>
-						<div className="exec-history">
-							{approvals.length === 0 ? (
-								<div className="muted">No stage approvals yet.</div>
-							) : (
-								approvals.map((a) => (
-									<div key={a.id} className="exec-row">
-										<b>
-											{a.stage} · {a.approval_type}
-										</b>
-										<div className="mono">
-											{a.status} · v{a.payload_version} ·{" "}
-											{shortHash(a.payload_sha256)}
-										</div>
-										<div className="mono">{formatTime(a.created_at)}</div>
-									</div>
-								))
-							)}
-						</div>
-						<div className="kicker" style={{ marginTop: 14 }}>
 							Audit
 						</div>
 						<ol className="timeline">
-							{audit.length === 0 ? (
+							{c.audit.length === 0 ? (
 								<li>
 									<span className="when">—</span>
 									<span className="muted">No audit events yet.</span>
 								</li>
 							) : (
-								audit.map((event) => (
+								c.audit.map((event) => (
 									<li key={event.id}>
 										<span className="when">{formatTime(event.created_at)}</span>
 										<span>
-											{event.action}
-											{event.decision ? ` · ${event.decision}` : ""}
+											{event.event_type}
+											{event.actor_id ? ` · ${event.actor_id}` : ""}
 										</span>
 									</li>
 								))

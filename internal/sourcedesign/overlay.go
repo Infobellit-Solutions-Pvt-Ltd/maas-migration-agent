@@ -617,13 +617,20 @@ func rebuildCategories(inv *classic.Inventory) {
 	for _, r := range inv.Resources {
 		counts[r.Kind]++
 	}
-	complete := map[string]bool{}
+	// Keep prior categories (including complete count=0 kinds from IMPORT).
+	// Dropping those makes evidence.Evaluate emit inventory_incomplete blockers.
+	seen := map[string]bool{}
+	out := make([]classic.Category, 0, len(inv.Categories)+len(counts))
 	for _, c := range inv.Categories {
-		complete[c.Kind] = c.Complete
+		c.Count = counts[c.Kind]
+		out = append(out, c)
+		seen[c.Kind] = true
 	}
-	out := make([]classic.Category, 0, len(counts))
 	for kind, n := range counts {
-		out = append(out, classic.Category{Kind: kind, Complete: complete[kind] || true, Count: n})
+		if seen[kind] {
+			continue
+		}
+		out = append(out, classic.Category{Kind: kind, Complete: true, Count: n})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Kind < out[j].Kind })
 	inv.Categories = out

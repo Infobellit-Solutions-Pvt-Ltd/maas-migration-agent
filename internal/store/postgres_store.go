@@ -472,13 +472,13 @@ func scanArtifact(row pgx.Row) (Artifact, error) {
 	if err != nil {
 		return Artifact{}, mapPGErr(err)
 	}
-	// Prefer exact bytes when present so INTEGRITY matches CreateArtifact sha256.
-	if len(payloadBytes) > 0 {
+	// Prefer exact hashed bytes for JSON pins (JSONB can canonicalize).
+	// Do not promote XML/binary companions into PayloadJSON — that breaks artifact.read.
+	a.PayloadBytes = payloadBytes
+	if len(payloadBytes) > 0 && len(payloadJSON) > 0 && json.Valid(payloadJSON) {
 		a.PayloadJSON = append([]byte(nil), payloadBytes...)
-		a.PayloadBytes = payloadBytes
-	} else {
+	} else if len(payloadJSON) > 0 && string(payloadJSON) != "null" {
 		a.PayloadJSON = payloadJSON
-		a.PayloadBytes = payloadBytes
 	}
 	a.ParentArtifactID = coalesceStr(parent)
 	a.CreatedByExecutionID = coalesceStr(creator)

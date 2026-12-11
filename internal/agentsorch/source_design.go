@@ -567,7 +567,8 @@ func (o *Orchestrator) ReplaceSourceDesignDiagram(ctx context.Context, tenantID,
 	diagArt = store.Artifact{
 		ID: uuid.NewString(), TenantID: tenantID, ProjectID: projectID,
 		Kind: stageagent.KindSourceDesignDiagram, Version: diagVer, SchemaName: stageagent.SchemaSourceDesignDiagram,
-		SHA256: diagSHA, PayloadBytes: append([]byte(nil), trimmed...), PayloadJSON: append([]byte(nil), trimmed...),
+		// XML is binary companion data — never put mxfile into payload_json (JSONB).
+		SHA256: diagSHA, PayloadBytes: append([]byte(nil), trimmed...), PayloadJSON: nil,
 		Sensitivity: "restricted", Origin: store.OriginUserEdit, ParentArtifactID: parentDiagID,
 		ContentType: "application/xml", CreatedByExecutionID: exec.ID,
 	}
