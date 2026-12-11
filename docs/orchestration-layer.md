@@ -1,6 +1,21 @@
 # Orchestration Layer — Implementation Overview
 
-How the Orchestration Layer is wired in `maas-migration-agent`: a loopback Go service that owns two-VM project context, runs five stage agents in order, and persists every handoff in PostgreSQL.
+How the Orchestration Layer is wired in **`maas-migration-agent`** only: a loopback Go service that owns two-VM project context, runs five stage agents in order, and persists every handoff in PostgreSQL.
+
+**Implementation status:** Tasks **1–8 are complete** on this branch. Full task map, ownership, and merge/conflict rules live in [`.cursor/plans/IMPLEMENTATION_INDEX.md`](../../.cursor/plans/IMPLEMENTATION_INDEX.md). When merging with a teammate branch, use that index **plus** their doc so both implementations are preserved.
+
+## Completed tasks (1–8)
+
+| # | Plan | Delivered |
+|---|------|-----------|
+| 1 | Orchestration slice | Store, five-agent handoff, create/start/approve/history API |
+| 2 | Mode gating | Guided pin wait; Autonomous in-scope advance; block unapproved starts |
+| 3 | RBAC / isolation | JWT roles, tenant isolation, no credentials in agents/logs, engineer escalation |
+| 4 | Visibility | Console VMs, all-stage executions, handoff status |
+| 5 | Observability | JSON logs, `/metrics`, OTLP; Fluent Bit / Prom / Grafana / Loki Compose |
+| 6 | Record + pause | Full audit path; Autonomous stops on fail / escalation / needs-info |
+| 7 | Control / recovery | Failure diagnosis, stage retry, resume (never re-run COMPLETED) |
+| 8 | MEA Terraform | Plan → ACTION approve → Gateway apply (mock in tests; live with IBM creds) |
 
 ## What it owns
 
@@ -8,9 +23,11 @@ How the Orchestration Layer is wired in `maas-migration-agent`: a loopback Go se
 |---|---|
 | Process entry | `cmd/orchestrator` → loopback HTTP (`127.0.0.1:8090`) |
 | Public API facade | `orchestration` package (`Runtime`) |
-| Core engine | `internal/orchestrator` |
+| Core engine | `internal/orchestrator` (gate, RBAC, recovery, actions, escalation) |
 | Stage agents | `internal/orchestrator/agents` (5 agents via `StageAgent` contract) |
-| Persistence | `internal/orchestrator/store` + `migrations/001_orchestration.sql` |
+| Tool Gateway / MEA | `internal/gateway`, `internal/mea/terraform`, `ibm-vpc-terraform` |
+| Persistence | `internal/orchestrator/store` + `migrations/001_*.sql`, `002_rbac_escalation.sql` |
+| Observability | `internal/orchestrator/observability` + `deploy/observability` |
 | Operator console | `frontend` (JSON against Orchestrator only) |
 
 ## High-level architecture
@@ -19,16 +36,21 @@ How the Orchestration Layer is wired in `maas-migration-agent`: a loopback Go se
 flowchart TB
   UI["Operator Console<br/>frontend/"]
   API["Loopback JSON API<br/>cmd/orchestrator"]
-  ORCH["Orchestrator<br/>gates · approve · handoff · escalate"]
+  ORCH["Orchestrator<br/>gates · approve · handoff · escalate · retry · resume"]
   AGENTS["Stage Agents<br/>DISCOVERY → SOURCE_DESIGN → PROFILE_MAPPING<br/>→ TARGET_DESIGN → MIGRATION_EXECUTION"]
+  GW["Tool Gateway<br/>terraform.plan / apply"]
   DB[(PostgreSQL<br/>projects · stages · executions<br/>artifacts · approvals · audit)]
+  OBS["Observability<br/>logs · metrics · OTLP"]
 
   UI -->|JWT + REST| API
   API --> ORCH
   ORCH -->|ExecutionEnvelope| AGENTS
   AGENTS -->|ResultEnvelope + artifacts| ORCH
+  ORCH --> GW
+  GW -->|approved apply| TF[ibm-vpc-terraform]
   ORCH <--> DB
   AGENTS <-->|scoped artifact I/O| DB
+  ORCH -.-> OBS
 ```
 
 ## Stage pipeline
@@ -45,7 +67,8 @@ flowchart LR
 
 - Each stage maps to one agent (`discovery-agent`, `source-design-agent`, …).
 - Upstream outputs become pinned inputs for the next stage via **handoffs**.
-- Modes: **GUIDED** (operator approval pins artifact version + SHA) or **AUTONOMOUS** (auto-accept after validation).
+- Modes: **GUIDED** (operator approval pins artifact version + SHA) or **AUTONOMOUS** (auto-accept after validation; still stops on fail/escalation).
+- Migration Execution produces **`PLAN_READY`** only; Terraform apply requires separate **ACTION** approve + execute through the Tool Gateway.
 
 ## Runtime flow (one stage)
 
@@ -55,13 +78,14 @@ flowchart LR
 4. **Finish** — validate result; on accept either await approval (Guided) or complete + handoff (Autonomous).
 5. **Advance** — mark consumer stages `READY` and optionally start the next stage.
 
-Supporting paths: **retry**, **resume** (interrupted executions), **escalation** (unsupported/blocked → engineer decision), and **action approve/execute** (e.g. Terraform apply under MEA).
+Supporting paths: **retry**, **resume** (interrupted executions), **escalation** (unsupported/blocked → engineer decision), and **action approve/execute** (Terraform apply under MEA).
 
 ## Package map
 
 ```
 cmd/orchestrator/          # process + loopback listener
 orchestration/             # public Runtime used by main + external tests
+migrations/                # 001 orchestration + 002 RBAC/escalation
 internal/orchestrator/
   orchestrator.go          # project/stage lifecycle
   http.go                  # /v1 routes
@@ -69,10 +93,17 @@ internal/orchestrator/
   actions.go               # action approve / terraform execute
   recovery.go              # retry + resume
   escalation.go            # engineer handoff
+  auth.go / rbac.go        # JWT + roles
   contract/                # StageAgent + envelopes
   agents/                  # five stage implementations
   store/                   # PostgreSQL persistence
   observability/           # metrics, tracing, logs
+internal/gateway/          # Tool Gateway (Task 8)
+internal/mea/terraform/    # MEA provisioner (Task 8)
+internal/integrations/terraform/
+ibm-vpc-terraform/
+deploy/observability/
+frontend/
 ```
 
 ## Key API surface
@@ -85,7 +116,17 @@ internal/orchestrator/
 | `POST` | `/v1/projects/{id}/stages/{stage}/approve` | Guided pin + handoff |
 | `POST` | `/v1/projects/{id}/stages/{stage}/retry` | Re-run failed stage |
 | `POST` | `/v1/projects/{id}/resume` | Reconcile / continue |
-| `GET` | `/v1/projects/{id}/handoffs` · `/history` · `/escalations` | Audit trail |
+| `POST` | `/v1/projects/{id}/actions/terraform_apply/approve` | ACTION pin for plan |
+| `POST` | `/v1/projects/{id}/actions/terraform_apply/execute` | Provision via Gateway |
+| `GET` | `/v1/projects/{id}/handoffs` · `/history` · `/escalations` · `/vms` | Audit / visibility |
+
+## Merge / conflict guidance (summary)
+
+- Resolve only inside **`maas-migration-agent`** (and companion `tests/maas-migration-agent` if present).
+- Use **this doc +** [`.cursor/plans/IMPLEMENTATION_INDEX.md`](../../.cursor/plans/IMPLEMENTATION_INDEX.md) **and** the teammate’s implementation doc.
+- Prefer keeping **orchestration shell** (Tasks 1–7) and **MEA/Gateway/Terraform** (Task 8) from this branch.
+- Prefer teammate **stages 1–4 agent bodies** when they still honor the `StageAgent` contract, envelopes, and pinned handoffs.
+- Do not drop JWT/gating/escalation/retry/resume/observability/ACTION terraform flow when combining.
 
 ## Design principles (as implemented)
 
@@ -93,6 +134,7 @@ internal/orchestrator/
 - **Artifacts are immutable** — approvals pin `id + version + sha256`.
 - **Envelopes enforce scope** — tenant, project, agent id, and tool profile checked before and during run.
 - **Fail closed** — invalid agent output stops the workflow; operator (or escalation) decides next step.
+- **Apply is never inside MEA `Run`** — plan first; ACTION approve + Gateway execute later.
 - **Loopback-only HTTP** — console and Orchestrator talk on localhost; DB is the durable source of truth.
 
 For the full design rationale, see `MaaS_Orchestration_and_Migration_Execution_Design_v1.md`.
