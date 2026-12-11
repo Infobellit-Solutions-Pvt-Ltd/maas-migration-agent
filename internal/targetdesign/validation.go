@@ -88,8 +88,8 @@ func validateRequirements(ctx context.Context, work *designWork) (*designWork, e
 			work.issue("D3", "BLOCK", "Subnet lacks usable addresses after IBM reservations.")
 		}
 	}
-	if len(req.PublicWorkloads) == 0 {
-		work.issue("D7", "NEEDS_INPUT", "Select at least one public workload for the second architecture option.")
+	if req.Access == AccessInboundOutbound && len(req.PublicWorkloads) == 0 {
+		work.issue("D7", "NEEDS_INPUT", "Select at least one public workload for inbound_outbound access.")
 	}
 	if !noDuplicates(req.PublicWorkloads) {
 		work.issue("D7", "BLOCK", "Public workload selection contains duplicate resources.")
@@ -98,6 +98,9 @@ func validateRequirements(ctx context.Context, work *designWork) (*designWork, e
 		if len(req.Selected) > 0 && !slices.Contains(req.Selected, key) {
 			work.issue("D7", "BLOCK", "Public workloads must be explicitly selected compute resources.")
 		}
+	}
+	if req.Controls != "" && req.Controls != ControlsSGOnly && req.Controls != ControlsSGAndACL {
+		work.issue("D8", "BLOCK", "Controls must be SG_ONLY or SG_AND_ACL.")
 	}
 	return work, nil
 }

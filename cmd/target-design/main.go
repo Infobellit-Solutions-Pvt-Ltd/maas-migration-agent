@@ -41,7 +41,7 @@ func composeRunner(ctx context.Context, cfg targetdesign.AgentConfig) (generator
 }
 
 func (c command) run(ctx context.Context, args []string) int {
-	var source, mapping, request, out string
+	var source, mapping, request, comms, out string
 	var guided, provision bool
 	var operationTimeout time.Duration
 	var module string
@@ -56,8 +56,9 @@ func (c command) run(ctx context.Context, args []string) int {
 	flags.StringVar(&source, "source-design", "", "Source Design JSON (required)")
 	flags.StringVar(&mapping, "profile-mapping", "", "Profile Mapping JSON (required)")
 	flags.StringVar(&request, "requirements", "", "Explicit target requirements JSON (required)")
+	flags.StringVar(&comms, "comms", "", "Optional communication_requirements JSON array (Discovery evidence for D6)")
 	flags.StringVar(&out, "out", "target-design", "New private output directory, relative to working directory")
-	flags.StringVar(&cfg.AppDir, "app-dir", ".", "Root containing reviewed rules and skills")
+	flags.StringVar(&cfg.AppDir, "app-dir", "", "Optional override root for rules/skills; empty uses embedded package rules")
 	flags.DurationVar(&cfg.Timeout, "timeout", 30*time.Second, "Execution timeout per stage; human prompts are excluded")
 	flags.IntVar(&cfg.MaxResources, "max-resources", 5000, "Maximum source resources")
 	flags.IntVar(&cfg.MaxInputBytes, "max-input-bytes", 64<<20, "Combined input byte limit")
@@ -84,6 +85,9 @@ func (c command) run(ctx context.Context, args []string) int {
 		return c.fail(1, "target_design_cancelled")
 	}
 	paths := []string{source, mapping, request}
+	if comms != "" {
+		paths = append(paths, comms)
+	}
 	var total int64
 	for _, path := range paths {
 		info, err := os.Stat(path)
@@ -94,6 +98,9 @@ func (c command) run(ctx context.Context, args []string) int {
 	}
 	var input targetdesign.Input
 	if commandio.ReadJSON(source, cfg.MaxInputBytes, &input.SourceDesign) != nil || commandio.ReadJSON(mapping, cfg.MaxInputBytes, &input.ProfileMapping) != nil || commandio.ReadJSON(request, cfg.MaxInputBytes, &input.Requirements) != nil {
+		return c.fail(1, "invalid_target_design_files")
+	}
+	if comms != "" && commandio.ReadJSON(comms, cfg.MaxInputBytes, &input.CommunicationRequirements) != nil {
 		return c.fail(1, "invalid_target_design_files")
 	}
 	runner, err := c.newRunner(ctx, cfg)
@@ -113,12 +120,20 @@ func (c command) run(ctx context.Context, args []string) int {
 	}
 	files := []commandio.File{{Path: filepath.Join(out, "design.json"), Data: append(data, '\n')}, {Path: filepath.Join(out, "report.md"), Data: []byte(result.Report)}}
 	if result.Status == "PASS" {
-		if len(result.Options) != 2 {
+		if len(result.Options) == 0 || result.SecurityGroupPolicy == nil {
 			return c.fail(1, "invalid_target_design_result")
 		}
 		for i, option := range result.Options {
 			files = append(files, commandio.File{Path: filepath.Join(out, fmt.Sprintf("diagram-option%d.svg", i+1)), Data: []byte(option.Diagram)})
+			if option.Drawio != "" {
+				files = append(files, commandio.File{Path: filepath.Join(out, fmt.Sprintf("diagram-option%d.drawio", i+1)), Data: []byte(option.Drawio)})
+			}
 		}
+		sgData, err := json.MarshalIndent(result.SecurityGroupPolicy, "", "  ")
+		if err != nil {
+			return c.fail(1, "cannot_encode_target_design")
+		}
+		files = append(files, commandio.File{Path: filepath.Join(out, "security-group-policy.json"), Data: append(sgData, '\n')})
 	} else if result.Status != "BLOCK" && result.Status != "NEEDS_INPUT" {
 		return c.fail(1, "invalid_target_design_result")
 	}

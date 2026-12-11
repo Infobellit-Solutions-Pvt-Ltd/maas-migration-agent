@@ -37,7 +37,9 @@ func validXMLText(value string) bool {
 // ValidateTopology checks facts and memberships before a renderer consumes them.
 // Input ordering is not significant; no relationship may be synthesized.
 func ValidateTopology(ctx context.Context, topology Topology) error {
-	canonical, err := canonicalInventory(ctx, classic.Inventory{Resources: topology.Resources, Categories: topology.Categories}, 0)
+	accountID := accountIDFromInventory(classic.Inventory{Resources: topology.Resources})
+	inv := classic.Inventory{Resources: topology.Resources, Categories: topology.Categories, SubnetScope: hasSubnetScope(topology)}
+	canonical, err := canonicalInventory(ctx, inv, accountID)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -81,7 +83,8 @@ func validateBuiltTopology(ctx context.Context, inventory classic.Inventory, top
 	if err := ValidateTopology(ctx, topology); err != nil {
 		return err
 	}
-	canonical, err := canonicalInventory(ctx, classic.Inventory{Resources: topology.Resources, Categories: topology.Categories}, 0)
+	accountID := accountIDFromInventory(inventory)
+	canonical, err := canonicalInventory(ctx, classic.Inventory{Resources: topology.Resources, Categories: topology.Categories, SubnetScope: inventory.SubnetScope}, accountID)
 	if err != nil {
 		return err
 	}
@@ -97,4 +100,18 @@ func inputHash(accountID int64, inventory classic.Inventory) (string, error) {
 func hashBytes(data []byte) string {
 	digest := sha256.Sum256(data)
 	return hex.EncodeToString(digest[:])
+}
+
+func hasSubnetScope(topology Topology) bool {
+	for _, r := range topology.Resources {
+		if r.Kind == "subnet" {
+			return true
+		}
+	}
+	for _, c := range topology.Categories {
+		if c.Kind == "subnet" {
+			return true
+		}
+	}
+	return false
 }

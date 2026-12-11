@@ -100,11 +100,11 @@ func (c command) run(ctx context.Context, args []string) int {
 	}
 	unresolved := 0
 	for _, row := range result.Mappings {
-		if row.Status == "unresolved" {
+		if row.Status() == "unresolved" {
 			unresolved++
 		}
 	}
-	if _, err := fmt.Fprintf(c.stdout, "Profile mapping saved: workloads=%d unresolved=%d excluded=%d review_required=true\n", len(result.Mappings), unresolved, len(result.ExcludedResources)); err != nil {
+	if _, err := fmt.Fprintf(c.stdout, "Profile mapping saved: workloads=%d unresolved=%d skipped=%d review_required=true\n", len(result.Mappings), unresolved, len(result.SkippedResources)); err != nil {
 		return c.fail(1, "cannot_write_status")
 	}
 	if unresolved > 0 || len(result.Mappings) == 0 {

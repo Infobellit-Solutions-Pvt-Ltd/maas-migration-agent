@@ -22,7 +22,10 @@ var bundledIcons embed.FS
 var localSVGReference = regexp.MustCompile(`^url\(#[A-Za-z_][A-Za-z0-9_.-]*\)$`)
 var localSVGFragment = regexp.MustCompile(`^#[A-Za-z_][A-Za-z0-9_.-]*$`)
 
-var iconNames = []string{"cloud", "region", "vpc", "zone", "subnet", "vsi", "nic", "acl", "sg", "pgw", "fip", "internet"}
+var iconNames = []string{
+	"cloud", "region", "vpc", "zone", "subnet", "vsi", "nic", "acl", "sg", "pgw", "fip", "internet",
+	"tgw", "tgw_vpc", "load_balancer", "block_storage", "file_storage", "bare_metal", "vsi_classic",
+}
 
 type iconAsset struct {
 	Path   string `json:"path"`

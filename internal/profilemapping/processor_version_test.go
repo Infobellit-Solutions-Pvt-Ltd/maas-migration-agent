@@ -27,12 +27,12 @@ func TestExactProcessorVersions(t *testing.T) {
 			}
 			row := result.Mappings[0]
 			if tt.code != "" {
-				if row.Status != "unresolved" || !hasFinding(result, tt.code) {
+				if row.Status() != "unresolved" || !hasFinding(result, tt.code) {
 					t.Fatalf("expected %s: %+v", tt.code, result)
 				}
 				return
 			}
-			if row.SourceProcessor != tt.source || row.Status != "fallback" || row.Recommendation.Profile != "bxf-16x64" || !result.RequiresReview {
+			if row.Resource.Source == nil || row.Resource.Source.Processor != tt.source || row.Status() != "fallback" || row.Recommendation.Profile != "bxf-16x64" || !result.RequiresReview {
 				t.Fatalf("incorrect exact-SKU proposal: %+v", row)
 			}
 		})
@@ -47,7 +47,7 @@ func TestCoffeeLakeESeriesVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	row := result.Mappings[0]
-	if row.Status == "unresolved" || row.SourceProcessor != "XEONE2174G" || row.Recommendation == nil || row.Recommendation.Profile != "bx3d-8x40" || !result.RequiresReview {
+	if row.Status() == "unresolved" || row.Resource.Source == nil || row.Resource.Source.Processor != "XEONE2174G" || row.Recommendation == nil || row.Recommendation.Profile != "bx3d-8x40" || !result.RequiresReview {
 		t.Fatalf("E-series version unresolved: %+v", row)
 	}
 }

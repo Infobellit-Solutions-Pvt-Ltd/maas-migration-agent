@@ -5,19 +5,42 @@ import (
 	"fmt"
 )
 
-// CatalogFingerprint identifies the exact validated, embedded mapping snapshots.
+// CatalogFingerprint identifies the exact validated mapping snapshots in use.
+// Role names stay "rules/…" for stable hashes across catalog homes.
 func CatalogFingerprint() (string, error) {
 	if _, err := catalog(); err != nil {
 		return "", err
 	}
+	bm, vsi, err := activeCatalogBytes()
+	if err != nil {
+		return "", err
+	}
 	hash := sha256.New()
-	for _, name := range []string{"rules/classic-vsi-to-vpc-v1.yml", "rules/classic-bm-to-vpc-v1.yml"} {
-		data, err := mappingFiles.ReadFile(name)
-		if err != nil {
-			return "", err
-		}
-		// Fixed names and separators bind both the contents and their roles.
-		_, _ = fmt.Fprintf(hash, "%s\x00%s\x00", name, data)
+	for _, item := range []struct {
+		name string
+		data []byte
+	}{
+		{"rules/classic-vsi-to-vpc-v1.yml", vsi},
+		{"rules/classic-bm-to-vpc-v1.yml", bm},
+	} {
+		_, _ = fmt.Fprintf(hash, "%s\x00%s\x00", item.name, item.data)
 	}
 	return fmt.Sprintf("%x", hash.Sum(nil)), nil
+}
+
+func activeCatalogBytes() (bm, vsi []byte, err error) {
+	catalogMu.RLock()
+	defer catalogMu.RUnlock()
+	if useInjected {
+		return injectedBM, injectedVSI, nil
+	}
+	bm, err = mappingFiles.ReadFile("testdata/classic-bm-to-vpc-v1.yml")
+	if err != nil {
+		return nil, nil, err
+	}
+	vsi, err = mappingFiles.ReadFile("testdata/classic-vsi-to-vpc-v1.yml")
+	if err != nil {
+		return nil, nil, err
+	}
+	return bm, vsi, nil
 }

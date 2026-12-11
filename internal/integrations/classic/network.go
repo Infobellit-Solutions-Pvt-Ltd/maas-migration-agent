@@ -8,15 +8,27 @@ import (
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/integrations"
 )
 
+// subnetQuery is opt-in. It reads account subnets with documented scalar fields and
+// fixed relations only; subnet IP-address records are not requested.
+func subnetQuery() querySpec {
+	return querySpec{"subnet", "getSubnets", "mask[id,networkIdentifier,cidr,subnetType,routingTypeKeyName,boundRouterFlag,networkVlanId,datacenter[name],endPointIpAddress[ipAddress]]"}
+}
+
 // networkQueries uses documented, read-only SDK methods with explicit safe masks.
 func networkQueries() []querySpec {
 	return []querySpec{
 		{"router", "getRouters", "mask[id,accountId,hostname,datacenter[name]]"},
-		{"gateway", "getNetworkGateways", "mask[id,accountId,name,networkSpace,privateVlanId,publicVlanId,insideVlans[networkVlanId],members[id,hardwareId],networkFirewall[id,accountId,fullyQualifiedDomainName,primaryIpAddress,datacenter[name],networkVlan[id],networkVlans[id],networkGateway[id]]]"},
+		{"gateway", "getNetworkGateways", "mask[id,accountId,name,networkSpace,privateVlanId,publicVlanId,insideVlans[networkVlanId],members[id,hardwareId],networkFirewall[" + firewallMaskFields + "]]"},
 		{"adc", "getApplicationDeliveryControllers", "mask[id,accountId,name,datacenter[name],managementIpAddress,networkVlan[id]]"},
 		{"load_balancer", "getAllObjects", "mask[id,accountId,name,address,operatingStatus,datacenter[name],members[id,address,provisioningStatus]]"},
 	}
 }
+
+// maxFirewallRules bounds one firewall's observed rule set. Larger sets are never truncated.
+const maxFirewallRules = 1000
+
+// firewallMaskFields is shared by every VLAN and gateway firewall read. Rule notes are excluded.
+const firewallMaskFields = "id,accountId,fullyQualifiedDomainName,primaryIpAddress,datacenter[name],networkVlan[id],networkVlans[id],networkGateway[id],rules[id,orderValue,action,protocol,version,status,sourceIpAddress,sourceIpSubnetMask,sourceIpCidr,destinationIpAddress,destinationIpSubnetMask,destinationIpCidr,destinationPortRangeStart,destinationPortRangeEnd]"
 
 type providerFirewall struct {
 	ID, AccountID                              int64
@@ -25,6 +37,19 @@ type providerFirewall struct {
 	NetworkVlan                                struct{ ID int64 }
 	NetworkVlans                               []struct{ ID int64 }
 	NetworkGateway                             struct{ ID int64 }
+	Rules                                      []providerFirewallRule
+}
+
+type providerFirewallRule struct {
+	ID                                            int64
+	OrderValue, Version                           *int
+	Action, Protocol, Status                      string
+	SourceIPAddress, SourceIPSubnetMask           string
+	SourceIPCIDR                                  *int
+	DestinationIPAddress, DestinationIPSubnetMask string
+	DestinationIPCIDR                             *int
+	DestinationPortRangeStart                     *int
+	DestinationPortRangeEnd                       *int
 }
 
 func applyNetworkFacts(r *Resource, p providerResource) error {
@@ -89,13 +114,18 @@ func applyNetworkFacts(r *Resource, p providerResource) error {
 
 // collectFirewalls extracts VLAN and gateway firewall metadata. Conflicting
 // observations mark collection incomplete; they are never silently merged.
-func collectFirewalls(inventory *Inventory, resources []Resource) {
+func collectFirewalls(inventory *Inventory, resources []Resource, firewallErr error) {
 	category := Category{Kind: "firewall", Complete: true}
 	for _, c := range inventory.Categories {
 		if (c.Kind == "vlan" || c.Kind == "gateway") && !c.Complete {
 			category.Complete = false
 			category.ErrorCode, category.ErrorDescription = c.ErrorCode, c.ErrorDescription
 		}
+	}
+	if firewallErr != nil && category.Complete {
+		category.Complete = false
+		category.ErrorCode = errorCode(firewallErr)
+		category.ErrorDescription = errorDescription(firewallErr)
 	}
 	// Multiple VLANs can report the same firewall. Deduplicate only identical facts.
 	seen := map[string]Resource{}
@@ -126,8 +156,20 @@ func observedFirewall(row providerResource, kind string) *providerFirewall {
 	}
 }
 
-func normalizeFirewall(f providerFirewall, account int64, apiKey string) Resource {
+func normalizeFirewall(f providerFirewall, account int64, apiKey string) (Resource, error) {
 	r := Resource{Kind: "firewall", ID: strconv.FormatInt(f.ID, 10), AccountID: account, Name: f.FullyQualifiedDomainName, PublicIP: f.PrimaryIPAddress, DataCenter: f.DataCenter.Name}
+	if len(f.Rules) > maxFirewallRules {
+		return Resource{}, integrations.ErrLimit
+	}
+	seen := map[int64]bool{}
+	for _, rule := range f.Rules {
+		if rule.ID <= 0 || seen[rule.ID] {
+			return Resource{}, integrations.Diagnostic("provider_identity_conflict")
+		}
+		seen[rule.ID] = true
+		r.FirewallRules = append(r.FirewallRules, normalizeFirewallRule(rule))
+	}
+	sort.Slice(r.FirewallRules, func(i, j int) bool { return r.FirewallRules[i].ID < r.FirewallRules[j].ID })
 	vlans := map[string]bool{}
 	for _, v := range f.NetworkVlans {
 		if v.ID > 0 {
@@ -145,5 +187,24 @@ func normalizeFirewall(f providerFirewall, account int64, apiKey string) Resourc
 		r.Attachments = append(r.Attachments, ResourceReference{Kind: "gateway", ID: strconv.FormatInt(f.NetworkGateway.ID, 10), Relation: "firewall_gateway"})
 	}
 	redactResource(&r, apiKey)
-	return r
+	return r, nil
+}
+
+func normalizeFirewallRule(rule providerFirewallRule) FirewallRule {
+	return FirewallRule{
+		ID:                      strconv.FormatInt(rule.ID, 10),
+		OrderValue:              rule.OrderValue,
+		Action:                  rule.Action,
+		Protocol:                rule.Protocol,
+		Version:                 rule.Version,
+		Status:                  rule.Status,
+		SourceIPAddress:         rule.SourceIPAddress,
+		SourceIPSubnetMask:      rule.SourceIPSubnetMask,
+		SourceIPCIDR:            rule.SourceIPCIDR,
+		DestinationIPAddress:    rule.DestinationIPAddress,
+		DestinationIPSubnetMask: rule.DestinationIPSubnetMask,
+		DestinationIPCIDR:       rule.DestinationIPCIDR,
+		DestinationPortStart:    rule.DestinationPortRangeStart,
+		DestinationPortEnd:      rule.DestinationPortRangeEnd,
+	}
 }

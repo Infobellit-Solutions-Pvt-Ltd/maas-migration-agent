@@ -71,6 +71,60 @@ func defaultDependencies() sourcedesign.AgentDependencies {
 	return sourcedesign.AgentDependencies{Builder: sourcedesign.NewBuilder(), Renderer: drawio.NewRenderer()}
 }
 
+func TestGenerateScopesDiagramToSelectedVMs(t *testing.T) {
+	t.Parallel()
+	input := fixture()
+	cpu, mem := 2, 4096
+	// Second selectable VM on the same private VLAN; rename unknown-facts VM for assertions.
+	input.Inventory.Resources = append(input.Inventory.Resources, classic.Resource{
+		ID: "222", Kind: "vm", AccountID: 77, Name: "app-b", DataCenter: "dal10",
+		CPU: &cpu, MemoryMB: &mem, PrivateIP: "10.0.0.2", VLANIDs: []string{"11"},
+	})
+	for i := range input.Inventory.Resources {
+		if input.Inventory.Resources[i].ID == "2" {
+			input.Inventory.Resources[i].Name = "other-vm"
+			input.Inventory.Resources[i].PrivateIP = "10.0.0.9"
+			input.Inventory.Resources[i].VLANIDs = []string{"12"}
+		}
+		if input.Inventory.Resources[i].ID == "9007199254740993" {
+			input.Inventory.Resources[i].Name = "app-a"
+		}
+	}
+	for i := range input.Inventory.Categories {
+		if input.Inventory.Categories[i].Kind == "vm" {
+			input.Inventory.Categories[i].Count = 3
+		}
+	}
+	cfg := config()
+	cfg.SelectedVMIDs = []string{"9007199254740993", "222"}
+	result, err := newAgent(t, defaultDependencies(), cfg).Generate(t.Context(), input)
+	if err != nil {
+		t.Fatalf("Generate with selected VMs: %v", err)
+	}
+	if len(result.SelectedVMIDs) != 2 {
+		t.Fatalf("selected_vm_ids not on result: %v", result.SelectedVMIDs)
+	}
+	foundOther := false
+	for _, r := range result.Topology.Resources {
+		if r.Kind == "vm" && r.ID == "2" {
+			foundOther = true
+		}
+	}
+	if !foundOther {
+		t.Fatal("Result.Topology must keep unselected VM for handoff")
+	}
+	xml := result.Artifact.XML
+	if !strings.Contains(xml, "app-a") || !strings.Contains(xml, "app-b") {
+		t.Fatal("diagram missing selected VMs")
+	}
+	if strings.Contains(xml, "other-vm") {
+		t.Fatal("diagram must not include unselected VM")
+	}
+	if !strings.Contains(xml, `id="managed-services"`) {
+		t.Fatal("managed-services page must still exist")
+	}
+}
+
 func TestGenerateObservedDraft(t *testing.T) {
 	t.Parallel()
 	input := fixture()
@@ -95,7 +149,7 @@ func TestGenerateObservedDraft(t *testing.T) {
 	if string(before) != string(after) {
 		t.Fatal("source design modified discovery input")
 	}
-	for _, expected := range []string{"0.25 GB", "0 GB", "not discovered GB", "CPU: 0", "Memory: 4096 MiB", "9007199254740993", "Datacenter unknown", "Awaiting review"} {
+	for _, expected := range []string{"0.25 GB", "0 GB", "not discovered GB", "0 vCPU | 4 GB", "9007199254740993", "Datacenter unknown", "Awaiting review"} {
 		if !strings.Contains(result.Artifact.XML, expected) {
 			t.Errorf("artifact missing preserved fact/annotation %q", expected)
 		}
@@ -437,7 +491,11 @@ func TestResourceCardsUseEmbeddedArchitectureIcons(t *testing.T) {
 			continue
 		}
 		key, exists := resources[cell.Parent]
-		if !exists || seen[cell.Parent] {
+		if !exists {
+			// Decorative Block Storage plates are icon+label siblings without a resource key.
+			continue
+		}
+		if seen[cell.Parent] {
 			t.Fatal("icon must belong to exactly one resource card")
 		}
 		kind, _, _ := strings.Cut(key, ":")
@@ -453,7 +511,7 @@ func TestResourceCardsUseEmbeddedArchitectureIcons(t *testing.T) {
 	if len(seen) != len(views) {
 		t.Fatal("missing resource icons")
 	}
-	if result.Artifact.RendererVersion != "source-design-drawio-v10" {
+	if result.Artifact.RendererVersion != "source-design-drawio-v11" {
 		t.Fatal("renderer version not updated")
 	}
 }

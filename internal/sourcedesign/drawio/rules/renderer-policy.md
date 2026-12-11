@@ -1,6 +1,6 @@
 Collection scope: Classic VMs, hardware, VLANs, storage, routers, gateways, firewalls, ADCs, load balancers, and IBM Cloud service-instance metadata. Subnets and their references are excluded, including from older snapshots.
 
-# Classic source-design rules — version 10
+# Classic source-design rules — version 11
 
 This document records the Go renderer policy. It is embedded for provenance,
 not interpreted as executable Markdown or loaded through environment variables.
@@ -71,3 +71,7 @@ Change the fixed renderer version when changing Go policy/layout behavior.
 20. Every expected compute VLAN view must appear once. Other resources appear
     once. Membership links use the matching VLAN view; other links use the first
     canonical view. Never draw cross-page references or invent resource instances.
+
+
+21. Classic Architecture page uses the clean IBM Classic layout: public rail above datacenter pods, private rail below, FCR/BCR lanes, VLAN containers with workloads inside, Block Storage beside VMs from local disks, and VRA Associated VLAN edges only from explicit gateway associations. Do not invent routers or associations.
+

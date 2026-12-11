@@ -16,7 +16,8 @@ func NewBuilder() *TopologyBuilder { return &TopologyBuilder{} }
 
 // Build copies facts and derives relationships only from explicit resource references.
 func (*TopologyBuilder) Build(ctx context.Context, inventory classic.Inventory) (Topology, error) {
-	canonical, err := canonicalInventory(ctx, inventory, 0)
+	accountID := accountIDFromInventory(inventory)
+	canonical, err := canonicalInventory(ctx, inventory, accountID)
 	if err != nil {
 		return Topology{}, err
 	}
@@ -24,11 +25,12 @@ func (*TopologyBuilder) Build(ctx context.Context, inventory classic.Inventory) 
 	if err != nil {
 		return Topology{}, err
 	}
-	accountID := int64(0)
-	for _, r := range canonical.Resources {
-		if r.AccountID > 0 {
-			accountID = r.AccountID
-			break
+	if accountID == 0 {
+		for _, r := range canonical.Resources {
+			if r.AccountID > 0 {
+				accountID = r.AccountID
+				break
+			}
 		}
 	}
 	findings, review, err := evidence.Evaluate(ctx, accountID, canonical, evidence.Assisted)
@@ -59,7 +61,11 @@ func observedRelationships(ctx context.Context, resources []classic.Resource) ([
 		}
 		for _, attachment := range resource.Attachments {
 			if _, exists := known[attachment.Kind+":"+attachment.ID]; exists {
-				relationships = append(relationships, Relationship{From: ResourceKey(resource), To: attachment.Kind + ":" + attachment.ID, Kind: attachment.Relation})
+				rel := Relationship{From: ResourceKey(resource), To: attachment.Kind + ":" + attachment.ID, Kind: attachment.Relation}
+				if resource.Origin == OriginUSER {
+					rel.Origin = OriginUSER
+				}
+				relationships = append(relationships, rel)
 			}
 		}
 		for _, ref := range refs {
@@ -77,7 +83,11 @@ func observedRelationships(ctx context.Context, resources []classic.Resource) ([
 				if ref.kind == "storage" {
 					relationshipKind = "storage_volume_membership"
 				}
-				relationships = append(relationships, Relationship{From: ResourceKey(resource), To: targetKey, Kind: relationshipKind})
+				rel := Relationship{From: ResourceKey(resource), To: targetKey, Kind: relationshipKind}
+				if resource.Origin == OriginUSER {
+					rel.Origin = OriginUSER
+				}
+				relationships = append(relationships, rel)
 				if resource.DataCenter != "" && target.DataCenter != "" && resource.DataCenter != target.DataCenter {
 					findings = append(findings, Finding{Code: "location_conflict", ResourceKey: ResourceKey(resource), Message: "Observed membership references a different datacenter; placement requires review"})
 				}

@@ -26,7 +26,7 @@ func TestEmbeddedCatalogBaseline(t *testing.T) {
 }
 
 func TestEmbeddedCatalogHasNoWorksheetRowFields(t *testing.T) {
-	for _, name := range []string{"rules/classic-bm-to-vpc-v1.yml", "rules/classic-vsi-to-vpc-v1.yml"} {
+	for _, name := range []string{"testdata/classic-bm-to-vpc-v1.yml", "testdata/classic-vsi-to-vpc-v1.yml"} {
 		content, err := mappingFiles.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)

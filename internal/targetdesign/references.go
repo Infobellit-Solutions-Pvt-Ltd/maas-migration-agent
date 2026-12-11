@@ -3,6 +3,7 @@ package targetdesign
 import (
 	"bytes"
 	"crypto/sha256"
+	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"io"
@@ -11,8 +12,11 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const policyVersion = "target-design-v3"
+const policyVersion = "target-design-v4"
 const referenceLimit = 128 << 10
+
+//go:embed rules/target_design.yaml rules/target_design_icons.json rules/SKILL.md
+var packageRules embed.FS
 
 type ruleDocument struct {
 	Version string `yaml:"version"`
@@ -48,14 +52,34 @@ func readLocal(root *os.Root, path string, limit int) ([]byte, error) {
 	return data, nil
 }
 
+func loadReferenceBytes(cfg AgentConfig) (rules, skill, mapping []byte, err error) {
+	if cfg.AppDir != "" {
+		root, openErr := os.OpenRoot(cfg.AppDir)
+		if openErr == nil {
+			defer func() { _ = root.Close() }()
+			r, e1 := readLocal(root, "rules/target_design.yaml", referenceLimit)
+			s, e2 := readLocal(root, "skills/vpc-design/SKILL.md", referenceLimit)
+			if e2 != nil {
+				s, e2 = readLocal(root, "rules/SKILL.md", referenceLimit)
+			}
+			m, e3 := readLocal(root, "rules/target_design_icons.json", referenceLimit)
+			if e1 == nil && e2 == nil && e3 == nil && len(s) > 0 {
+				return r, s, m, nil
+			}
+		}
+	}
+	r, e1 := packageRules.ReadFile("rules/target_design.yaml")
+	s, e2 := packageRules.ReadFile("rules/SKILL.md")
+	m, e3 := packageRules.ReadFile("rules/target_design_icons.json")
+	if e1 != nil || e2 != nil || e3 != nil {
+		return nil, nil, nil, ErrReferences
+	}
+	return r, s, m, nil
+}
+
 func loadReferences(cfg AgentConfig) (references, error) {
 	var refs references
-	root, err := os.OpenRoot(cfg.AppDir)
-	if err != nil {
-		return refs, ErrReferences
-	}
-	defer func() { _ = root.Close() }()
-	rules, err := readLocal(root, "rules/target_design.yaml", referenceLimit)
+	rules, skill, mapping, err := loadReferenceBytes(cfg)
 	if err != nil {
 		return refs, err
 	}
@@ -73,13 +97,8 @@ func loadReferences(cfg AgentConfig) (references, error) {
 			return refs, ErrReferences
 		}
 	}
-	skill, err := readLocal(root, "skills/vpc-design/SKILL.md", referenceLimit)
-	if err != nil || len(skill) == 0 {
+	if len(skill) == 0 {
 		return refs, ErrReferences
-	}
-	mapping, err := readLocal(root, "rules/target_design_icons.json", referenceLimit)
-	if err != nil {
-		return refs, err
 	}
 	refs.rulesHash, refs.skillHash = digest(rules), digest(skill)
 	refs.icons, refs.warnings, err = loadIcons(cfg.IconDir, mapping)

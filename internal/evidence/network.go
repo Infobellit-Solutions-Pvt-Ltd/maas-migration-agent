@@ -61,12 +61,39 @@ func normalizeNetwork(resource *classic.Resource) error {
 	sort.Slice(resource.BackendMembers, func(i, j int) bool {
 		return resource.BackendMembers[i].ID < resource.BackendMembers[j].ID
 	})
+	return normalizeFirewallRules(resource)
+}
+
+// normalizeFirewallRules validates observed rule metadata. Rules are evidence only;
+// they never create VPC policy or establish traffic.
+func normalizeFirewallRules(resource *classic.Resource) error {
+	if len(resource.FirewallRules) > 0 && resource.Kind != "firewall" {
+		return ErrInvalid
+	}
+	seen := map[string]bool{}
+	for _, rule := range resource.FirewallRules {
+		text := rule.ID + rule.Action + rule.Protocol + rule.Status + rule.SourceIPAddress + rule.SourceIPSubnetMask + rule.DestinationIPAddress + rule.DestinationIPSubnetMask
+		if strings.TrimSpace(rule.ID) == "" || seen[rule.ID] || !validXMLText(text) || !validPort(rule.DestinationPortStart) || !validPort(rule.DestinationPortEnd) {
+			return ErrInvalid
+		}
+		seen[rule.ID] = true
+	}
+	sort.Slice(resource.FirewallRules, func(i, j int) bool {
+		return resource.FirewallRules[i].ID < resource.FirewallRules[j].ID
+	})
 	return nil
+}
+
+func validPort(port *int) bool {
+	return port == nil || (*port >= 0 && *port <= 65535)
 }
 
 func validAttachment(source string, ref classic.ResourceReference) bool {
 	switch source + "/" + ref.Relation + "/" + ref.Kind {
-	case "vlan/primary_router/router", "vlan/attached_gateway/gateway", "vlan/protected_by/firewall", "gateway/protected_by/firewall", "gateway/gateway_member/hardware", "gateway/gateway_inside_vlan/vlan", "firewall/firewall_gateway/gateway":
+	case "vlan/primary_router/router", "vlan/attached_gateway/gateway", "vlan/protected_by/firewall", "gateway/protected_by/firewall", "gateway/gateway_member/hardware", "gateway/gateway_inside_vlan/vlan", "firewall/firewall_gateway/gateway",
+		// Source Design overlay may record VM↔storage attachments that Classic cannot discover.
+		"storage/attached_to/vm", "storage/attached_to/virtual_guest", "storage/attached_to/hardware",
+		"vm/attached_to/storage", "virtual_guest/attached_to/storage", "hardware/attached_to/storage":
 		return true
 	default:
 		return false

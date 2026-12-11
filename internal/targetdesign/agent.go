@@ -18,7 +18,6 @@ type Agent struct {
 }
 
 // NewAgent validates bounds, loads local references, then compiles fixed stages.
-// Configuration errors never trigger network requests or mutate source artifacts.
 func NewAgent(ctx context.Context, cfg AgentConfig) (*Agent, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -26,9 +25,7 @@ func NewAgent(ctx context.Context, cfg AgentConfig) (*Agent, error) {
 	if cfg.Timeout <= 0 || cfg.MaxResources <= 0 || cfg.MaxInputBytes <= 0 || cfg.MaxOutputBytes <= 0 {
 		return nil, ErrInvalidInput
 	}
-	if cfg.AppDir == "" {
-		cfg.AppDir = "."
-	}
+	// Empty AppDir uses embedded package rules (Profile Mapping pattern).
 	refs, err := loadReferences(cfg)
 	if err != nil {
 		return nil, err
@@ -44,10 +41,10 @@ func NewAgent(ctx context.Context, cfg AgentConfig) (*Agent, error) {
 		call func(context.Context, *designWork) (*designWork, error)
 	}{
 		{"ValidateRequirements", validateRequirements},
-		{"BuildBothOptions", func(ctx context.Context, work *designWork) (*designWork, error) {
-			return buildBothOptions(ctx, work)
-		}},
-		{"ValidateOptions", validateOptions}, {"Recommend", recommend},
+		{"AuthorSecurity", authorSecurity},
+		{"BuildBothOptions", buildBothOptions},
+		{"ValidateOptions", validateOptions},
+		{"Recommend", recommend},
 		{"RenderDiagrams", func(ctx context.Context, work *designWork) (*designWork, error) {
 			total := 0
 			for i := range work.result.Options {
@@ -58,6 +55,13 @@ func NewAgent(ctx context.Context, cfg AgentConfig) (*Agent, error) {
 				work.result.Options[i].Diagram = svg
 				work.result.Options[i].DiagramHash = digest([]byte(svg))
 				total += len(svg)
+				drawio, err := renderDrawio(ctx, work.result.Options[i], refs.icons, cfg.MaxOutputBytes-total)
+				if err != nil {
+					return nil, err
+				}
+				work.result.Options[i].Drawio = drawio
+				work.result.Options[i].DrawioHash = digest([]byte(drawio))
+				total += len(drawio)
 			}
 			return work, nil
 		}},
@@ -67,16 +71,38 @@ func NewAgent(ctx context.Context, cfg AgentConfig) (*Agent, error) {
 			return nil, ErrGeneration
 		}
 	}
-	if err := graph.AddLambdaNode("Report", compose.InvokableLambda(func(ctx context.Context, work *designWork) (Result, error) { return finish(ctx, work, cfg) }), compose.WithNodeName("Report")); err != nil {
+	if err := graph.AddLambdaNode("Report", compose.InvokableLambda(func(ctx context.Context, work *designWork) (Result, error) {
+		return finish(ctx, work, cfg)
+	}), compose.WithNodeName("Report")); err != nil {
 		return nil, ErrGeneration
 	}
-	edges := [][2]string{{compose.START, "LoadSelection"}, {"LoadSelection", "ValidateRequirements"}, {"BuildBothOptions", "ValidateOptions"}, {"ValidateOptions", "Recommend"}, {"Recommend", "RenderDiagrams"}, {"RenderDiagrams", "Report"}, {"Report", compose.END}}
+	edges := [][2]string{
+		{compose.START, "LoadSelection"},
+		{"LoadSelection", "ValidateRequirements"},
+		{"BuildBothOptions", "ValidateOptions"},
+		{"ValidateOptions", "Recommend"},
+		{"Recommend", "RenderDiagrams"},
+		{"RenderDiagrams", "Report"},
+		{"Report", compose.END},
+	}
 	for _, edge := range edges {
 		if err := graph.AddEdge(edge[0], edge[1]); err != nil {
 			return nil, ErrGeneration
 		}
 	}
-	branch := compose.NewGraphBranch(func(ctx context.Context, work *designWork) (string, error) {
+	reqBranch := compose.NewGraphBranch(func(ctx context.Context, work *designWork) (string, error) {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		if work.result.Status == "BLOCK" || work.result.Status == "NEEDS_INPUT" {
+			return "Report", nil
+		}
+		return "AuthorSecurity", nil
+	}, map[string]bool{"Report": true, "AuthorSecurity": true})
+	if err := graph.AddBranch("ValidateRequirements", reqBranch); err != nil {
+		return nil, ErrGeneration
+	}
+	secBranch := compose.NewGraphBranch(func(ctx context.Context, work *designWork) (string, error) {
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
@@ -85,17 +111,17 @@ func NewAgent(ctx context.Context, cfg AgentConfig) (*Agent, error) {
 		}
 		return "BuildBothOptions", nil
 	}, map[string]bool{"Report": true, "BuildBothOptions": true})
-	if err := graph.AddBranch("ValidateRequirements", branch); err != nil {
+	if err := graph.AddBranch("AuthorSecurity", secBranch); err != nil {
 		return nil, ErrGeneration
 	}
-	runnable, err := graph.Compile(ctx, compose.WithMaxRunSteps(10))
+	runnable, err := graph.Compile(ctx, compose.WithMaxRunSteps(12))
 	if err != nil {
 		return nil, ErrGeneration
 	}
 	return &Agent{graph: runnable, timeout: cfg.Timeout}, nil
 }
 
-// Generate returns diagnostics or a review-required pair of designs, never approval.
+// Generate returns diagnostics or a review-required design set, never approval.
 func (a *Agent) Generate(ctx context.Context, input Input) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, a.timeout)
 	defer cancel()
@@ -132,23 +158,22 @@ func finish(ctx context.Context, work *designWork, cfg AgentConfig) (Result, err
 	}
 	var report strings.Builder
 	fmt.Fprintf(&report, "# Target Design\n\nStatus: %s. Review required.\n\n", result.Status)
-	report.WriteString("Design only: no resources created, no deployment or migration authorized.\n\nSecurity policies are deferred: SG and ACL locations are shown, but no firewall rules or configured default actions are generated.\n\n")
+	report.WriteString("Design only: no resources created, no deployment or migration authorized.\n\n")
+	if result.SecurityGroupPolicy != nil {
+		fmt.Fprintf(&report, "Security group default action: %s (%d rules, %d untranslated).\n\n",
+			result.SecurityGroupPolicy.DefaultAction, len(result.SecurityGroupPolicy.Rules), len(result.SecurityGroupPolicy.Untranslated))
+	}
 	for _, rule := range result.Rules {
 		fmt.Fprintf(&report, "- %s %s: %s\n", rule.ID, rule.Status, rule.Message)
 	}
 	if len(result.Options) > 0 {
-		fmt.Fprintf(&report, "\nRecommended: %s (based only on requested access).\n", result.RecommendedOption)
-		report.WriteString("\n| Option | Workloads | Floating IPs | Gateway | Security policy |\n|---|---:|---:|---|---|\n")
-		for _, option := range result.Options {
-			exposed := 0
-			for _, vm := range option.Workloads {
-				if vm.FloatingIP {
-					exposed++
-				}
-			}
-			fmt.Fprintf(&report, "| %s | %d | %d | %t | %s |\n", option.ID, len(option.Workloads), exposed, option.PublicGateway, option.SecurityPolicyStatus)
+		fmt.Fprintf(&report, "\nRecommended: %s (from requirements.access × controls).\n", result.RecommendedOption)
+		report.WriteString("\n| Option | Access | Controls | FIPs | Gateway | SG | ACL |\n|---|---|---|---:|---|---:|---:|\n")
+		for _, c := range result.OptionComparison {
+			fmt.Fprintf(&report, "| %s | %s | %s | %d | %t | %d | %d |\n",
+				c.OptionID, c.Access, c.Controls, c.FloatingIPCount, c.PublicGateway, c.SGRuleCount, c.ACLRuleCount)
 		}
-		report.WriteString("\nOption 1: a public gateway provides outbound internet access without workload floating IPs.\nOption 2: a floating IP is proposed for each explicitly public workload; private workloads use a public gateway for outbound access.\n\nA floating IP is a public address associated with a VM network interface. It is not allocated by this stage. Public gateways use source-address translation (SNAT); floating IPs use destination-address translation (DNAT). These describe proposed connectivity, not permitted traffic. Firewall policies must be designed and reviewed later.\n\nAll IDs are planned symbols. No public IP addresses are invented. Target zone mapping is operator-supplied. Live profile availability, images, storage, routing, quotas and network ranges need deployment validation.\n")
+		report.WriteString("\nPlan shape: 1 VPC, 1 subnet, 1 security group, VSIs for each selected workload.\n")
 	}
 	for _, warning := range result.Warnings {
 		fmt.Fprintf(&report, "\nWarning: %s\n", warning)

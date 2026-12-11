@@ -4,6 +4,7 @@
 frontend/.env
 frontend/.env.*
 !frontend/.env.example
+.exe
 
 /discovery.json
 /source-design.json

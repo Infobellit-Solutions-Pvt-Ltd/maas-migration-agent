@@ -1,0 +1,6304 @@
+metadata:
+  schema_version: 1
+  mapping_version: "classic-bm-to-vpc-v1"
+  source_file: "Classic BM to VPC mapping recommendations.xlsx"
+  source_sha256: "07352b287d2ddedfde0042ffac428e8b852e28a3ac428e07516d91c7d748e37f"
+  worksheet: "Classic BM to VPC v1.0"
+  source_row_count: 214
+  importer_version: "1.0.0"
+categories:
+  - "significant_downsize"
+  - "downsize"
+  - "equivalent"
+  - "upgrade"
+  - "significant_upgrade"
+  - "bare_metal"
+mappings:
+  - source:
+      processor: "EPYC-7642-2.3GHz"
+      cores_per_processor: 48
+      processor_count: 2
+      total_cores: 96
+      all_core_turbo_ghz: "2.8-3.0"
+      cpu_mark: 93619
+      ram_gb: 256
+      server_count: 30
+      external_count: 14
+      internal_count: 16
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "cx3d-128x320"
+        delta_vcpu: -64
+        delta_ram_gb: 64
+        estimated_cpu_mark: 95026
+        relative_performance_percent: 102
+      significant_upgrade:
+        profile: "cx3d-176x440"
+        delta_vcpu: -16
+        delta_ram_gb: 184
+        estimated_cpu_mark: 105448
+        relative_performance_percent: 113
+      bare_metal: null
+    customer_note: "AMD to Intel transition proposed which should be discussed with customer."
+    internal_note: "Upcoming profiles: cx3-128x256 and cx3-176x352"
+  - source:
+      processor: "EPYC-7642-2.3GHz"
+      cores_per_processor: 48
+      processor_count: 2
+      total_cores: 96
+      all_core_turbo_ghz: "2.8-3.0"
+      cpu_mark: 93619
+      ram_gb: 512
+      server_count: 122
+      external_count: 19
+      internal_count: 103
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "bx3d-128x640"
+        delta_vcpu: -64
+        delta_ram_gb: 128
+        estimated_cpu_mark: 95026
+        relative_performance_percent: 102
+      significant_upgrade:
+        profile: "bx3d-176x880"
+        delta_vcpu: -16
+        delta_ram_gb: 368
+        estimated_cpu_mark: 105448
+        relative_performance_percent: 113
+      bare_metal: null
+    customer_note: "AMD to Intel transition proposed which should be discussed with customer."
+    internal_note: "Upcoming profiles: bx3-128x512 and bx3-176x704"
+  - source:
+      processor: "EPYC-7642-2.3GHz"
+      cores_per_processor: 48
+      processor_count: 2
+      total_cores: 96
+      all_core_turbo_ghz: "2.8-3.0"
+      cpu_mark: 93619
+      ram_gb: 1024
+      server_count: 26
+      external_count: 10
+      internal_count: 16
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "mx3d-128x1280"
+        delta_vcpu: -64
+        delta_ram_gb: 256
+        estimated_cpu_mark: 95026
+        relative_performance_percent: 102
+      significant_upgrade:
+        profile: "mx3d-176x1760"
+        delta_vcpu: -16
+        delta_ram_gb: 736
+        estimated_cpu_mark: 105448
+        relative_performance_percent: 113
+      bare_metal:
+        profile: "bx3d-metal-192x1024"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+    customer_note: "AMD to Intel transition proposed which should be discussed with customer."
+    internal_note: "Upcoming profiles: mx3-128x1024, mx3-176x1408, and bx3-metal-192x1024"
+  - source:
+      processor: "EPYC-7642-2.3GHz"
+      cores_per_processor: 48
+      processor_count: 2
+      total_cores: 96
+      all_core_turbo_ghz: "2.8-3.0"
+      cpu_mark: 93619
+      ram_gb: 2048
+      server_count: 26
+      external_count: 0
+      internal_count: 26
+    recommendations:
+      equivalent:
+        profile: "vx3d-128x2048"
+        delta_vcpu: -64
+        delta_ram_gb: 0
+        estimated_cpu_mark: 95026
+        relative_performance_percent: 102
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "vx3d-176x2816"
+        delta_vcpu: -16
+        delta_ram_gb: 768
+        estimated_cpu_mark: 105448
+        relative_performance_percent: 113
+      bare_metal:
+        profile: "mx3d-metal-192x2048"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 105448
+        relative_performance_percent: 113
+    customer_note: "AMD to Intel transition proposed which should be discussed with customer."
+    internal_note: "Gap: diskless vx3-128x2048 (1:16); Upcoming profiles: mx3-metal-192x2048"
+  - source:
+      processor: "EPYC-7642-2.3GHz"
+      cores_per_processor: 48
+      processor_count: 2
+      total_cores: 96
+      all_core_turbo_ghz: "2.8-3.0"
+      cpu_mark: 93619
+      ram_gb: 4096
+      server_count: 124
+      external_count: 0
+      internal_count: 124
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal:
+        profile: "ux3d-metal-192x4096"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+    customer_note: "AMD to Intel transition proposed which should be discussed with customer. Recommended BM profile is not GA."
+    internal_note: null
+  - source:
+      processor: "EPYC-7763-2.45GHz"
+      cores_per_processor: 64
+      processor_count: 1
+      total_cores: 64
+      all_core_turbo_ghz: null
+      cpu_mark: 84440
+      ram_gb: 256
+      server_count: 7
+      external_count: 7
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "cx3d-128x320"
+        delta_vcpu: 0
+        delta_ram_gb: 64
+        estimated_cpu_mark: 95026
+        relative_performance_percent: 113
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "AMD to Intel transition proposed which should be discussed with customer."
+    internal_note: "Upcoming profiles: cx3-128x256"
+  - source:
+      processor: "EPYC-7763-2.45GHz"
+      cores_per_processor: 64
+      processor_count: 2
+      total_cores: 128
+      all_core_turbo_ghz: null
+      cpu_mark: 113441
+      ram_gb: 256
+      server_count: 272
+      external_count: 269
+      internal_count: 3
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "cx3d-176x440"
+        delta_vcpu: -80
+        delta_ram_gb: 184
+        estimated_cpu_mark: 105448
+        relative_performance_percent: 93
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "AMD to Intel transition proposed which should be discussed with customer."
+    internal_note: "Upcoming profiles: cx3-176x352"
+  - source:
+      processor: "EPYC-7763-2.45GHz"
+      cores_per_processor: 64
+      processor_count: 2
+      total_cores: 128
+      all_core_turbo_ghz: null
+      cpu_mark: 113441
+      ram_gb: 512
+      server_count: 291
+      external_count: 54
+      internal_count: 237
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "bx3d-176x880"
+        delta_vcpu: -80
+        delta_ram_gb: 368
+        estimated_cpu_mark: 105448
+        relative_performance_percent: 93
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "AMD to Intel transition proposed which should be discussed with customer."
+    internal_note: "Upcoming profiles: bx3-176x704"
+  - source:
+      processor: "EPYC-7763-2.45GHz"
+      cores_per_processor: 64
+      processor_count: 2
+      total_cores: 128
+      all_core_turbo_ghz: null
+      cpu_mark: 113441
+      ram_gb: 1024
+      server_count: 62
+      external_count: 5
+      internal_count: 57
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "mx3d-176x1760"
+        delta_vcpu: -80
+        delta_ram_gb: 736
+        estimated_cpu_mark: 105448
+        relative_performance_percent: 93
+      significant_upgrade: null
+      bare_metal:
+        profile: "bx3d-metal-192x1024"
+        delta_vcpu: -64
+        delta_ram_gb: 0
+    customer_note: "AMD to Intel transition proposed which should be discussed with customer."
+    internal_note: "Upcoming profiles: mx3-176x1408 and bx3-metal-192x1024"
+  - source:
+      processor: "EPYC-7763-2.45GHz"
+      cores_per_processor: 64
+      processor_count: 2
+      total_cores: 128
+      all_core_turbo_ghz: null
+      cpu_mark: 113441
+      ram_gb: 2048
+      server_count: 34
+      external_count: 1
+      internal_count: 33
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "vx3d-176x2816"
+        delta_vcpu: -80
+        delta_ram_gb: 768
+        estimated_cpu_mark: 105448
+        relative_performance_percent: 93
+      significant_upgrade: null
+      bare_metal:
+        profile: "mx3d-metal-192x2048"
+        delta_vcpu: -64
+        delta_ram_gb: 0
+        estimated_cpu_mark: 105448
+        relative_performance_percent: 93
+    customer_note: "AMD to Intel transition proposed which should be discussed with customer."
+    internal_note: "Gap: diskless vx3-176x2816 (1:16); Upcoming profiles: mx3-metal-192x2048"
+  - source:
+      processor: "EPYC-7763-2.45GHz"
+      cores_per_processor: 64
+      processor_count: 2
+      total_cores: 128
+      all_core_turbo_ghz: null
+      cpu_mark: 113441
+      ram_gb: 4096
+      server_count: 106
+      external_count: 4
+      internal_count: 102
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal:
+        profile: "ux3d-metal-192x4096"
+        delta_vcpu: -64
+        delta_ram_gb: 0
+    customer_note: "AMD to Intel transition proposed which should be discussed with customer. Recommended BM profile is not GA."
+    internal_note: null
+  - source:
+      processor: "EPYC-7F72-3.2GHz"
+      cores_per_processor: 24
+      processor_count: 2
+      total_cores: 48
+      all_core_turbo_ghz: "3.5"
+      cpu_mark: 52840
+      ram_gb: 256
+      server_count: 17
+      external_count: 11
+      internal_count: 6
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "bx3d-64x320"
+        delta_vcpu: -32
+        delta_ram_gb: 64
+        estimated_cpu_mark: 63432
+        relative_performance_percent: 120
+      significant_upgrade:
+        profile: "bx3d-96x480"
+        delta_vcpu: 0
+        delta_ram_gb: 224
+        estimated_cpu_mark: 82712
+        relative_performance_percent: 157
+      bare_metal: null
+    customer_note: "AMD to Intel transition proposed which should be discussed with customer."
+    internal_note: "Upcoming profiles: bx3-64x256 and bx3-96x384"
+  - source:
+      processor: "EPYC-7F72-3.2GHz"
+      cores_per_processor: 24
+      processor_count: 2
+      total_cores: 48
+      all_core_turbo_ghz: "3.5"
+      cpu_mark: 52840
+      ram_gb: 512
+      server_count: 25
+      external_count: 4
+      internal_count: 21
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "mx3d-64x640"
+        delta_vcpu: -32
+        delta_ram_gb: 128
+        estimated_cpu_mark: 63432
+        relative_performance_percent: 120
+      significant_upgrade:
+        profile: "mx3d-96x960"
+        delta_vcpu: 0
+        delta_ram_gb: 448
+        estimated_cpu_mark: 82712
+        relative_performance_percent: 157
+      bare_metal: null
+    customer_note: "AMD to Intel transition proposed which should be discussed with customer."
+    internal_note: "Upcoming profiles: mx3-64x512 and mx3-96x768"
+  - source:
+      processor: "EPYC-7F72-3.2GHz"
+      cores_per_processor: 24
+      processor_count: 2
+      total_cores: 48
+      all_core_turbo_ghz: "3.5"
+      cpu_mark: 52840
+      ram_gb: 1024
+      server_count: 9
+      external_count: 4
+      internal_count: 5
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "vx3d-64x1024"
+        delta_vcpu: -32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63432
+        relative_performance_percent: 120
+      significant_upgrade:
+        profile: "vx3d-96x1536"
+        delta_vcpu: 0
+        delta_ram_gb: 512
+        estimated_cpu_mark: 82712
+        relative_performance_percent: 157
+      bare_metal:
+        profile: "mx3d-metal-96x1024"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 82712
+        relative_performance_percent: 157
+    customer_note: "AMD to Intel transition proposed which should be discussed with customer."
+    internal_note: "Gap: diskless vx3-64x1024 (1:16) and diskless vx3-96x1536 (1:16); Upcoming profiles: mx3-metal-96x1024"
+  - source:
+      processor: "EPYC-7F72-3.2GHz"
+      cores_per_processor: 24
+      processor_count: 2
+      total_cores: 48
+      all_core_turbo_ghz: "3.5"
+      cpu_mark: 52840
+      ram_gb: 2048
+      server_count: 1
+      external_count: 0
+      internal_count: 1
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "vx3d-128x2048"
+        delta_vcpu: 32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 95026
+        relative_performance_percent: 180
+      bare_metal:
+        profile: "ux3-metal-96x2048"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+    customer_note: "AMD to Intel transition proposed which should be discussed with customer. Recommended BM profile is not GA."
+    internal_note: "Gap: diskless vx3-128x2048 (1:16)"
+  - source:
+      processor: "EPYC-7F72-3.2GHz"
+      cores_per_processor: 24
+      processor_count: 2
+      total_cores: 48
+      all_core_turbo_ghz: "3.5"
+      cpu_mark: 52840
+      ram_gb: 4096
+      server_count: 2
+      external_count: 0
+      internal_count: 2
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal:
+        profile: "ux3d-metal-96x4096"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+    customer_note: "AMD to Intel transition proposed which should be discussed with customer. Recommended BM profile is not GA."
+    internal_note: null
+  - source:
+      processor: "XEON-4110-SILVER-Skylake"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "2.4"
+      cpu_mark: 10317
+      ram_gb: 32
+      server_count: 342
+      external_count: 240
+      internal_count: 102
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "bxf-8x32"
+        delta_vcpu: -24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 88
+      upgrade:
+        profile: "cxf-16x32"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 167
+      significant_upgrade:
+        profile: "cxf-32x64"
+        delta_vcpu: 0
+        delta_ram_gb: 32
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 286
+      bare_metal: null
+    customer_note: null
+    internal_note: "Gap: Flex 32x32 (1:1) can save 2x RAM"
+  - source:
+      processor: "XEON-4110-SILVER-Skylake"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "2.4"
+      cpu_mark: 10317
+      ram_gb: 64
+      server_count: 328
+      external_count: 208
+      internal_count: 120
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "mxf-8x64"
+        delta_vcpu: -24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 88
+      upgrade:
+        profile: "bxf-16x64"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 167
+      significant_upgrade:
+        profile: "cxf-32x64"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 286
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-4110-SILVER-Skylake"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "2.4"
+      cpu_mark: 10317
+      ram_gb: 96
+      server_count: 38
+      external_count: 35
+      internal_count: 3
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "bxf-24x96"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 23557
+        relative_performance_percent: 228
+      significant_upgrade:
+        profile: "bxf-32x128"
+        delta_vcpu: 0
+        delta_ram_gb: 32
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 286
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-4110-SILVER-Skylake"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "2.4"
+      cpu_mark: 10317
+      ram_gb: 128
+      server_count: 128
+      external_count: 105
+      internal_count: 23
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "mxf-16x128"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 167
+      significant_upgrade:
+        profile: "bxf-32x128"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 286
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 8x128 (1:16) = 88%"
+  - source:
+      processor: "XEON-4110-SILVER-Skylake"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "2.4"
+      cpu_mark: 10317
+      ram_gb: 192
+      server_count: 28
+      external_count: 22
+      internal_count: 6
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "mxf-24x192"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 23557
+        relative_performance_percent: 228
+      significant_upgrade:
+        profile: "mxf-32x256"
+        delta_vcpu: 0
+        delta_ram_gb: 64
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 286
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-4110-SILVER-Skylake"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "2.4"
+      cpu_mark: 10317
+      ram_gb: 384
+      server_count: 19
+      external_count: 16
+      internal_count: 3
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mxf-48x384"
+        delta_vcpu: 16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 400
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 24x384 (1:16) = 167%"
+  - source:
+      processor: "XEON-4110-SILVER-Skylake"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "2.4"
+      cpu_mark: 10317
+      ram_gb: 768
+      server_count: 9
+      external_count: 9
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mx2-96x768"
+        delta_vcpu: 64
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 619
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 48x768 (1:16) = 396%"
+  - source:
+      processor: "XEON-4210-Cascade-Lake"
+      cores_per_processor: 10
+      processor_count: 1
+      total_cores: 10
+      all_core_turbo_ghz: "2.7"
+      cpu_mark: 13575
+      ram_gb: 64
+      server_count: 2
+      external_count: 1
+      internal_count: 1
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "bxf-16x64"
+        delta_vcpu: -4
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 127
+      significant_upgrade:
+        profile: "cxf-32x64"
+        delta_vcpu: 12
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 217
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-4210-Cascade-Lake"
+      cores_per_processor: 10
+      processor_count: 2
+      total_cores: 20
+      all_core_turbo_ghz: "2.7"
+      cpu_mark: 23728
+      ram_gb: 32
+      server_count: 1637
+      external_count: 1213
+      internal_count: 424
+    recommendations:
+      equivalent: null
+      significant_downsize:
+        profile: "cxf-16x32"
+        delta_vcpu: -24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 73
+      downsize:
+        profile: "cxf-24x48"
+        delta_vcpu: -16
+        delta_ram_gb: 16
+        estimated_cpu_mark: 23557
+        relative_performance_percent: 99
+      upgrade:
+        profile: "cxf-32x64"
+        delta_vcpu: -8
+        delta_ram_gb: 32
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 124
+      significant_upgrade:
+        profile: "cxf-48x96"
+        delta_vcpu: 8
+        delta_ram_gb: 64
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 174
+      bare_metal: null
+    customer_note: null
+    internal_note: "Gap: Flex 32x32 (1:1) can save 2x RAM"
+  - source:
+      processor: "XEON-4210-Cascade-Lake"
+      cores_per_processor: 10
+      processor_count: 2
+      total_cores: 20
+      all_core_turbo_ghz: "2.7"
+      cpu_mark: 23728
+      ram_gb: 64
+      server_count: 1703
+      external_count: 981
+      internal_count: 722
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "cxf-32x64"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 124
+      significant_upgrade:
+        profile: "cxf-48x96"
+        delta_vcpu: 8
+        delta_ram_gb: 32
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 174
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-4210-Cascade-Lake"
+      cores_per_processor: 10
+      processor_count: 2
+      total_cores: 20
+      all_core_turbo_ghz: "2.7"
+      cpu_mark: 23728
+      ram_gb: 96
+      server_count: 184
+      external_count: 111
+      internal_count: 73
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "bxf-24x96"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 23557
+        relative_performance_percent: 99
+      upgrade: null
+      significant_upgrade:
+        profile: "cxf-48x96"
+        delta_vcpu: 8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 174
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-4210-Cascade-Lake"
+      cores_per_processor: 10
+      processor_count: 2
+      total_cores: 20
+      all_core_turbo_ghz: "2.7"
+      cpu_mark: 23728
+      ram_gb: 128
+      server_count: 518
+      external_count: 296
+      internal_count: 222
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "bxf-32x128"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 124
+      significant_upgrade:
+        profile: "bxf-48x192"
+        delta_vcpu: 8
+        delta_ram_gb: 64
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 174
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-4210-Cascade-Lake"
+      cores_per_processor: 10
+      processor_count: 2
+      total_cores: 20
+      all_core_turbo_ghz: "2.7"
+      cpu_mark: 23728
+      ram_gb: 192
+      server_count: 496
+      external_count: 197
+      internal_count: 299
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "mxf-24x192"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 23557
+        relative_performance_percent: 99
+      upgrade: null
+      significant_upgrade:
+        profile: "bxf-48x192"
+        delta_vcpu: 8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 174
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-4210-Cascade-Lake"
+      cores_per_processor: 10
+      processor_count: 2
+      total_cores: 20
+      all_core_turbo_ghz: "2.7"
+      cpu_mark: 23728
+      ram_gb: 256
+      server_count: 27
+      external_count: 10
+      internal_count: 17
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "mxf-32x256"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 124
+      significant_upgrade:
+        profile: "bxf-64x256"
+        delta_vcpu: 24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 211
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-4210-Cascade-Lake"
+      cores_per_processor: 10
+      processor_count: 2
+      total_cores: 20
+      all_core_turbo_ghz: "2.7"
+      cpu_mark: 23728
+      ram_gb: 384
+      server_count: 284
+      external_count: 184
+      internal_count: 100
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mxf-48x384"
+        delta_vcpu: 8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 174
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 24x384 (1:16) = 99%"
+  - source:
+      processor: "XEON-4210-Cascade-Lake"
+      cores_per_processor: 10
+      processor_count: 2
+      total_cores: 20
+      all_core_turbo_ghz: "2.7"
+      cpu_mark: 23728
+      ram_gb: 768
+      server_count: 72
+      external_count: 58
+      internal_count: 14
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mx2-96x768"
+        delta_vcpu: 56
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 269
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 48x768 (1:16) = 174%"
+  - source:
+      processor: "XEON-4210-Cascade-Lake"
+      cores_per_processor: 10
+      processor_count: 2
+      total_cores: 20
+      all_core_turbo_ghz: "2.7"
+      cpu_mark: 23728
+      ram_gb: 1536
+      server_count: 8
+      external_count: 8
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "vx3d-96x1536"
+        delta_vcpu: 56
+        delta_ram_gb: 0
+        estimated_cpu_mark: 82712
+        relative_performance_percent: 349
+      bare_metal:
+        profile: "vx2d-metal-96x1536"
+        delta_vcpu: 56
+        delta_ram_gb: 0
+    customer_note: "Users of RAM more than 1TB should also consider IBM Power."
+    internal_note: "Upcoming profiles: Flex 96x1536 (1:16) = 269%"
+  - source:
+      processor: "XEON-5120-GOLD-Skylake"
+      cores_per_processor: 14
+      processor_count: 1
+      total_cores: 14
+      all_core_turbo_ghz: "2.6"
+      cpu_mark: 18243
+      ram_gb: 96
+      server_count: 1
+      external_count: 1
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "bxf-24x96"
+        delta_vcpu: -4
+        delta_ram_gb: 0
+        estimated_cpu_mark: 23557
+        relative_performance_percent: 129
+      significant_upgrade:
+        profile: "bxf-32x128"
+        delta_vcpu: 4
+        delta_ram_gb: 32
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 162
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-5120-GOLD-Skylake"
+      cores_per_processor: 14
+      processor_count: 2
+      total_cores: 28
+      all_core_turbo_ghz: "2.6"
+      cpu_mark: 27577
+      ram_gb: 32
+      server_count: 321
+      external_count: 212
+      internal_count: 109
+    recommendations:
+      equivalent: null
+      significant_downsize:
+        profile: "cxf-16x32"
+        delta_vcpu: -40
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 62
+      downsize:
+        profile: "cxf-24x48"
+        delta_vcpu: -32
+        delta_ram_gb: 16
+        estimated_cpu_mark: 23557
+        relative_performance_percent: 85
+      upgrade:
+        profile: "cxf-32x64"
+        delta_vcpu: -24
+        delta_ram_gb: 32
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 107
+      significant_upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: 8
+        delta_ram_gb: 96
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 182
+      bare_metal: null
+    customer_note: null
+    internal_note: "Gap: Flex 32x32 (1:1) can save 2x RAM"
+  - source:
+      processor: "XEON-5120-GOLD-Skylake"
+      cores_per_processor: 14
+      processor_count: 2
+      total_cores: 28
+      all_core_turbo_ghz: "2.6"
+      cpu_mark: 27577
+      ram_gb: 64
+      server_count: 288
+      external_count: 129
+      internal_count: 159
+    recommendations:
+      equivalent:
+        profile: "cxf-32x64"
+        delta_vcpu: -24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 107
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "cxf-48x96"
+        delta_vcpu: -8
+        delta_ram_gb: 32
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 150
+      significant_upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: 8
+        delta_ram_gb: 64
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 182
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-5120-GOLD-Skylake"
+      cores_per_processor: 14
+      processor_count: 2
+      total_cores: 28
+      all_core_turbo_ghz: "2.6"
+      cpu_mark: 27577
+      ram_gb: 96
+      server_count: 26
+      external_count: 26
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "bxf-24x96"
+        delta_vcpu: -32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 23557
+        relative_performance_percent: 85
+      upgrade:
+        profile: "bxf-32x128"
+        delta_vcpu: -24
+        delta_ram_gb: 32
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 107
+      significant_upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: 8
+        delta_ram_gb: 32
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 182
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-5120-GOLD-Skylake"
+      cores_per_processor: 14
+      processor_count: 2
+      total_cores: 28
+      all_core_turbo_ghz: "2.6"
+      cpu_mark: 27577
+      ram_gb: 128
+      server_count: 56
+      external_count: 29
+      internal_count: 27
+    recommendations:
+      equivalent:
+        profile: "bxf-32x128"
+        delta_vcpu: -24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 107
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: 8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 182
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-5120-GOLD-Skylake"
+      cores_per_processor: 14
+      processor_count: 2
+      total_cores: 28
+      all_core_turbo_ghz: "2.6"
+      cpu_mark: 27577
+      ram_gb: 192
+      server_count: 29
+      external_count: 22
+      internal_count: 7
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "mxf-24x192"
+        delta_vcpu: -32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 23557
+        relative_performance_percent: 85
+      upgrade:
+        profile: "mxf-32x256"
+        delta_vcpu: -24
+        delta_ram_gb: 64
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 107
+      significant_upgrade:
+        profile: "bxf-64x256"
+        delta_vcpu: 8
+        delta_ram_gb: 64
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 182
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-5120-GOLD-Skylake"
+      cores_per_processor: 14
+      processor_count: 2
+      total_cores: 28
+      all_core_turbo_ghz: "2.6"
+      cpu_mark: 27577
+      ram_gb: 384
+      server_count: 24
+      external_count: 17
+      internal_count: 7
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "mxf-48x384"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 150
+      significant_upgrade:
+        profile: "mxf-64x512"
+        delta_vcpu: 8
+        delta_ram_gb: 128
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 182
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 24x384 (1:16) = 85%"
+  - source:
+      processor: "XEON-5120-GOLD-Skylake"
+      cores_per_processor: 14
+      processor_count: 2
+      total_cores: 28
+      all_core_turbo_ghz: "2.6"
+      cpu_mark: 27577
+      ram_gb: 768
+      server_count: 17
+      external_count: 17
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mx2-96x768"
+        delta_vcpu: 40
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 232
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 48x768 (1:16) = 150%"
+  - source:
+      processor: "XEON-5120-GOLD-Skylake"
+      cores_per_processor: 14
+      processor_count: 2
+      total_cores: 28
+      all_core_turbo_ghz: "2.6"
+      cpu_mark: 27577
+      ram_gb: 1536
+      server_count: 1
+      external_count: 1
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "vx3d-96x1536"
+        delta_vcpu: 40
+        delta_ram_gb: 0
+        estimated_cpu_mark: 82712
+        relative_performance_percent: 300
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x1536 (1:16) = 232%"
+  - source:
+      processor: "XEON-5218-Cascade-Lake"
+      cores_per_processor: 16
+      processor_count: 2
+      total_cores: 32
+      all_core_turbo_ghz: "2.8"
+      cpu_mark: 31496
+      ram_gb: 32
+      server_count: 677
+      external_count: 359
+      internal_count: 318
+    recommendations:
+      equivalent: null
+      significant_downsize:
+        profile: "cxf-16x32"
+        delta_vcpu: -48
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 55
+      downsize:
+        profile: "cxf-32x64"
+        delta_vcpu: -32
+        delta_ram_gb: 32
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 94
+      upgrade:
+        profile: "cxf-48x96"
+        delta_vcpu: -16
+        delta_ram_gb: 64
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 131
+      significant_upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: 0
+        delta_ram_gb: 96
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 159
+      bare_metal: null
+    customer_note: null
+    internal_note: "Gap: Flex 32x32 (1:1) can save 2x RAM"
+  - source:
+      processor: "XEON-5218-Cascade-Lake"
+      cores_per_processor: 16
+      processor_count: 2
+      total_cores: 32
+      all_core_turbo_ghz: "2.8"
+      cpu_mark: 31496
+      ram_gb: 64
+      server_count: 692
+      external_count: 537
+      internal_count: 155
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "cxf-32x64"
+        delta_vcpu: -32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 94
+      upgrade:
+        profile: "cxf-48x96"
+        delta_vcpu: -16
+        delta_ram_gb: 32
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 131
+      significant_upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: 0
+        delta_ram_gb: 64
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 159
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-5218-Cascade-Lake"
+      cores_per_processor: 16
+      processor_count: 2
+      total_cores: 32
+      all_core_turbo_ghz: "2.8"
+      cpu_mark: 31496
+      ram_gb: 96
+      server_count: 131
+      external_count: 45
+      internal_count: 86
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "cxf-48x96"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 131
+      significant_upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: 0
+        delta_ram_gb: 32
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 159
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-5218-Cascade-Lake"
+      cores_per_processor: 16
+      processor_count: 2
+      total_cores: 32
+      all_core_turbo_ghz: "2.8"
+      cpu_mark: 31496
+      ram_gb: 128
+      server_count: 624
+      external_count: 494
+      internal_count: 130
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "bxf-32x128"
+        delta_vcpu: -32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 94
+      upgrade: null
+      significant_upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 159
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-5218-Cascade-Lake"
+      cores_per_processor: 16
+      processor_count: 2
+      total_cores: 32
+      all_core_turbo_ghz: "2.8"
+      cpu_mark: 31496
+      ram_gb: 192
+      server_count: 262
+      external_count: 189
+      internal_count: 73
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "bxf-48x192"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 131
+      significant_upgrade:
+        profile: "bxf-64x256"
+        delta_vcpu: 0
+        delta_ram_gb: 64
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 159
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x192 (1:2) as Sig Upgrade"
+  - source:
+      processor: "XEON-5218-Cascade-Lake"
+      cores_per_processor: 16
+      processor_count: 2
+      total_cores: 32
+      all_core_turbo_ghz: "2.8"
+      cpu_mark: 31496
+      ram_gb: 256
+      server_count: 19
+      external_count: 16
+      internal_count: 3
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "mxf-32x256"
+        delta_vcpu: -32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 94
+      upgrade: null
+      significant_upgrade:
+        profile: "bxf-64x256"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 159
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-5218-Cascade-Lake"
+      cores_per_processor: 16
+      processor_count: 2
+      total_cores: 32
+      all_core_turbo_ghz: "2.8"
+      cpu_mark: 31496
+      ram_gb: 384
+      server_count: 926
+      external_count: 329
+      internal_count: 597
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "mxf-48x384"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 131
+      significant_upgrade:
+        profile: "mxf-64x512"
+        delta_vcpu: 0
+        delta_ram_gb: 128
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 159
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 24x384 (1:16) = 73% and Flex 96x384 (1:14) as Sig Upgrade"
+  - source:
+      processor: "XEON-5218-Cascade-Lake"
+      cores_per_processor: 16
+      processor_count: 2
+      total_cores: 32
+      all_core_turbo_ghz: "2.8"
+      cpu_mark: 31496
+      ram_gb: 512
+      server_count: 110
+      external_count: 110
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mxf-64x512"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 159
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 32x512 (1:16) = 94%"
+  - source:
+      processor: "XEON-5218-Cascade-Lake"
+      cores_per_processor: 16
+      processor_count: 2
+      total_cores: 32
+      all_core_turbo_ghz: "2.8"
+      cpu_mark: 31496
+      ram_gb: 768
+      server_count: 746
+      external_count: 261
+      internal_count: 485
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mx2-96x768"
+        delta_vcpu: 32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 203
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 48x768 (1:16) = 131%"
+  - source:
+      processor: "XEON-5218-Cascade-Lake"
+      cores_per_processor: 16
+      processor_count: 2
+      total_cores: 32
+      all_core_turbo_ghz: "2.8"
+      cpu_mark: 31496
+      ram_gb: 1536
+      server_count: 253
+      external_count: 243
+      internal_count: 10
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "vx3d-96x1536"
+        delta_vcpu: 32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 82712
+        relative_performance_percent: 263
+      bare_metal:
+        profile: "vx2d-metal-96x1536"
+        delta_vcpu: 32
+        delta_ram_gb: 0
+    customer_note: "Users of RAM more than 1TB should also consider IBM Power."
+    internal_note: "Upcoming profiles: Flex 96x1536 (1:16) = 203%"
+  - source:
+      processor: "XEON-5218-Cascade-Lake"
+      cores_per_processor: 16
+      processor_count: 2
+      total_cores: 32
+      all_core_turbo_ghz: "2.8"
+      cpu_mark: 31496
+      ram_gb: 1920
+      server_count: 17
+      external_count: 17
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "ux2d-72x2016"
+        delta_vcpu: 8
+        delta_ram_gb: 96
+        estimated_cpu_mark: 55705
+        relative_performance_percent: 177
+      significant_upgrade:
+        profile: "vx3d-128x2048"
+        delta_vcpu: 64
+        delta_ram_gb: 128
+        estimated_cpu_mark: 95026
+        relative_performance_percent: 302
+      bare_metal: null
+    customer_note: "Users of RAM more than 1TB should also consider IBM Power."
+    internal_note: "Upcoming profiles: Flex 128x2048 (1:16)"
+  - source:
+      processor: "XEON-5218-Cascade-Lake"
+      cores_per_processor: 16
+      processor_count: 4
+      total_cores: 64
+      all_core_turbo_ghz: "2.8"
+      cpu_mark: 54123
+      ram_gb: 384
+      server_count: 58
+      external_count: 12
+      internal_count: 46
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "bx2-96x384"
+        delta_vcpu: -32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 118
+      significant_upgrade:
+        profile: "bx2-128x512"
+        delta_vcpu: 0
+        delta_ram_gb: 128
+        estimated_cpu_mark: 72767
+        relative_performance_percent: 134
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x384 (1:4) = 118% and Flex 128x512 (1:4)"
+  - source:
+      processor: "XEON-6140-GOLD-Skylake"
+      cores_per_processor: 18
+      processor_count: 2
+      total_cores: 36
+      all_core_turbo_ghz: "3.0-3.1"
+      cpu_mark: 41101
+      ram_gb: 32
+      server_count: 243
+      external_count: 10
+      internal_count: 233
+    recommendations:
+      equivalent:
+        profile: "cxf-48x96"
+        delta_vcpu: -24
+        delta_ram_gb: 64
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 100
+      significant_downsize: null
+      downsize:
+        profile: "cxf-32x64"
+        delta_vcpu: -40
+        delta_ram_gb: 32
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 72
+      upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: -8
+        delta_ram_gb: 96
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 122
+      significant_upgrade:
+        profile: "cx2-96x192"
+        delta_vcpu: 24
+        delta_ram_gb: 160
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 155
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x192 (1:2) = 155%"
+  - source:
+      processor: "XEON-6140-GOLD-Skylake"
+      cores_per_processor: 18
+      processor_count: 2
+      total_cores: 36
+      all_core_turbo_ghz: "3.0-3.1"
+      cpu_mark: 41101
+      ram_gb: 64
+      server_count: 194
+      external_count: 33
+      internal_count: 161
+    recommendations:
+      equivalent:
+        profile: "cxf-48x96"
+        delta_vcpu: -24
+        delta_ram_gb: 32
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 100
+      significant_downsize:
+        profile: "cxf-32x64"
+        delta_vcpu: -40
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 72
+      downsize: null
+      upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: -8
+        delta_ram_gb: 64
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 122
+      significant_upgrade:
+        profile: "cx2-96x192"
+        delta_vcpu: 24
+        delta_ram_gb: 128
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 155
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x192 (1:2) = 155%"
+  - source:
+      processor: "XEON-6140-GOLD-Skylake"
+      cores_per_processor: 18
+      processor_count: 2
+      total_cores: 36
+      all_core_turbo_ghz: "3.0-3.1"
+      cpu_mark: 41101
+      ram_gb: 96
+      server_count: 7
+      external_count: 6
+      internal_count: 1
+    recommendations:
+      equivalent:
+        profile: "cxf-48x96"
+        delta_vcpu: -24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 100
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: -8
+        delta_ram_gb: 32
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 122
+      significant_upgrade:
+        profile: "cx2-96x192"
+        delta_vcpu: 24
+        delta_ram_gb: 96
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 155
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x192 (1:2) = 155%"
+  - source:
+      processor: "XEON-6140-GOLD-Skylake"
+      cores_per_processor: 18
+      processor_count: 2
+      total_cores: 36
+      all_core_turbo_ghz: "3.0-3.1"
+      cpu_mark: 41101
+      ram_gb: 128
+      server_count: 187
+      external_count: 78
+      internal_count: 109
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 122
+      significant_upgrade:
+        profile: "cx2-96x192"
+        delta_vcpu: 24
+        delta_ram_gb: 64
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 155
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x192 (1:2) = 155%"
+  - source:
+      processor: "XEON-6140-GOLD-Skylake"
+      cores_per_processor: 18
+      processor_count: 2
+      total_cores: 36
+      all_core_turbo_ghz: "3.0-3.1"
+      cpu_mark: 41101
+      ram_gb: 192
+      server_count: 21
+      external_count: 11
+      internal_count: 10
+    recommendations:
+      equivalent:
+        profile: "bxf-48x192"
+        delta_vcpu: -24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 100
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "bxf-64x256"
+        delta_vcpu: -8
+        delta_ram_gb: 64
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 122
+      significant_upgrade:
+        profile: "cx2-96x192"
+        delta_vcpu: 24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 155
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x192 (1:2) = 155%"
+  - source:
+      processor: "XEON-6140-GOLD-Skylake"
+      cores_per_processor: 18
+      processor_count: 2
+      total_cores: 36
+      all_core_turbo_ghz: "3.0-3.1"
+      cpu_mark: 41101
+      ram_gb: 384
+      server_count: 105
+      external_count: 95
+      internal_count: 10
+    recommendations:
+      equivalent:
+        profile: "mxf-48x384"
+        delta_vcpu: -24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 100
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "mxf-64x512"
+        delta_vcpu: -8
+        delta_ram_gb: 128
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 122
+      significant_upgrade:
+        profile: "bx2-96x384"
+        delta_vcpu: 24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 155
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x384 (1:4) = 155%"
+  - source:
+      processor: "XEON-6140-GOLD-Skylake"
+      cores_per_processor: 18
+      processor_count: 2
+      total_cores: 36
+      all_core_turbo_ghz: "3.0-3.1"
+      cpu_mark: 41101
+      ram_gb: 512
+      server_count: 2
+      external_count: 2
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "mxf-64x512"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 122
+      significant_upgrade:
+        profile: "mx2-96x768"
+        delta_vcpu: 24
+        delta_ram_gb: 256
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 155
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x768 (1:8) = 155%"
+  - source:
+      processor: "XEON-6140-GOLD-Skylake"
+      cores_per_processor: 18
+      processor_count: 2
+      total_cores: 36
+      all_core_turbo_ghz: "3.0-3.1"
+      cpu_mark: 41101
+      ram_gb: 768
+      server_count: 111
+      external_count: 102
+      internal_count: 9
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mx2-96x768"
+        delta_vcpu: 24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 155
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 48x768 (1:16) = 100% and Flex 96x768 (1:8) as Sig Upgrade"
+  - source:
+      processor: "XEON-6140-GOLD-Skylake"
+      cores_per_processor: 18
+      processor_count: 2
+      total_cores: 36
+      all_core_turbo_ghz: "3.0-3.1"
+      cpu_mark: 41101
+      ram_gb: 1536
+      server_count: 3
+      external_count: 1
+      internal_count: 2
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "vx3d-96x1536"
+        delta_vcpu: 24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 82712
+        relative_performance_percent: 201
+      bare_metal:
+        profile: "vx2d-metal-96x1536"
+        delta_vcpu: 24
+        delta_ram_gb: 0
+    customer_note: "Users of RAM more than 1TB should also consider IBM Power."
+    internal_note: "Upcoming profiles: Flex 96x1536 (1:16) = 155%"
+  - source:
+      processor: "XEON-6248-Cascade-Lake"
+      cores_per_processor: 20
+      processor_count: 2
+      total_cores: 40
+      all_core_turbo_ghz: "2.9-3.0"
+      cpu_mark: 37846
+      ram_gb: 32
+      server_count: 389
+      external_count: 34
+      internal_count: 355
+    recommendations:
+      equivalent:
+        profile: "cxf-48x96"
+        delta_vcpu: -32
+        delta_ram_gb: 64
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 109
+      significant_downsize: null
+      downsize:
+        profile: "cxf-32x64"
+        delta_vcpu: -48
+        delta_ram_gb: 32
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 78
+      upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: -16
+        delta_ram_gb: 96
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 132
+      significant_upgrade:
+        profile: "cx2-96x192"
+        delta_vcpu: 16
+        delta_ram_gb: 160
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 169
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x192 (1:2) = 169%"
+  - source:
+      processor: "XEON-6248-Cascade-Lake"
+      cores_per_processor: 20
+      processor_count: 2
+      total_cores: 40
+      all_core_turbo_ghz: "2.9-3.0"
+      cpu_mark: 37846
+      ram_gb: 64
+      server_count: 635
+      external_count: 194
+      internal_count: 441
+    recommendations:
+      equivalent:
+        profile: "cxf-48x96"
+        delta_vcpu: -32
+        delta_ram_gb: 32
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 109
+      significant_downsize:
+        profile: "cxf-32x64"
+        delta_vcpu: -48
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 78
+      downsize: null
+      upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: -16
+        delta_ram_gb: 64
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 132
+      significant_upgrade:
+        profile: "cx2-96x192"
+        delta_vcpu: 16
+        delta_ram_gb: 128
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 169
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x192 (1:2) = 169%"
+  - source:
+      processor: "XEON-6248-Cascade-Lake"
+      cores_per_processor: 20
+      processor_count: 2
+      total_cores: 40
+      all_core_turbo_ghz: "2.9-3.0"
+      cpu_mark: 37846
+      ram_gb: 96
+      server_count: 114
+      external_count: 50
+      internal_count: 64
+    recommendations:
+      equivalent:
+        profile: "cxf-48x96"
+        delta_vcpu: -32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 109
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: -16
+        delta_ram_gb: 32
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 132
+      significant_upgrade:
+        profile: "cx2-96x192"
+        delta_vcpu: 16
+        delta_ram_gb: 96
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 169
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x192 (1:2) = 169%"
+  - source:
+      processor: "XEON-6248-Cascade-Lake"
+      cores_per_processor: 20
+      processor_count: 2
+      total_cores: 40
+      all_core_turbo_ghz: "2.9-3.0"
+      cpu_mark: 37846
+      ram_gb: 128
+      server_count: 1172
+      external_count: 163
+      internal_count: 1009
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 132
+      significant_upgrade:
+        profile: "cx2-96x192"
+        delta_vcpu: 16
+        delta_ram_gb: 64
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 169
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x192 (1:2) = 169%"
+  - source:
+      processor: "XEON-6248-Cascade-Lake"
+      cores_per_processor: 20
+      processor_count: 2
+      total_cores: 40
+      all_core_turbo_ghz: "2.9-3.0"
+      cpu_mark: 37846
+      ram_gb: 192
+      server_count: 229
+      external_count: 225
+      internal_count: 4
+    recommendations:
+      equivalent:
+        profile: "bxf-48x192"
+        delta_vcpu: -32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 109
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "bxf-64x256"
+        delta_vcpu: -16
+        delta_ram_gb: 64
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 132
+      significant_upgrade:
+        profile: "cx2-96x192"
+        delta_vcpu: 16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 169
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x192 (1:2) = 169%"
+  - source:
+      processor: "XEON-6248-Cascade-Lake"
+      cores_per_processor: 20
+      processor_count: 2
+      total_cores: 40
+      all_core_turbo_ghz: "2.9-3.0"
+      cpu_mark: 37846
+      ram_gb: 256
+      server_count: 2
+      external_count: 0
+      internal_count: 2
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "bxf-64x256"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 132
+      significant_upgrade:
+        profile: "bx2-96x384"
+        delta_vcpu: 16
+        delta_ram_gb: 128
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 169
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x384 (1:4) = 169%"
+  - source:
+      processor: "XEON-6248-Cascade-Lake"
+      cores_per_processor: 20
+      processor_count: 2
+      total_cores: 40
+      all_core_turbo_ghz: "2.9-3.0"
+      cpu_mark: 37846
+      ram_gb: 384
+      server_count: 392
+      external_count: 355
+      internal_count: 37
+    recommendations:
+      equivalent:
+        profile: "mxf-48x384"
+        delta_vcpu: -32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 109
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "mxf-64x512"
+        delta_vcpu: -16
+        delta_ram_gb: 128
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 132
+      significant_upgrade:
+        profile: "bx2-96x384"
+        delta_vcpu: 16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 169
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x384 (1:4) = 169%"
+  - source:
+      processor: "XEON-6248-Cascade-Lake"
+      cores_per_processor: 20
+      processor_count: 2
+      total_cores: 40
+      all_core_turbo_ghz: "2.9-3.0"
+      cpu_mark: 37846
+      ram_gb: 512
+      server_count: 33
+      external_count: 33
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "mxf-64x512"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 132
+      significant_upgrade:
+        profile: "mx2-96x768"
+        delta_vcpu: 16
+        delta_ram_gb: 256
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 169
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x768 (1:8) = 169%"
+  - source:
+      processor: "XEON-6248-Cascade-Lake"
+      cores_per_processor: 20
+      processor_count: 2
+      total_cores: 40
+      all_core_turbo_ghz: "2.9-3.0"
+      cpu_mark: 37846
+      ram_gb: 768
+      server_count: 565
+      external_count: 504
+      internal_count: 61
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mx2-96x768"
+        delta_vcpu: 16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 169
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 48x768 (1:16) = 109% and Flex 96x768 (1:8) as Sig Upgrade"
+  - source:
+      processor: "XEON-6248-Cascade-Lake"
+      cores_per_processor: 20
+      processor_count: 2
+      total_cores: 40
+      all_core_turbo_ghz: "2.9-3.0"
+      cpu_mark: 37846
+      ram_gb: 1536
+      server_count: 131
+      external_count: 120
+      internal_count: 11
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "vx3d-96x1536"
+        delta_vcpu: 16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 82712
+        relative_performance_percent: 219
+      bare_metal:
+        profile: "vx2d-metal-96x1536"
+        delta_vcpu: 16
+        delta_ram_gb: 0
+    customer_note: "Users of RAM more than 1TB should also consider IBM Power."
+    internal_note: "Upcoming profiles: Flex 96x1536 (1:16) = 169%"
+  - source:
+      processor: "XEON-6248-Cascade-Lake"
+      cores_per_processor: 20
+      processor_count: 2
+      total_cores: 40
+      all_core_turbo_ghz: "2.9-3.0"
+      cpu_mark: 37846
+      ram_gb: 1920
+      server_count: 36
+      external_count: 36
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "ux2d-72x2016"
+        delta_vcpu: -8
+        delta_ram_gb: 96
+        estimated_cpu_mark: 55705
+        relative_performance_percent: 147
+      significant_upgrade:
+        profile: "vx3d-128x2048"
+        delta_vcpu: 48
+        delta_ram_gb: 128
+        estimated_cpu_mark: 95026
+        relative_performance_percent: 251
+      bare_metal: null
+    customer_note: "Users of RAM more than 1TB should also consider IBM Power."
+    internal_note: "Upcoming profiles: Flex 128x2048 (1:16)"
+  - source:
+      processor: "XEON-6248-Cascade-Lake"
+      cores_per_processor: 20
+      processor_count: 4
+      total_cores: 80
+      all_core_turbo_ghz: "2.9-3.0"
+      cpu_mark: null
+      ram_gb: 384
+      server_count: 72
+      external_count: 35
+      internal_count: 37
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "bx2-96x384"
+        delta_vcpu: -64
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: null
+      upgrade:
+        profile: "bx2-128x512"
+        delta_vcpu: -32
+        delta_ram_gb: 128
+        estimated_cpu_mark: 72767
+        relative_performance_percent: null
+      significant_upgrade:
+        profile: "cx3d-176x440"
+        delta_vcpu: 16
+        delta_ram_gb: 56
+        estimated_cpu_mark: 105448
+        relative_performance_percent: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x384 (1:4) and Flex 128x512 (1:4)"
+  - source:
+      processor: "XEON-6248-Cascade-Lake"
+      cores_per_processor: 20
+      processor_count: 4
+      total_cores: 80
+      all_core_turbo_ghz: "2.9-3.0"
+      cpu_mark: null
+      ram_gb: 768
+      server_count: 46
+      external_count: 4
+      internal_count: 42
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "mx2-96x768"
+        delta_vcpu: -64
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: null
+      upgrade:
+        profile: "mx2-128x1024"
+        delta_vcpu: -32
+        delta_ram_gb: 256
+        estimated_cpu_mark: 72767
+        relative_performance_percent: null
+      significant_upgrade:
+        profile: "bx3d-176x880"
+        delta_vcpu: 16
+        delta_ram_gb: 112
+        estimated_cpu_mark: 105448
+        relative_performance_percent: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x768 (1:8) and Flex 128x1024 (1:8)"
+  - source:
+      processor: "XEON-6248-Cascade-Lake"
+      cores_per_processor: 20
+      processor_count: 4
+      total_cores: 80
+      all_core_turbo_ghz: "2.9-3.0"
+      cpu_mark: null
+      ram_gb: 1536
+      server_count: 19
+      external_count: 17
+      internal_count: 2
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "vx3d-96x1536"
+        delta_vcpu: -64
+        delta_ram_gb: 0
+        estimated_cpu_mark: 82712
+        relative_performance_percent: null
+      upgrade:
+        profile: "vx2d-144x2016"
+        delta_vcpu: -16
+        delta_ram_gb: 480
+        estimated_cpu_mark: 72314
+        relative_performance_percent: null
+      significant_upgrade:
+        profile: "mx3d-176x1760"
+        delta_vcpu: 16
+        delta_ram_gb: 224
+        estimated_cpu_mark: 105448
+        relative_performance_percent: null
+      bare_metal:
+        profile: "mx3d-metal-128x1024"
+        delta_vcpu: -32
+        delta_ram_gb: -512
+        estimated_cpu_mark: 95026
+        relative_performance_percent: null
+    customer_note: "Users of RAM more than 1TB should also consider IBM Power."
+    internal_note: "Upcoming profiles: Flex 96x1536 (1:16), Flex 128x2048 (1:16) and mx3-metal-128x1024"
+  - source:
+      processor: "XEON-6248-Cascade-Lake"
+      cores_per_processor: 20
+      processor_count: 4
+      total_cores: 80
+      all_core_turbo_ghz: "2.9-3.0"
+      cpu_mark: null
+      ram_gb: 3072
+      server_count: 2
+      external_count: 0
+      internal_count: 2
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "vx3d-176x2816"
+        delta_vcpu: 16
+        delta_ram_gb: -256
+        estimated_cpu_mark: 105448
+        relative_performance_percent: null
+      significant_upgrade: null
+      bare_metal:
+        profile: "ux3d-metal-128x3072"
+        delta_vcpu: -32
+        delta_ram_gb: 0
+    customer_note: "Users of RAM more than 1TB should also consider IBM Power. Recommended BM profile is not GA."
+    internal_note: null
+  - source:
+      processor: "XEON-6250-Cascade-Lake 3.9GHz"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "4.5"
+      cpu_mark: 35152
+      ram_gb: 32
+      server_count: 9
+      external_count: 8
+      internal_count: 1
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "cxf-32x64"
+        delta_vcpu: 0
+        delta_ram_gb: 32
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 84
+      upgrade:
+        profile: "cxf-48x96"
+        delta_vcpu: 16
+        delta_ram_gb: 64
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 117
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "High Frequency continuous need should be verified before using hx4a profile."
+    internal_note: "Upcoming profiles: hx4da 16 vCPU as equivalent"
+  - source:
+      processor: "XEON-6250-Cascade-Lake 3.9GHz"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "4.5"
+      cpu_mark: 35152
+      ram_gb: 64
+      server_count: 27
+      external_count: 23
+      internal_count: 4
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "cxf-32x64"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 84
+      upgrade:
+        profile: "cxf-48x96"
+        delta_vcpu: 16
+        delta_ram_gb: 32
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 117
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "High Frequency continuous need should be verified before using hx4a profile."
+    internal_note: "Upcoming profiles: hx4da 16 vCPU as equivalent"
+  - source:
+      processor: "XEON-6250-Cascade-Lake 3.9GHz"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "4.5"
+      cpu_mark: 35152
+      ram_gb: 96
+      server_count: 2
+      external_count: 2
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "bxf-32x128"
+        delta_vcpu: 0
+        delta_ram_gb: 32
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 84
+      upgrade:
+        profile: "cxf-48x96"
+        delta_vcpu: 16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 117
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "High Frequency continuous need should be verified before using hx4a profile."
+    internal_note: "Upcoming profiles: hx4da 16 vCPU as equivalent"
+  - source:
+      processor: "XEON-6250-Cascade-Lake 3.9GHz"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "4.5"
+      cpu_mark: 35152
+      ram_gb: 128
+      server_count: 81
+      external_count: 80
+      internal_count: 1
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "bxf-32x128"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 84
+      upgrade: null
+      significant_upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: 32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 143
+      bare_metal: null
+    customer_note: "High Frequency continuous need should be verified before using hx4a profile."
+    internal_note: "Upcoming profiles: hx4da 16 vCPU as equivalent"
+  - source:
+      processor: "XEON-6250-Cascade-Lake 3.9GHz"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "4.5"
+      cpu_mark: 35152
+      ram_gb: 192
+      server_count: 26
+      external_count: 26
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "bxf-48x192"
+        delta_vcpu: 16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 117
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "High Frequency continuous need should be verified before using hx4a profile."
+    internal_note: "Gap: no high freq matching profile"
+  - source:
+      processor: "XEON-6250-Cascade-Lake 3.9GHz"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "4.5"
+      cpu_mark: 35152
+      ram_gb: 384
+      server_count: 111
+      external_count: 66
+      internal_count: 45
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "mxf-48x384"
+        delta_vcpu: 16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 117
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "High Frequency continuous need should be verified before using hx4a profile."
+    internal_note: "Gap: no high freq matching profile"
+  - source:
+      processor: "XEON-6250-Cascade-Lake 3.9GHz"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "4.5"
+      cpu_mark: 35152
+      ram_gb: 768
+      server_count: 25
+      external_count: 7
+      internal_count: 18
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mx2-96x768"
+        delta_vcpu: 64
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 182
+      bare_metal: null
+    customer_note: "High Frequency continuous need should be verified before using hx4a profile."
+    internal_note: "Gap: no high freq matching profile; Upcoming profiles: Flex 48x768 (1:16) = 117%"
+  - source:
+      processor: "XEON-6250-Cascade-Lake 3.9GHz"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "4.5"
+      cpu_mark: 35152
+      ram_gb: 1536
+      server_count: 11
+      external_count: 3
+      internal_count: 8
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "vx3d-96x1536"
+        delta_vcpu: 64
+        delta_ram_gb: 0
+        estimated_cpu_mark: 82712
+        relative_performance_percent: 235
+      bare_metal: null
+    customer_note: "High Frequency continuous need should be verified before using hx4a profile."
+    internal_note: "Gap: no high freq matching profile; Upcoming profiles: Flex 96x1536 (1:16) = 182%"
+  - source:
+      processor: "XEON-6250-Cascade-Lake 3.9GHz"
+      cores_per_processor: 8
+      processor_count: 4
+      total_cores: 32
+      all_core_turbo_ghz: "4.5"
+      cpu_mark: null
+      ram_gb: 384
+      server_count: 9
+      external_count: 2
+      internal_count: 7
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "bx2-96x384"
+        delta_vcpu: 32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: null
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "High Frequency continuous need should be verified before using hx4a profile."
+    internal_note: "Gap: no high freq matching profile; Upcoming profiles: Flex 96x384 (1:4)"
+  - source:
+      processor: "XEON-6250-Cascade-Lake 3.9GHz"
+      cores_per_processor: 8
+      processor_count: 4
+      total_cores: 32
+      all_core_turbo_ghz: "4.5"
+      cpu_mark: null
+      ram_gb: 768
+      server_count: 1
+      external_count: 0
+      internal_count: 1
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "mx2-96x768"
+        delta_vcpu: 32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: null
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "High Frequency continuous need should be verified before using hx4a profile."
+    internal_note: "Gap: no high freq matching profile"
+  - source:
+      processor: "XEON-6416H-Sapphire-Rapids"
+      cores_per_processor: 18
+      processor_count: 2
+      total_cores: 36
+      all_core_turbo_ghz: "2.9"
+      cpu_mark: 71079
+      ram_gb: 256
+      server_count: 124
+      external_count: 62
+      internal_count: 62
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "bx3d-64x320"
+        delta_vcpu: -8
+        delta_ram_gb: 64
+        estimated_cpu_mark: 63432
+        relative_performance_percent: 89
+      upgrade: null
+      significant_upgrade: null
+      bare_metal:
+        profile: "bx3-metal-64x256"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63432
+        relative_performance_percent: 89
+    customer_note: null
+    internal_note: "Upcoming profiles: bx3-64x256"
+  - source:
+      processor: "XEON-6416H-Sapphire-Rapids"
+      cores_per_processor: 18
+      processor_count: 2
+      total_cores: 36
+      all_core_turbo_ghz: "2.9"
+      cpu_mark: 71079
+      ram_gb: 512
+      server_count: 290
+      external_count: 103
+      internal_count: 187
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "mx3d-64x640"
+        delta_vcpu: -8
+        delta_ram_gb: 128
+        estimated_cpu_mark: 63432
+        relative_performance_percent: 89
+      upgrade: null
+      significant_upgrade: null
+      bare_metal:
+        profile: "mx3-metal-64x512"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63432
+        relative_performance_percent: 89
+    customer_note: null
+    internal_note: "Upcoming profiles: mx3-64x512"
+  - source:
+      processor: "XEON-6416H-Sapphire-Rapids"
+      cores_per_processor: 18
+      processor_count: 2
+      total_cores: 36
+      all_core_turbo_ghz: "2.9"
+      cpu_mark: 71079
+      ram_gb: 1024
+      server_count: 114
+      external_count: 73
+      internal_count: 41
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "vx3d-64x1024"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63432
+        relative_performance_percent: 89
+      upgrade: null
+      significant_upgrade: null
+      bare_metal:
+        profile: "mx3d-metal-96x1024"
+        delta_vcpu: 24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 82712
+        relative_performance_percent: 116
+    customer_note: null
+    internal_note: "Gap: diskless vx3-64x1024 (1:16); Upcoming profiles: mx3-metal-96x1024"
+  - source:
+      processor: "XEON-6434H-Sapphire-Rapids"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "4.0999999999999996"
+      cpu_mark: 46362
+      ram_gb: 256
+      server_count: 92
+      external_count: 76
+      internal_count: 16
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "mx3d-32x320"
+        delta_vcpu: 0
+        delta_ram_gb: 64
+        estimated_cpu_mark: 39724
+        relative_performance_percent: 86
+      upgrade: null
+      significant_upgrade: null
+      bare_metal:
+        profile: "bx3-metal-48x256"
+        delta_vcpu: 16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 54069
+        relative_performance_percent: 117
+    customer_note: null
+    internal_note: "Upcoming profiles: mx3-32x256"
+  - source:
+      processor: "XEON-6434H-Sapphire-Rapids"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "4.0999999999999996"
+      cpu_mark: 46362
+      ram_gb: 512
+      server_count: 195
+      external_count: 167
+      internal_count: 28
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "vx3d-32x512"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 39724
+        relative_performance_percent: 86
+      upgrade: null
+      significant_upgrade: null
+      bare_metal:
+        profile: "mx3-metal-48x512"
+        delta_vcpu: 16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 54069
+        relative_performance_percent: 117
+    customer_note: null
+    internal_note: "Gap: diskless vx3-32x512 (1:16)"
+  - source:
+      processor: "XEON-6434H-Sapphire-Rapids"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "4.0999999999999996"
+      cpu_mark: 46362
+      ram_gb: 1024
+      server_count: 10
+      external_count: 10
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "vx3d-64x1024"
+        delta_vcpu: 32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63432
+        relative_performance_percent: 137
+      significant_upgrade: null
+      bare_metal:
+        profile: "mx3d-metal-96x1024"
+        delta_vcpu: 64
+        delta_ram_gb: 0
+        estimated_cpu_mark: 82712
+        relative_performance_percent: 178
+    customer_note: null
+    internal_note: "Gap: diskless vx3-64x1024 (1:16); Upcoming profiles: mx3-metal-96x1024"
+  - source:
+      processor: "XEON-6434H-Sapphire-Rapids"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "4.0999999999999996"
+      cpu_mark: 46362
+      ram_gb: 2048
+      server_count: 5
+      external_count: 5
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "vx3d-128x2048"
+        delta_vcpu: 96
+        delta_ram_gb: 0
+        estimated_cpu_mark: 95026
+        relative_performance_percent: 205
+      bare_metal:
+        profile: "ux3-metal-96x2048"
+        delta_vcpu: 64
+        delta_ram_gb: 0
+    customer_note: "Users of RAM more than 1TB should also consider IBM Power. Recommended BM profile is not GA."
+    internal_note: "Upcoming profiles: Flex 128x2048 (1:16)"
+  - source:
+      processor: "XEON-8260-Cascade-Lake"
+      cores_per_processor: 24
+      processor_count: 2
+      total_cores: 48
+      all_core_turbo_ghz: "3"
+      cpu_mark: 57444
+      ram_gb: 32
+      server_count: 34
+      external_count: 13
+      internal_count: 21
+    recommendations:
+      equivalent: null
+      significant_downsize:
+        profile: "cxf-32x64"
+        delta_vcpu: -64
+        delta_ram_gb: 32
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 51
+      downsize:
+        profile: "cxf-48x96"
+        delta_vcpu: -48
+        delta_ram_gb: 64
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 72
+      upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: -32
+        delta_ram_gb: 96
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 87
+      significant_upgrade:
+        profile: "cx2-96x192"
+        delta_vcpu: 0
+        delta_ram_gb: 160
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 111
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x192 (1:2)"
+  - source:
+      processor: "XEON-8260-Cascade-Lake"
+      cores_per_processor: 24
+      processor_count: 2
+      total_cores: 48
+      all_core_turbo_ghz: "3"
+      cpu_mark: 57444
+      ram_gb: 64
+      server_count: 404
+      external_count: 226
+      internal_count: 178
+    recommendations:
+      equivalent: null
+      significant_downsize:
+        profile: "cxf-32x64"
+        delta_vcpu: -64
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 51
+      downsize:
+        profile: "cxf-48x96"
+        delta_vcpu: -48
+        delta_ram_gb: 32
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 72
+      upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: -32
+        delta_ram_gb: 64
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 87
+      significant_upgrade:
+        profile: "cx2-96x192"
+        delta_vcpu: 0
+        delta_ram_gb: 128
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 111
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x192 (1:2)"
+  - source:
+      processor: "XEON-8260-Cascade-Lake"
+      cores_per_processor: 24
+      processor_count: 2
+      total_cores: 48
+      all_core_turbo_ghz: "3"
+      cpu_mark: 57444
+      ram_gb: 96
+      server_count: 274
+      external_count: 20
+      internal_count: 254
+    recommendations:
+      equivalent: null
+      significant_downsize:
+        profile: "cxf-48x96"
+        delta_vcpu: -48
+        delta_ram_gb: 0
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 72
+      downsize:
+        profile: "cxf-64x128"
+        delta_vcpu: -32
+        delta_ram_gb: 32
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 87
+      upgrade:
+        profile: "cx2-96x192"
+        delta_vcpu: 0
+        delta_ram_gb: 96
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 111
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "Gap: Flex 96x96 (1:1) can save 2x RAM"
+  - source:
+      processor: "XEON-8260-Cascade-Lake"
+      cores_per_processor: 24
+      processor_count: 2
+      total_cores: 48
+      all_core_turbo_ghz: "3"
+      cpu_mark: 57444
+      ram_gb: 128
+      server_count: 386
+      external_count: 114
+      internal_count: 272
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "cxf-64x128"
+        delta_vcpu: -32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 87
+      upgrade:
+        profile: "cx2-96x192"
+        delta_vcpu: 0
+        delta_ram_gb: 64
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 111
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x192 (1:2)"
+  - source:
+      processor: "XEON-8260-Cascade-Lake"
+      cores_per_processor: 24
+      processor_count: 2
+      total_cores: 48
+      all_core_turbo_ghz: "3"
+      cpu_mark: 57444
+      ram_gb: 192
+      server_count: 279
+      external_count: 271
+      internal_count: 8
+    recommendations:
+      equivalent:
+        profile: "cx2-96x192"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 111
+      significant_downsize:
+        profile: "bxf-48x192"
+        delta_vcpu: -48
+        delta_ram_gb: 0
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 72
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal:
+        profile: "cx2-metal-96x192"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 111
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x192 (1:2)"
+  - source:
+      processor: "XEON-8260-Cascade-Lake"
+      cores_per_processor: 24
+      processor_count: 2
+      total_cores: 48
+      all_core_turbo_ghz: "3"
+      cpu_mark: 57444
+      ram_gb: 256
+      server_count: 5
+      external_count: 1
+      internal_count: 4
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "bxf-64x256"
+        delta_vcpu: -32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 87
+      upgrade:
+        profile: "bx2-96x384"
+        delta_vcpu: 0
+        delta_ram_gb: 128
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 111
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x384 (1:4)"
+  - source:
+      processor: "XEON-8260-Cascade-Lake"
+      cores_per_processor: 24
+      processor_count: 2
+      total_cores: 48
+      all_core_turbo_ghz: "3"
+      cpu_mark: 57444
+      ram_gb: 384
+      server_count: 738
+      external_count: 611
+      internal_count: 127
+    recommendations:
+      equivalent:
+        profile: "bx2-96x384"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 111
+      significant_downsize:
+        profile: "mxf-48x384"
+        delta_vcpu: -48
+        delta_ram_gb: 0
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 72
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal:
+        profile: "bx2-metal-96x384"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 111
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x384 (1:4)"
+  - source:
+      processor: "XEON-8260-Cascade-Lake"
+      cores_per_processor: 24
+      processor_count: 2
+      total_cores: 48
+      all_core_turbo_ghz: "3"
+      cpu_mark: 57444
+      ram_gb: 736
+      server_count: 1
+      external_count: 1
+      internal_count: 0
+    recommendations:
+      equivalent:
+        profile: "mx2-96x768"
+        delta_vcpu: 0
+        delta_ram_gb: 32
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 111
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal:
+        profile: "mx2-metal-96x768"
+        delta_vcpu: 0
+        delta_ram_gb: 32
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 111
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x768 (1:8) = 111%"
+  - source:
+      processor: "XEON-8260-Cascade-Lake"
+      cores_per_processor: 24
+      processor_count: 2
+      total_cores: 48
+      all_core_turbo_ghz: "3"
+      cpu_mark: 57444
+      ram_gb: 768
+      server_count: 1401
+      external_count: 1068
+      internal_count: 333
+    recommendations:
+      equivalent:
+        profile: "mx2-96x768"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 111
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal:
+        profile: "mx2-metal-96x768"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 111
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x768 (1:8)"
+  - source:
+      processor: "XEON-8260-Cascade-Lake"
+      cores_per_processor: 24
+      processor_count: 2
+      total_cores: 48
+      all_core_turbo_ghz: "3"
+      cpu_mark: 57444
+      ram_gb: 1472
+      server_count: 1
+      external_count: 0
+      internal_count: 1
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "vx3d-96x1536"
+        delta_vcpu: 0
+        delta_ram_gb: 64
+        estimated_cpu_mark: 82712
+        relative_performance_percent: 144
+      bare_metal:
+        profile: "vx2d-metal-96x1536"
+        delta_vcpu: 0
+        delta_ram_gb: 64
+    customer_note: "Users of RAM more than 1TB should also consider IBM Power."
+    internal_note: "Upcoming profiles: Flex 96x1536 (1:16) = 111%"
+  - source:
+      processor: "XEON-8260-Cascade-Lake"
+      cores_per_processor: 24
+      processor_count: 2
+      total_cores: 48
+      all_core_turbo_ghz: "3"
+      cpu_mark: 57444
+      ram_gb: 1536
+      server_count: 576
+      external_count: 242
+      internal_count: 334
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "vx3d-96x1536"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 82712
+        relative_performance_percent: 144
+      significant_upgrade: null
+      bare_metal:
+        profile: "vx2d-metal-96x1536"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+    customer_note: "Users of RAM more than 1TB should also consider IBM Power."
+    internal_note: "Upcoming profiles: Flex 96x1536 (1:16) = 111%"
+  - source:
+      processor: "XEON-8260-Cascade-Lake"
+      cores_per_processor: 24
+      processor_count: 2
+      total_cores: 48
+      all_core_turbo_ghz: "3"
+      cpu_mark: 57444
+      ram_gb: 1920
+      server_count: 61
+      external_count: 61
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "ux2d-72x2016"
+        delta_vcpu: -24
+        delta_ram_gb: 96
+        estimated_cpu_mark: 55705
+        relative_performance_percent: 97
+      upgrade: null
+      significant_upgrade:
+        profile: "vx3d-128x2048"
+        delta_vcpu: 32
+        delta_ram_gb: 128
+        estimated_cpu_mark: 95026
+        relative_performance_percent: 165
+      bare_metal: null
+    customer_note: "Users of RAM more than 1TB should also consider IBM Power."
+    internal_note: "Upcoming profiles: Flex 128x2048 (1:16)"
+  - source:
+      processor: "XEON-8260-Cascade-Lake"
+      cores_per_processor: 24
+      processor_count: 4
+      total_cores: 96
+      all_core_turbo_ghz: "3"
+      cpu_mark: 88385
+      ram_gb: 384
+      server_count: 89
+      external_count: 79
+      internal_count: 10
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "cx3d-176x440"
+        delta_vcpu: -16
+        delta_ram_gb: 56
+        estimated_cpu_mark: 105448
+        relative_performance_percent: 119
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: cx3-176x352"
+  - source:
+      processor: "XEON-8260-Cascade-Lake"
+      cores_per_processor: 24
+      processor_count: 4
+      total_cores: 96
+      all_core_turbo_ghz: "3"
+      cpu_mark: 88385
+      ram_gb: 768
+      server_count: 42
+      external_count: 28
+      internal_count: 14
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "bx3d-176x880"
+        delta_vcpu: -16
+        delta_ram_gb: 112
+        estimated_cpu_mark: 105448
+        relative_performance_percent: 119
+      bare_metal:
+        profile: "bx3d-metal-192x1024"
+        delta_vcpu: 0
+        delta_ram_gb: 256
+    customer_note: null
+    internal_note: "Upcoming profiles: bx3-metal-192x1024"
+  - source:
+      processor: "XEON-8260-Cascade-Lake"
+      cores_per_processor: 24
+      processor_count: 4
+      total_cores: 96
+      all_core_turbo_ghz: "3"
+      cpu_mark: 88385
+      ram_gb: 1536
+      server_count: 79
+      external_count: 31
+      internal_count: 48
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mx3d-176x1760"
+        delta_vcpu: -16
+        delta_ram_gb: 224
+        estimated_cpu_mark: 105448
+        relative_performance_percent: 119
+      bare_metal:
+        profile: "bx3d-metal-192x1024"
+        delta_vcpu: 0
+        delta_ram_gb: -512
+    customer_note: "Users of RAM more than 1TB should also consider IBM Power."
+    internal_note: "Upcoming profiles: bx3-metal-192x1024"
+  - source:
+      processor: "XEON-8260-Cascade-Lake"
+      cores_per_processor: 24
+      processor_count: 4
+      total_cores: 96
+      all_core_turbo_ghz: "3"
+      cpu_mark: 88385
+      ram_gb: 2944
+      server_count: 1
+      external_count: 0
+      internal_count: 1
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "vx3d-176x2816"
+        delta_vcpu: -16
+        delta_ram_gb: -128
+        estimated_cpu_mark: 105448
+        relative_performance_percent: 119
+      significant_upgrade: null
+      bare_metal:
+        profile: "vx3d-metal-192x3072"
+        delta_vcpu: 0
+        delta_ram_gb: 128
+    customer_note: "Users of RAM more than 1TB should also consider IBM Power. Recommended BM profile is not GA."
+    internal_note: null
+  - source:
+      processor: "XEON-8260-Cascade-Lake"
+      cores_per_processor: 24
+      processor_count: 4
+      total_cores: 96
+      all_core_turbo_ghz: "3"
+      cpu_mark: 88385
+      ram_gb: 3072
+      server_count: 232
+      external_count: 14
+      internal_count: 218
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "vx3d-176x2816"
+        delta_vcpu: -16
+        delta_ram_gb: -256
+        estimated_cpu_mark: 105448
+        relative_performance_percent: 119
+      significant_upgrade: null
+      bare_metal:
+        profile: "vx3d-metal-192x3072"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+    customer_note: "Users of RAM more than 1TB should also consider IBM Power. Recommended BM profile is not GA."
+    internal_note: null
+  - source:
+      processor: "XEON-8280L-Cascade-Lake"
+      cores_per_processor: 28
+      processor_count: 2
+      total_cores: 56
+      all_core_turbo_ghz: "3.3-3.4"
+      cpu_mark: 64076
+      ram_gb: 1536
+      server_count: 55
+      external_count: 55
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "SAP users should consider moving to IBM Power."
+    internal_note: null
+  - source:
+      processor: "XEON-8280L-Cascade-Lake"
+      cores_per_processor: 28
+      processor_count: 2
+      total_cores: 56
+      all_core_turbo_ghz: "3.3-3.4"
+      cpu_mark: 64076
+      ram_gb: 3072
+      server_count: 18
+      external_count: 16
+      internal_count: 2
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "SAP users should consider moving to IBM Power."
+    internal_note: null
+  - source:
+      processor: "XEON-8280L-Cascade-Lake"
+      cores_per_processor: 28
+      processor_count: 4
+      total_cores: 112
+      all_core_turbo_ghz: "3.3-3.4"
+      cpu_mark: 62558
+      ram_gb: 3072
+      server_count: 12
+      external_count: 12
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "SAP users should consider moving to IBM Power."
+    internal_note: null
+  - source:
+      processor: "XEON-8280L-Cascade-Lake"
+      cores_per_processor: 28
+      processor_count: 4
+      total_cores: 112
+      all_core_turbo_ghz: "3.3-3.4"
+      cpu_mark: 62558
+      ram_gb: 6144
+      server_count: 46
+      external_count: 43
+      internal_count: 3
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "SAP users should consider moving to IBM Power."
+    internal_note: null
+  - source:
+      processor: "XEON-8280L-Cascade-Lake"
+      cores_per_processor: 28
+      processor_count: 8
+      total_cores: 224
+      all_core_turbo_ghz: "3.3-3.4"
+      cpu_mark: null
+      ram_gb: 6144
+      server_count: 8
+      external_count: 8
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "SAP users should consider moving to IBM Power."
+    internal_note: null
+  - source:
+      processor: "XEON-8280L-Cascade-Lake"
+      cores_per_processor: 28
+      processor_count: 8
+      total_cores: 224
+      all_core_turbo_ghz: "3.3-3.4"
+      cpu_mark: null
+      ram_gb: 12288
+      server_count: 5
+      external_count: 5
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "SAP users should consider moving to IBM Power."
+    internal_note: null
+  - source:
+      processor: "XEON-8280M-Cascade-Lake"
+      cores_per_processor: 28
+      processor_count: 2
+      total_cores: 56
+      all_core_turbo_ghz: "3.3-3.4"
+      cpu_mark: 52021
+      ram_gb: 1536
+      server_count: 14
+      external_count: 14
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "SAP users should consider moving to IBM Power."
+    internal_note: null
+  - source:
+      processor: "XEON-8280M-Cascade-Lake"
+      cores_per_processor: 28
+      processor_count: 2
+      total_cores: 56
+      all_core_turbo_ghz: "3.3-3.4"
+      cpu_mark: 52021
+      ram_gb: 3072
+      server_count: 9
+      external_count: 8
+      internal_count: 1
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "SAP users should consider moving to IBM Power."
+    internal_note: null
+  - source:
+      processor: "XEON-8280M-Cascade-Lake"
+      cores_per_processor: 28
+      processor_count: 4
+      total_cores: 112
+      all_core_turbo_ghz: "3.3-3.4"
+      cpu_mark: null
+      ram_gb: 3072
+      server_count: 1
+      external_count: 1
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "SAP users should consider moving to IBM Power."
+    internal_note: null
+  - source:
+      processor: "XEON-8280M-Cascade-Lake"
+      cores_per_processor: 28
+      processor_count: 4
+      total_cores: 112
+      all_core_turbo_ghz: "3.3-3.4"
+      cpu_mark: null
+      ram_gb: 6144
+      server_count: 8
+      external_count: 8
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "SAP users should consider moving to IBM Power."
+    internal_note: null
+  - source:
+      processor: "XEON-8474C-Sapphire-Rapids"
+      cores_per_processor: 48
+      processor_count: 2
+      total_cores: 96
+      all_core_turbo_ghz: "2.8-3.0"
+      cpu_mark: 109946
+      ram_gb: 64
+      server_count: 16
+      external_count: 16
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "INVALID"
+  - source:
+      processor: "XEON-8474C-Sapphire-Rapids"
+      cores_per_processor: 48
+      processor_count: 2
+      total_cores: 96
+      all_core_turbo_ghz: "2.8-3.0"
+      cpu_mark: 109946
+      ram_gb: 256
+      server_count: 166
+      external_count: 103
+      internal_count: 63
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "cx3d-176x440"
+        delta_vcpu: -16
+        delta_ram_gb: 184
+        estimated_cpu_mark: 105448
+        relative_performance_percent: 96
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: cx3-176x352"
+  - source:
+      processor: "XEON-8474C-Sapphire-Rapids"
+      cores_per_processor: 48
+      processor_count: 2
+      total_cores: 96
+      all_core_turbo_ghz: "2.8-3.0"
+      cpu_mark: 109946
+      ram_gb: 512
+      server_count: 472
+      external_count: 218
+      internal_count: 254
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "cx3d-176x440"
+        delta_vcpu: -16
+        delta_ram_gb: -72
+        estimated_cpu_mark: 105448
+        relative_performance_percent: 96
+      upgrade:
+        profile: "bx3d-176x880"
+        delta_vcpu: -16
+        delta_ram_gb: 368
+        estimated_cpu_mark: 105448
+        relative_performance_percent: 96
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: bx3-176x704"
+  - source:
+      processor: "XEON-8474C-Sapphire-Rapids"
+      cores_per_processor: 48
+      processor_count: 2
+      total_cores: 96
+      all_core_turbo_ghz: "2.8-3.0"
+      cpu_mark: 109946
+      ram_gb: 1024
+      server_count: 125
+      external_count: 29
+      internal_count: 96
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "bx3d-176x880"
+        delta_vcpu: -16
+        delta_ram_gb: -144
+        estimated_cpu_mark: 105448
+        relative_performance_percent: 96
+      upgrade:
+        profile: "mx3d-176x1760"
+        delta_vcpu: -16
+        delta_ram_gb: 736
+        estimated_cpu_mark: 105448
+        relative_performance_percent: 96
+      significant_upgrade: null
+      bare_metal:
+        profile: "bx3d-metal-192x1024"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+    customer_note: null
+    internal_note: "Upcoming profiles: mx3-176x1408 and bx3-metal-192x1024"
+  - source:
+      processor: "XEON-8474C-Sapphire-Rapids"
+      cores_per_processor: 48
+      processor_count: 2
+      total_cores: 96
+      all_core_turbo_ghz: "2.8-3.0"
+      cpu_mark: 109946
+      ram_gb: 2048
+      server_count: 278
+      external_count: 81
+      internal_count: 197
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "mx3d-176x1760"
+        delta_vcpu: -16
+        delta_ram_gb: -288
+        estimated_cpu_mark: 105448
+        relative_performance_percent: 96
+      upgrade:
+        profile: "vx3d-176x2816"
+        delta_vcpu: -16
+        delta_ram_gb: 768
+        estimated_cpu_mark: 105448
+        relative_performance_percent: 96
+      significant_upgrade: null
+      bare_metal:
+        profile: "mx3d-metal-192x2048"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 105448
+        relative_performance_percent: 96
+    customer_note: null
+    internal_note: "Gap: diskless vx3-176x2816 (1:16); Upcoming profiles: mx3-metal-192x2048"
+  - source:
+      processor: "XEON-8474C-Sapphire-Rapids"
+      cores_per_processor: 48
+      processor_count: 2
+      total_cores: 96
+      all_core_turbo_ghz: "2.8-3.0"
+      cpu_mark: 109946
+      ram_gb: 4096
+      server_count: 28
+      external_count: 11
+      internal_count: 17
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal:
+        profile: "ux3d-metal-192x4096"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+    customer_note: "Users of RAM more than 1TB should also consider IBM Power. Recommended BM profile is not GA."
+    internal_note: null
+  - source:
+      processor: "XEON-E-2174G-QuadCore-CoffeeLake"
+      cores_per_processor: 4
+      processor_count: 1
+      total_cores: 4
+      all_core_turbo_ghz: "4.3"
+      cpu_mark: 10312
+      ram_gb: 16
+      server_count: 437
+      external_count: 335
+      internal_count: 102
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "cxf-8x16"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 88
+      upgrade:
+        profile: "cx3d-8x20"
+        delta_vcpu: 0
+        delta_ram_gb: 4
+        estimated_cpu_mark: 11974
+        relative_performance_percent: 116
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "High Frequency continuous need should be verified before using hx4a profile."
+    internal_note: "Upcoming profiles: cx3-8x16 and hx4da 8 vCPU as Sig Upgrade"
+  - source:
+      processor: "XEON-E-2174G-QuadCore-CoffeeLake"
+      cores_per_processor: 4
+      processor_count: 1
+      total_cores: 4
+      all_core_turbo_ghz: "4.3"
+      cpu_mark: 10312
+      ram_gb: 32
+      server_count: 3583
+      external_count: 2860
+      internal_count: 723
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "bxf-8x32"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 88
+      upgrade:
+        profile: "bx3d-8x40"
+        delta_vcpu: 0
+        delta_ram_gb: 8
+        estimated_cpu_mark: 11974
+        relative_performance_percent: 116
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "High Frequency continuous need should be verified before using hx4a profile."
+    internal_note: "Upcoming profiles: bx3-8x32 and hx4a 8 vCPU as Sig Upgrade"
+  - source:
+      processor: "XEON-E-2174G-QuadCore-CoffeeLake"
+      cores_per_processor: 4
+      processor_count: 1
+      total_cores: 4
+      all_core_turbo_ghz: "4.3"
+      cpu_mark: 10312
+      ram_gb: 64
+      server_count: 1988
+      external_count: 1816
+      internal_count: 172
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "mxf-8x64"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 88
+      upgrade:
+        profile: "mx3d-8x80"
+        delta_vcpu: 0
+        delta_ram_gb: 16
+        estimated_cpu_mark: 11974
+        relative_performance_percent: 116
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "High Frequency continuous need should be verified before using hx4a profile."
+    internal_note: "Upcoming profiles: mx3-8x64 and hx4a 8 vCPU as Sig Upgrade"
+  - source:
+      processor: "XEON-E-2174G-QuadCore-CoffeeLake"
+      cores_per_processor: 4
+      processor_count: 1
+      total_cores: 4
+      all_core_turbo_ghz: "4.3"
+      cpu_mark: 10312
+      ram_gb: 128
+      server_count: 88
+      external_count: 71
+      internal_count: 17
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "vx3d-8x128"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 11974
+        relative_performance_percent: 116
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "High Frequency continuous need should be verified before using hx4a profile."
+    internal_note: "Gap: diskless vx3-8x128 (1:16); Upcoming profiles: Flex 8x128 (1:16) and hx4a 8 vCPU as Sig Upgrade"
+  - source:
+      processor: "XEON-E3-1270-V2-QuadCore-IvyBridge"
+      cores_per_processor: 4
+      processor_count: 1
+      total_cores: 4
+      all_core_turbo_ghz: "3.7-3.8"
+      cpu_mark: 6498
+      ram_gb: 4
+      server_count: 3
+      external_count: 3
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "cxf-8x16"
+        delta_vcpu: 0
+        delta_ram_gb: 12
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 140
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS"
+  - source:
+      processor: "XEON-E3-1270-V2-QuadCore-IvyBridge"
+      cores_per_processor: 4
+      processor_count: 1
+      total_cores: 4
+      all_core_turbo_ghz: "3.7-3.8"
+      cpu_mark: 6498
+      ram_gb: 8
+      server_count: 1
+      external_count: 1
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize:
+        profile: "cxf-4x8"
+        delta_vcpu: -4
+        delta_ram_gb: 0
+        estimated_cpu_mark: 4668
+        relative_performance_percent: 72
+      downsize: null
+      upgrade:
+        profile: "cxf-8x16"
+        delta_vcpu: 0
+        delta_ram_gb: 8
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 140
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS; Gap: Flex 8x8 (1:1) can save 2x RAM"
+  - source:
+      processor: "XEON-E3-1270-V2-QuadCore-IvyBridge"
+      cores_per_processor: 4
+      processor_count: 1
+      total_cores: 4
+      all_core_turbo_ghz: "3.7-3.8"
+      cpu_mark: 6498
+      ram_gb: 16
+      server_count: 1
+      external_count: 1
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "cxf-8x16"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 140
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS"
+  - source:
+      processor: "XEON-E3-1270-V3-Haswell"
+      cores_per_processor: 4
+      processor_count: 1
+      total_cores: 4
+      all_core_turbo_ghz: "3.7-3.8"
+      cpu_mark: 7232
+      ram_gb: 8
+      server_count: 433
+      external_count: 391
+      internal_count: 42
+    recommendations:
+      equivalent: null
+      significant_downsize:
+        profile: "cxf-4x8"
+        delta_vcpu: -4
+        delta_ram_gb: 0
+        estimated_cpu_mark: 4668
+        relative_performance_percent: 65
+      downsize: null
+      upgrade:
+        profile: "cxf-8x16"
+        delta_vcpu: 0
+        delta_ram_gb: 8
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 126
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS; Gap: Flex 8x8 (1:1) can save 2x RAM"
+  - source:
+      processor: "XEON-E3-1270-V3-Haswell"
+      cores_per_processor: 4
+      processor_count: 1
+      total_cores: 4
+      all_core_turbo_ghz: "3.7-3.8"
+      cpu_mark: 7232
+      ram_gb: 16
+      server_count: 176
+      external_count: 157
+      internal_count: 19
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "cxf-8x16"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 126
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS"
+  - source:
+      processor: "XEON-E3-1270-V3-Haswell"
+      cores_per_processor: 4
+      processor_count: 1
+      total_cores: 4
+      all_core_turbo_ghz: "3.7-3.8"
+      cpu_mark: 7232
+      ram_gb: 32
+      server_count: 178
+      external_count: 149
+      internal_count: 29
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "bxf-8x32"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 126
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS"
+  - source:
+      processor: "XEON-E3-1270-V3-QuadCore-Haswell"
+      cores_per_processor: 4
+      processor_count: 1
+      total_cores: 4
+      all_core_turbo_ghz: "3.7-3.8"
+      cpu_mark: 7232
+      ram_gb: 8
+      server_count: 7
+      external_count: 7
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize:
+        profile: "cxf-4x8"
+        delta_vcpu: -4
+        delta_ram_gb: 0
+        estimated_cpu_mark: 4668
+        relative_performance_percent: 65
+      downsize: null
+      upgrade:
+        profile: "cxf-8x16"
+        delta_vcpu: 0
+        delta_ram_gb: 8
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 126
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS; Gap: Flex 8x8 (1:1) can save 2x RAM"
+  - source:
+      processor: "XEON-E3-1270-V3-QuadCore-Haswell"
+      cores_per_processor: 4
+      processor_count: 1
+      total_cores: 4
+      all_core_turbo_ghz: "3.7-3.8"
+      cpu_mark: 7232
+      ram_gb: 16
+      server_count: 2
+      external_count: 2
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "cxf-8x16"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 126
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS"
+  - source:
+      processor: "XEON-E3-1270-V6-QuadCore-KabyLake"
+      cores_per_processor: 4
+      processor_count: 1
+      total_cores: 4
+      all_core_turbo_ghz: "4.0999999999999996"
+      cpu_mark: 8961
+      ram_gb: 16
+      server_count: 676
+      external_count: 557
+      internal_count: 119
+    recommendations:
+      equivalent:
+        profile: "cxf-8x16"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 102
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS"
+  - source:
+      processor: "XEON-E3-1270-V6-QuadCore-KabyLake"
+      cores_per_processor: 4
+      processor_count: 1
+      total_cores: 4
+      all_core_turbo_ghz: "4.0999999999999996"
+      cpu_mark: 8961
+      ram_gb: 32
+      server_count: 333
+      external_count: 285
+      internal_count: 48
+    recommendations:
+      equivalent:
+        profile: "bxf-8x32"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 102
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS"
+  - source:
+      processor: "XEON-E3-1270-V6-QuadCore-KabyLake"
+      cores_per_processor: 4
+      processor_count: 1
+      total_cores: 4
+      all_core_turbo_ghz: "4.0999999999999996"
+      cpu_mark: 8961
+      ram_gb: 64
+      server_count: 84
+      external_count: 63
+      internal_count: 21
+    recommendations:
+      equivalent:
+        profile: "mxf-8x64"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 102
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS"
+  - source:
+      processor: "XEON-E5-2620-HexCore-SandyBridge"
+      cores_per_processor: 6
+      processor_count: 1
+      total_cores: 6
+      all_core_turbo_ghz: "2.2999999999999998"
+      cpu_mark: 5330
+      ram_gb: 16
+      server_count: 1
+      external_count: 1
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "bxf-4x16"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 4668
+        relative_performance_percent: 88
+      upgrade:
+        profile: "cxf-8x16"
+        delta_vcpu: -4
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 171
+      significant_upgrade:
+        profile: "cxf-16x32"
+        delta_vcpu: 4
+        delta_ram_gb: 16
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 323
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2620-HexCore-SandyBridge"
+      cores_per_processor: 6
+      processor_count: 2
+      total_cores: 12
+      all_core_turbo_ghz: "2.2999999999999998"
+      cpu_mark: 9778
+      ram_gb: 32
+      server_count: 3
+      external_count: 3
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "bxf-8x32"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 93
+      upgrade:
+        profile: "cxf-16x32"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 176
+      significant_upgrade:
+        profile: "cxf-24x48"
+        delta_vcpu: 0
+        delta_ram_gb: 16
+        estimated_cpu_mark: 23557
+        relative_performance_percent: 241
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2620-HexCore-SandyBridge"
+      cores_per_processor: 6
+      processor_count: 2
+      total_cores: 12
+      all_core_turbo_ghz: "2.2999999999999998"
+      cpu_mark: 9778
+      ram_gb: 64
+      server_count: 1
+      external_count: 1
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "mxf-8x64"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 93
+      upgrade:
+        profile: "bxf-16x64"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 176
+      significant_upgrade:
+        profile: "cxf-32x64"
+        delta_vcpu: 8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 302
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2620-V2-HexCore-IvyBridge"
+      cores_per_processor: 6
+      processor_count: 1
+      total_cores: 6
+      all_core_turbo_ghz: "2.4"
+      cpu_mark: 6231
+      ram_gb: 16
+      server_count: 2
+      external_count: 2
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "cxf-8x16"
+        delta_vcpu: -4
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 146
+      significant_upgrade:
+        profile: "cxf-16x32"
+        delta_vcpu: 4
+        delta_ram_gb: 16
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 276
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2620-V2-HexCore-IvyBridge"
+      cores_per_processor: 6
+      processor_count: 2
+      total_cores: 12
+      all_core_turbo_ghz: "2.4"
+      cpu_mark: 10947
+      ram_gb: 32
+      server_count: 14
+      external_count: 14
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "bxf-8x32"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 83
+      upgrade:
+        profile: "cxf-16x32"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 157
+      significant_upgrade:
+        profile: "cxf-24x48"
+        delta_vcpu: 0
+        delta_ram_gb: 16
+        estimated_cpu_mark: 23557
+        relative_performance_percent: 215
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2620-V2-HexCore-IvyBridge"
+      cores_per_processor: 6
+      processor_count: 2
+      total_cores: 12
+      all_core_turbo_ghz: "2.4"
+      cpu_mark: 10947
+      ram_gb: 64
+      server_count: 1
+      external_count: 1
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "mxf-8x64"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 83
+      upgrade:
+        profile: "bxf-16x64"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 157
+      significant_upgrade:
+        profile: "cxf-32x64"
+        delta_vcpu: 8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 269
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2620-V2-HexCore-IvyBridge"
+      cores_per_processor: 6
+      processor_count: 2
+      total_cores: 12
+      all_core_turbo_ghz: "2.4"
+      cpu_mark: 10947
+      ram_gb: 128
+      server_count: 2
+      external_count: 2
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "mxf-16x128"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 157
+      significant_upgrade:
+        profile: "bxf-32x128"
+        delta_vcpu: 8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 269
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 8x128 (1:16) = 83%"
+  - source:
+      processor: "XEON-E5-2620-V3-Haswell"
+      cores_per_processor: 6
+      processor_count: 1
+      total_cores: 6
+      all_core_turbo_ghz: "2.6"
+      cpu_mark: 7764
+      ram_gb: 32
+      server_count: 1
+      external_count: 0
+      internal_count: 1
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "bxf-8x32"
+        delta_vcpu: -4
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 117
+      significant_upgrade:
+        profile: "cxf-16x32"
+        delta_vcpu: 4
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 222
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2620-V3-Haswell"
+      cores_per_processor: 6
+      processor_count: 2
+      total_cores: 12
+      all_core_turbo_ghz: "2.6"
+      cpu_mark: 13062
+      ram_gb: 64
+      server_count: 199
+      external_count: 97
+      internal_count: 102
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "bxf-16x64"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 132
+      significant_upgrade:
+        profile: "cxf-32x64"
+        delta_vcpu: 8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 226
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2620-V3-Haswell"
+      cores_per_processor: 6
+      processor_count: 2
+      total_cores: 12
+      all_core_turbo_ghz: "2.6"
+      cpu_mark: 13062
+      ram_gb: 128
+      server_count: 30
+      external_count: 17
+      internal_count: 13
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "mxf-16x128"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 132
+      significant_upgrade:
+        profile: "bxf-32x128"
+        delta_vcpu: 8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 226
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 8x128 (1:16) = 69%"
+  - source:
+      processor: "XEON-E5-2620-V3-Haswell"
+      cores_per_processor: 6
+      processor_count: 2
+      total_cores: 12
+      all_core_turbo_ghz: "2.6"
+      cpu_mark: 13062
+      ram_gb: 256
+      server_count: 19
+      external_count: 9
+      internal_count: 10
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mxf-32x256"
+        delta_vcpu: 8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 226
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 16x256 (1:16) = 132%"
+  - source:
+      processor: "XEON-E5-2620-V3-Haswell"
+      cores_per_processor: 6
+      processor_count: 2
+      total_cores: 12
+      all_core_turbo_ghz: "2.6"
+      cpu_mark: 13062
+      ram_gb: 512
+      server_count: 3
+      external_count: 3
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mxf-64x512"
+        delta_vcpu: 40
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 384
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 32x512 (1:16) = 226%"
+  - source:
+      processor: "XEON-E5-2620-V3-HexCore-Haswell"
+      cores_per_processor: 6
+      processor_count: 2
+      total_cores: 12
+      all_core_turbo_ghz: "2.6"
+      cpu_mark: 13062
+      ram_gb: 64
+      server_count: 36
+      external_count: 36
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize:
+        profile: "mxf-8x64"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 70
+      downsize: null
+      upgrade:
+        profile: "bxf-16x64"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 132
+      significant_upgrade:
+        profile: "cxf-32x64"
+        delta_vcpu: 8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 226
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2620-V3-HexCore-Haswell"
+      cores_per_processor: 6
+      processor_count: 2
+      total_cores: 12
+      all_core_turbo_ghz: "2.6"
+      cpu_mark: 13062
+      ram_gb: 128
+      server_count: 10
+      external_count: 10
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "mxf-16x128"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 132
+      significant_upgrade:
+        profile: "bxf-32x128"
+        delta_vcpu: 8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 226
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 8x128 (1:16) = 68%"
+  - source:
+      processor: "XEON-E5-2620-V3-HexCore-Haswell"
+      cores_per_processor: 6
+      processor_count: 2
+      total_cores: 12
+      all_core_turbo_ghz: "2.6"
+      cpu_mark: 13062
+      ram_gb: 256
+      server_count: 2
+      external_count: 2
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mxf-32x256"
+        delta_vcpu: 8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 226
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 16x256 (1:16) = 132%"
+  - source:
+      processor: "XEON-E5-2620-V4-Broadwell"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "2.4"
+      cpu_mark: 15903
+      ram_gb: 64
+      server_count: 485
+      external_count: 278
+      internal_count: 207
+    recommendations:
+      equivalent:
+        profile: "bxf-16x64"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 108
+      significant_downsize:
+        profile: "mxf-8x64"
+        delta_vcpu: -24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 57
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "cxf-32x64"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 185
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS"
+  - source:
+      processor: "XEON-E5-2620-V4-Broadwell"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "2.4"
+      cpu_mark: 15903
+      ram_gb: 128
+      server_count: 157
+      external_count: 82
+      internal_count: 75
+    recommendations:
+      equivalent:
+        profile: "mxf-16x128"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 108
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "bxf-32x128"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 185
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS; Upcoming profiles: Flex 8x128 (1:16) = 56%"
+  - source:
+      processor: "XEON-E5-2620-V4-Broadwell"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "2.4"
+      cpu_mark: 15903
+      ram_gb: 256
+      server_count: 58
+      external_count: 42
+      internal_count: 16
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mxf-32x256"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 185
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS; Upcoming profiles: Flex 16x256 (1:16) = 108%"
+  - source:
+      processor: "XEON-E5-2620-V4-Broadwell"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "2.4"
+      cpu_mark: 15903
+      ram_gb: 512
+      server_count: 4
+      external_count: 4
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mxf-64x512"
+        delta_vcpu: 32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 315
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS; Upcoming profiles: Flex 32x512 (1:16) = 185%"
+  - source:
+      processor: "XEON-E5-2620-V4-Broadwell"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "2.4"
+      cpu_mark: 15903
+      ram_gb: 768
+      server_count: 1
+      external_count: 0
+      internal_count: 1
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mx2-96x768"
+        delta_vcpu: 64
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 402
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS; Upcoming profiles: Flex 48x768 (1:16) = 260%"
+  - source:
+      processor: "XEON-E5-2650-OctoCore-SandyBridge"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "2.4"
+      cpu_mark: 12821
+      ram_gb: 32
+      server_count: 1
+      external_count: 1
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize:
+        profile: "bxf-8x32"
+        delta_vcpu: -24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 71
+      downsize: null
+      upgrade:
+        profile: "cxf-16x32"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 134
+      significant_upgrade:
+        profile: "cxf-32x64"
+        delta_vcpu: 0
+        delta_ram_gb: 32
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 230
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2650-OctoCore-SandyBridge"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "2.4"
+      cpu_mark: 12821
+      ram_gb: 64
+      server_count: 1
+      external_count: 1
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize:
+        profile: "mxf-8x64"
+        delta_vcpu: -24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 71
+      downsize: null
+      upgrade:
+        profile: "bxf-16x64"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 134
+      significant_upgrade:
+        profile: "cxf-32x64"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 230
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2650-V2-OctoCore-IvyBridge"
+      cores_per_processor: 8
+      processor_count: 1
+      total_cores: 8
+      all_core_turbo_ghz: "3"
+      cpu_mark: 9783
+      ram_gb: 16
+      server_count: 1
+      external_count: 1
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "cxf-8x16"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 93
+      upgrade: null
+      significant_upgrade:
+        profile: "cxf-16x32"
+        delta_vcpu: 0
+        delta_ram_gb: 16
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 176
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2650-V2-OctoCore-IvyBridge"
+      cores_per_processor: 8
+      processor_count: 1
+      total_cores: 8
+      all_core_turbo_ghz: "3"
+      cpu_mark: 9783
+      ram_gb: 32
+      server_count: 2
+      external_count: 2
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "bxf-8x32"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 93
+      upgrade: null
+      significant_upgrade:
+        profile: "cxf-16x32"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 176
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2650-V2-OctoCore-IvyBridge"
+      cores_per_processor: 8
+      processor_count: 1
+      total_cores: 8
+      all_core_turbo_ghz: "3"
+      cpu_mark: 9783
+      ram_gb: 64
+      server_count: 2
+      external_count: 2
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "mxf-8x64"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 93
+      upgrade: null
+      significant_upgrade:
+        profile: "bxf-16x64"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 176
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2650-V2-OctoCore-IvyBridge"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "3"
+      cpu_mark: 17312
+      ram_gb: 32
+      server_count: 1
+      external_count: 1
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "cxf-16x32"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 99
+      upgrade: null
+      significant_upgrade:
+        profile: "cxf-32x64"
+        delta_vcpu: 0
+        delta_ram_gb: 32
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 170
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2650-V2-OctoCore-IvyBridge"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "3"
+      cpu_mark: 17312
+      ram_gb: 64
+      server_count: 1
+      external_count: 1
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "bxf-16x64"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 99
+      upgrade: null
+      significant_upgrade:
+        profile: "cxf-32x64"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 170
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2650-V2-OctoCore-IvyBridge"
+      cores_per_processor: 8
+      processor_count: 2
+      total_cores: 16
+      all_core_turbo_ghz: "3"
+      cpu_mark: 17312
+      ram_gb: 128
+      server_count: 1
+      external_count: 1
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "mxf-16x128"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 99
+      upgrade: null
+      significant_upgrade:
+        profile: "bxf-32x128"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 170
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2650-V3-Haswell"
+      cores_per_processor: 10
+      processor_count: 2
+      total_cores: 20
+      all_core_turbo_ghz: "2.6"
+      cpu_mark: 19868
+      ram_gb: 64
+      server_count: 28
+      external_count: 13
+      internal_count: 15
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "bxf-16x64"
+        delta_vcpu: -24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 87
+      upgrade:
+        profile: "cxf-32x64"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 148
+      significant_upgrade:
+        profile: "cxf-48x96"
+        delta_vcpu: 8
+        delta_ram_gb: 32
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 208
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2650-V3-Haswell"
+      cores_per_processor: 10
+      processor_count: 2
+      total_cores: 20
+      all_core_turbo_ghz: "2.6"
+      cpu_mark: 19868
+      ram_gb: 128
+      server_count: 8
+      external_count: 4
+      internal_count: 4
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "mxf-16x128"
+        delta_vcpu: -24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 87
+      upgrade:
+        profile: "bxf-32x128"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 148
+      significant_upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: 24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 252
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2650-V3-Haswell"
+      cores_per_processor: 10
+      processor_count: 2
+      total_cores: 20
+      all_core_turbo_ghz: "2.6"
+      cpu_mark: 19868
+      ram_gb: 256
+      server_count: 4
+      external_count: 2
+      internal_count: 2
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "mxf-32x256"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 148
+      significant_upgrade:
+        profile: "bxf-64x256"
+        delta_vcpu: 24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 252
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 16x256 (1:16) = 87%"
+  - source:
+      processor: "XEON-E5-2650-V4-Broadwell"
+      cores_per_processor: 12
+      processor_count: 2
+      total_cores: 24
+      all_core_turbo_ghz: "2.5"
+      cpu_mark: 23083
+      ram_gb: 64
+      server_count: 104
+      external_count: 40
+      internal_count: 64
+    recommendations:
+      equivalent: null
+      significant_downsize:
+        profile: "bxf-16x64"
+        delta_vcpu: -32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 75
+      downsize: null
+      upgrade:
+        profile: "cxf-32x64"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 128
+      significant_upgrade:
+        profile: "cxf-48x96"
+        delta_vcpu: 0
+        delta_ram_gb: 32
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 179
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS"
+  - source:
+      processor: "XEON-E5-2650-V4-Broadwell"
+      cores_per_processor: 12
+      processor_count: 2
+      total_cores: 24
+      all_core_turbo_ghz: "2.5"
+      cpu_mark: 23083
+      ram_gb: 128
+      server_count: 77
+      external_count: 35
+      internal_count: 42
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "bxf-32x128"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 128
+      significant_upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: 16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 217
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS"
+  - source:
+      processor: "XEON-E5-2650-V4-Broadwell"
+      cores_per_processor: 12
+      processor_count: 2
+      total_cores: 24
+      all_core_turbo_ghz: "2.5"
+      cpu_mark: 23083
+      ram_gb: 256
+      server_count: 69
+      external_count: 52
+      internal_count: 17
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "mxf-32x256"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 128
+      significant_upgrade:
+        profile: "bxf-64x256"
+        delta_vcpu: 16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 217
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS"
+  - source:
+      processor: "XEON-E5-2650-V4-Broadwell"
+      cores_per_processor: 12
+      processor_count: 2
+      total_cores: 24
+      all_core_turbo_ghz: "2.5"
+      cpu_mark: 23083
+      ram_gb: 512
+      server_count: 14
+      external_count: 14
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mxf-64x512"
+        delta_vcpu: 16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 217
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS; Upcoming profiles: Flex 32x512 (1:16) = 128%"
+  - source:
+      processor: "XEON-E5-2650-V4-Broadwell"
+      cores_per_processor: 12
+      processor_count: 2
+      total_cores: 24
+      all_core_turbo_ghz: "2.5"
+      cpu_mark: 23083
+      ram_gb: 768
+      server_count: 2
+      external_count: 2
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mx2-96x768"
+        delta_vcpu: 48
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 277
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS; Upcoming profiles: Flex 48x768 (1:16) = 179%"
+  - source:
+      processor: "XEON-E5-2650-V4-Broadwell"
+      cores_per_processor: 12
+      processor_count: 2
+      total_cores: 24
+      all_core_turbo_ghz: "2.5"
+      cpu_mark: 23083
+      ram_gb: 1024
+      server_count: 9
+      external_count: 9
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "ux2d-36x1008"
+        delta_vcpu: -12
+        delta_ram_gb: -16
+        estimated_cpu_mark: 33913
+        relative_performance_percent: 147
+      significant_upgrade:
+        profile: "vx3d-64x1024"
+        delta_vcpu: 16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63432
+        relative_performance_percent: 275
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS; Upcoming profiles: Flex 64x1024 (1:16) = 217%"
+  - source:
+      processor: "XEON-E5-2650-V4-Broadwell"
+      cores_per_processor: 12
+      processor_count: 2
+      total_cores: 24
+      all_core_turbo_ghz: "2.5"
+      cpu_mark: 23083
+      ram_gb: 1536
+      server_count: 8
+      external_count: 8
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "ux2d-48x1344"
+        delta_vcpu: 0
+        delta_ram_gb: -192
+        estimated_cpu_mark: 43205
+        relative_performance_percent: 187
+      significant_upgrade:
+        profile: "vx3d-96x1536"
+        delta_vcpu: 48
+        delta_ram_gb: 0
+        estimated_cpu_mark: 82712
+        relative_performance_percent: 358
+      bare_metal:
+        profile: "vx2d-metal-96x1536"
+        delta_vcpu: 48
+        delta_ram_gb: 0
+    customer_note: "Users of RAM more than 1TB should also consider IBM Power."
+    internal_note: "EoS; Upcoming profiles: Flex 96x1536 (1:16) = 277%"
+  - source:
+      processor: "XEON-E5-2690-V2-DecaCore-IvyBridge"
+      cores_per_processor: 10
+      processor_count: 1
+      total_cores: 10
+      all_core_turbo_ghz: "3.3"
+      cpu_mark: 13290
+      ram_gb: 64
+      server_count: 1
+      external_count: 1
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize:
+        profile: "mxf-8x64"
+        delta_vcpu: -12
+        delta_ram_gb: 0
+        estimated_cpu_mark: 9103
+        relative_performance_percent: 68
+      downsize: null
+      upgrade:
+        profile: "bxf-16x64"
+        delta_vcpu: -4
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 130
+      significant_upgrade:
+        profile: "cxf-32x64"
+        delta_vcpu: 12
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 222
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2690-V2-DecaCore-IvyBridge"
+      cores_per_processor: 10
+      processor_count: 2
+      total_cores: 20
+      all_core_turbo_ghz: "3.3"
+      cpu_mark: 22454
+      ram_gb: 32
+      server_count: 2
+      external_count: 2
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize:
+        profile: "cxf-16x32"
+        delta_vcpu: -24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 17215
+        relative_performance_percent: 77
+      downsize:
+        profile: "cxf-24x48"
+        delta_vcpu: -16
+        delta_ram_gb: 16
+        estimated_cpu_mark: 23557
+        relative_performance_percent: 105
+      upgrade:
+        profile: "cxf-32x64"
+        delta_vcpu: -8
+        delta_ram_gb: 32
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 131
+      significant_upgrade:
+        profile: "cxf-48x96"
+        delta_vcpu: 8
+        delta_ram_gb: 64
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 184
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2690-V2-DecaCore-IvyBridge"
+      cores_per_processor: 10
+      processor_count: 2
+      total_cores: 20
+      all_core_turbo_ghz: "3.3"
+      cpu_mark: 22454
+      ram_gb: 64
+      server_count: 1
+      external_count: 1
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "cxf-32x64"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 131
+      significant_upgrade:
+        profile: "cxf-48x96"
+        delta_vcpu: 8
+        delta_ram_gb: 32
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 184
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2690-V2-DecaCore-IvyBridge"
+      cores_per_processor: 10
+      processor_count: 2
+      total_cores: 20
+      all_core_turbo_ghz: "3.3"
+      cpu_mark: 22454
+      ram_gb: 256
+      server_count: 2
+      external_count: 0
+      internal_count: 2
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "mxf-32x256"
+        delta_vcpu: -8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 131
+      significant_upgrade:
+        profile: "bxf-64x256"
+        delta_vcpu: 24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 223
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2690-V3-DodecaCore-Haswell"
+      cores_per_processor: 12
+      processor_count: 2
+      total_cores: 24
+      all_core_turbo_ghz: "3.1"
+      cpu_mark: 26280
+      ram_gb: 64
+      server_count: 2
+      external_count: 2
+      internal_count: 0
+    recommendations:
+      equivalent:
+        profile: "cxf-32x64"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 112
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "cxf-48x96"
+        delta_vcpu: 0
+        delta_ram_gb: 32
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 157
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2690-V3-DodecaCore-Haswell"
+      cores_per_processor: 12
+      processor_count: 2
+      total_cores: 24
+      all_core_turbo_ghz: "3.1"
+      cpu_mark: 26280
+      ram_gb: 128
+      server_count: 3
+      external_count: 3
+      internal_count: 0
+    recommendations:
+      equivalent:
+        profile: "bxf-32x128"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 112
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: 16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 191
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2690-V3-Haswell"
+      cores_per_processor: 12
+      processor_count: 2
+      total_cores: 24
+      all_core_turbo_ghz: "3.1"
+      cpu_mark: 26280
+      ram_gb: 64
+      server_count: 54
+      external_count: 21
+      internal_count: 33
+    recommendations:
+      equivalent:
+        profile: "cxf-32x64"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 112
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "cxf-48x96"
+        delta_vcpu: 0
+        delta_ram_gb: 32
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 157
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2690-V3-Haswell"
+      cores_per_processor: 12
+      processor_count: 2
+      total_cores: 24
+      all_core_turbo_ghz: "3.1"
+      cpu_mark: 26280
+      ram_gb: 128
+      server_count: 13
+      external_count: 5
+      internal_count: 8
+    recommendations:
+      equivalent:
+        profile: "bxf-32x128"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 112
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: 16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 191
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E5-2690-V3-Haswell"
+      cores_per_processor: 12
+      processor_count: 2
+      total_cores: 24
+      all_core_turbo_ghz: "3.1"
+      cpu_mark: 26280
+      ram_gb: 256
+      server_count: 21
+      external_count: 13
+      internal_count: 8
+    recommendations:
+      equivalent:
+        profile: "mxf-32x256"
+        delta_vcpu: -16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 112
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "bxf-64x256"
+        delta_vcpu: 16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 191
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 16x256 (1:16) = 64%"
+  - source:
+      processor: "XEON-E5-2690-V3-Haswell"
+      cores_per_processor: 12
+      processor_count: 2
+      total_cores: 24
+      all_core_turbo_ghz: "3.1"
+      cpu_mark: 26280
+      ram_gb: 512
+      server_count: 2
+      external_count: 2
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mxf-64x512"
+        delta_vcpu: 16
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 191
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 32x512 (1:16) = 112%"
+  - source:
+      processor: "XEON-E5-2690-V3-Haswell"
+      cores_per_processor: 12
+      processor_count: 2
+      total_cores: 24
+      all_core_turbo_ghz: "3.1"
+      cpu_mark: 26280
+      ram_gb: 768
+      server_count: 3
+      external_count: 3
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mx2-96x768"
+        delta_vcpu: 48
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 243
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 48x768 (1:16) = 157%"
+  - source:
+      processor: "XEON-E5-2690-V4-Broadwell"
+      cores_per_processor: 14
+      processor_count: 2
+      total_cores: 28
+      all_core_turbo_ghz: "3.2"
+      cpu_mark: 30584
+      ram_gb: 64
+      server_count: 269
+      external_count: 74
+      internal_count: 195
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "cxf-32x64"
+        delta_vcpu: -24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 96
+      upgrade:
+        profile: "cxf-48x96"
+        delta_vcpu: -8
+        delta_ram_gb: 32
+        estimated_cpu_mark: 41286
+        relative_performance_percent: 135
+      significant_upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: 8
+        delta_ram_gb: 64
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 164
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS"
+  - source:
+      processor: "XEON-E5-2690-V4-Broadwell"
+      cores_per_processor: 14
+      processor_count: 2
+      total_cores: 28
+      all_core_turbo_ghz: "3.2"
+      cpu_mark: 30584
+      ram_gb: 128
+      server_count: 90
+      external_count: 35
+      internal_count: 55
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "bxf-32x128"
+        delta_vcpu: -24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 96
+      upgrade: null
+      significant_upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: 8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 164
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS"
+  - source:
+      processor: "XEON-E5-2690-V4-Broadwell"
+      cores_per_processor: 14
+      processor_count: 2
+      total_cores: 28
+      all_core_turbo_ghz: "3.2"
+      cpu_mark: 30584
+      ram_gb: 256
+      server_count: 110
+      external_count: 99
+      internal_count: 11
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize:
+        profile: "mxf-32x256"
+        delta_vcpu: -24
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: 96
+      upgrade: null
+      significant_upgrade:
+        profile: "bxf-64x256"
+        delta_vcpu: 8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 164
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS; Upcoming profiles: Flex 16x256 (1:16)"
+  - source:
+      processor: "XEON-E5-2690-V4-Broadwell"
+      cores_per_processor: 14
+      processor_count: 2
+      total_cores: 28
+      all_core_turbo_ghz: "3.2"
+      cpu_mark: 30584
+      ram_gb: 512
+      server_count: 108
+      external_count: 108
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mxf-64x512"
+        delta_vcpu: 8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 164
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS; Upcoming profiles: Flex 32x512 (1:16) = 96%"
+  - source:
+      processor: "XEON-E5-2690-V4-Broadwell"
+      cores_per_processor: 14
+      processor_count: 2
+      total_cores: 28
+      all_core_turbo_ghz: "3.2"
+      cpu_mark: 30584
+      ram_gb: 768
+      server_count: 2
+      external_count: 0
+      internal_count: 2
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mx2-96x768"
+        delta_vcpu: 40
+        delta_ram_gb: 0
+        estimated_cpu_mark: 63904
+        relative_performance_percent: 209
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS; Upcoming profiles: Flex 48x768 (1:16) = 135% and Flex 96x768 (1:8)"
+  - source:
+      processor: "XEON-E5-2690-V4-Broadwell"
+      cores_per_processor: 14
+      processor_count: 2
+      total_cores: 28
+      all_core_turbo_ghz: "3.2"
+      cpu_mark: 30584
+      ram_gb: 1024
+      server_count: 3
+      external_count: 0
+      internal_count: 3
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mx2-128x1024"
+        delta_vcpu: 72
+        delta_ram_gb: 0
+        estimated_cpu_mark: 72767
+        relative_performance_percent: 238
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS; Upcoming profiles: Flex 64x1024 (1:16) = 164% and Flex 128x1024 (1:8)"
+  - source:
+      processor: "XEON-E7-4820-V2-OctoCore-IvyBridge EX"
+      cores_per_processor: 8
+      processor_count: 4
+      total_cores: 32
+      all_core_turbo_ghz: null
+      cpu_mark: null
+      ram_gb: 128
+      server_count: 1
+      external_count: 1
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "bxf-32x128"
+        delta_vcpu: -32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: null
+      significant_upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: null
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E7-4820-V2-OctoCore-IvyBridge EX"
+      cores_per_processor: 8
+      processor_count: 4
+      total_cores: 32
+      all_core_turbo_ghz: null
+      cpu_mark: null
+      ram_gb: 256
+      server_count: 2
+      external_count: 2
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "mxf-32x256"
+        delta_vcpu: -32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: null
+      significant_upgrade:
+        profile: "bxf-64x256"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 16x256 (1:16)"
+  - source:
+      processor: "XEON-E7-4820-V2-OctoCore-IvyBridge EX"
+      cores_per_processor: 8
+      processor_count: 4
+      total_cores: 32
+      all_core_turbo_ghz: null
+      cpu_mark: null
+      ram_gb: 512
+      server_count: 2
+      external_count: 2
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mxf-64x512"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 32x512 (1:16)"
+  - source:
+      processor: "XEON-E7-4820-V2-OctoCore-IvyBridge EX"
+      cores_per_processor: 8
+      processor_count: 4
+      total_cores: 32
+      all_core_turbo_ghz: null
+      cpu_mark: null
+      ram_gb: 1024
+      server_count: 2
+      external_count: 2
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mx2-128x1024"
+        delta_vcpu: 64
+        delta_ram_gb: 0
+        estimated_cpu_mark: 72767
+        relative_performance_percent: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 64x1024 (1:16)"
+  - source:
+      processor: "XEON-E7-4820-V4-Broadwell"
+      cores_per_processor: 8
+      processor_count: 4
+      total_cores: 32
+      all_core_turbo_ghz: "2"
+      cpu_mark: null
+      ram_gb: 256
+      server_count: 4
+      external_count: 0
+      internal_count: 4
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "mxf-32x256"
+        delta_vcpu: -32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: null
+      significant_upgrade:
+        profile: "bxf-64x256"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: null
+      bare_metal: null
+    customer_note: null
+    internal_note: null
+  - source:
+      processor: "XEON-E7-4850-V2-DodecaCore-IvyBridge EX"
+      cores_per_processor: 12
+      processor_count: 4
+      total_cores: 48
+      all_core_turbo_ghz: "2.5"
+      cpu_mark: null
+      ram_gb: 128
+      server_count: 7
+      external_count: 7
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize:
+        profile: "bxf-32x128"
+        delta_vcpu: -64
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: null
+      downsize: null
+      upgrade:
+        profile: "cxf-64x128"
+        delta_vcpu: -32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: null
+      significant_upgrade:
+        profile: "cx2-96x192"
+        delta_vcpu: 0
+        delta_ram_gb: 64
+        estimated_cpu_mark: 63904
+        relative_performance_percent: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x192 (1:2)"
+  - source:
+      processor: "XEON-E7-4850-V2-DodecaCore-IvyBridge EX"
+      cores_per_processor: 12
+      processor_count: 4
+      total_cores: 48
+      all_core_turbo_ghz: "2.5"
+      cpu_mark: null
+      ram_gb: 256
+      server_count: 10
+      external_count: 6
+      internal_count: 4
+    recommendations:
+      equivalent: null
+      significant_downsize:
+        profile: "mxf-32x256"
+        delta_vcpu: -64
+        delta_ram_gb: 0
+        estimated_cpu_mark: 29481
+        relative_performance_percent: null
+      downsize: null
+      upgrade:
+        profile: "bxf-64x256"
+        delta_vcpu: -32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: null
+      significant_upgrade:
+        profile: "bx2-96x384"
+        delta_vcpu: 0
+        delta_ram_gb: 128
+        estimated_cpu_mark: 63904
+        relative_performance_percent: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 96x384 (1:4)"
+  - source:
+      processor: "XEON-E7-4850-V2-DodecaCore-IvyBridge EX"
+      cores_per_processor: 12
+      processor_count: 4
+      total_cores: 48
+      all_core_turbo_ghz: "2.5"
+      cpu_mark: null
+      ram_gb: 1024
+      server_count: 6
+      external_count: 2
+      internal_count: 4
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mx2-128x1024"
+        delta_vcpu: 32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 72767
+        relative_performance_percent: null
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 64x1024 (1:16) and Flex 128x1024 (1:8)"
+  - source:
+      processor: "XEON-E7-4850-V2-DodecaCore-IvyBridge EX"
+      cores_per_processor: 12
+      processor_count: 4
+      total_cores: 48
+      all_core_turbo_ghz: "2.5"
+      cpu_mark: null
+      ram_gb: 2048
+      server_count: 2
+      external_count: 0
+      internal_count: 2
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "ux2d-72x2016"
+        delta_vcpu: -24
+        delta_ram_gb: -32
+        estimated_cpu_mark: 55705
+        relative_performance_percent: null
+      significant_upgrade:
+        profile: "vx3d-128x2048"
+        delta_vcpu: 32
+        delta_ram_gb: 0
+        estimated_cpu_mark: 95026
+        relative_performance_percent: null
+      bare_metal: null
+    customer_note: "Users of RAM more than 1TB should also consider IBM Power."
+    internal_note: "Upcoming profiles: Flex 128x2048 (1:16)"
+  - source:
+      processor: "XEON-E7-4850-V4-HexaDecaCore-Broadwell EX"
+      cores_per_processor: 16
+      processor_count: 4
+      total_cores: 64
+      all_core_turbo_ghz: "2.8"
+      cpu_mark: 37802
+      ram_gb: 256
+      server_count: 7
+      external_count: 3
+      internal_count: 4
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "bxf-64x256"
+        delta_vcpu: -64
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 133
+      significant_upgrade:
+        profile: "cx2-128x256"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 72767
+        relative_performance_percent: 192
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS; Upcoming profiles: Flex 128x256 (1:2)"
+  - source:
+      processor: "XEON-E7-4850-V4-HexaDecaCore-Broadwell EX"
+      cores_per_processor: 16
+      processor_count: 4
+      total_cores: 64
+      all_core_turbo_ghz: "2.8"
+      cpu_mark: 37802
+      ram_gb: 512
+      server_count: 1
+      external_count: 1
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade:
+        profile: "mxf-64x512"
+        delta_vcpu: -64
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 133
+      significant_upgrade:
+        profile: "bx2-128x512"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 72767
+        relative_performance_percent: 192
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS; Upcoming profiles: Flex 128x512 (1:4)"
+  - source:
+      processor: "XEON-E7-4850-V4-HexaDecaCore-Broadwell EX"
+      cores_per_processor: 16
+      processor_count: 4
+      total_cores: 64
+      all_core_turbo_ghz: "2.8"
+      cpu_mark: 37802
+      ram_gb: 1024
+      server_count: 1
+      external_count: 0
+      internal_count: 1
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "mx2-128x1024"
+        delta_vcpu: 0
+        delta_ram_gb: 0
+        estimated_cpu_mark: 72767
+        relative_performance_percent: 192
+      bare_metal: null
+    customer_note: null
+    internal_note: "EoS; Upcoming profiles: Flex 64x1024 (1:16) = 133% and Flex 128x1024 (1:8) = 192%"
+  - source:
+      processor: "XEON-E7-4890-V2-PentadecaCore-IvyBridge EX"
+      cores_per_processor: 15
+      processor_count: 4
+      total_cores: 60
+      all_core_turbo_ghz: "3.0-3.1"
+      cpu_mark: 50016
+      ram_gb: 256
+      server_count: 3
+      external_count: 3
+      internal_count: 0
+    recommendations:
+      equivalent:
+        profile: "bxf-64x256"
+        delta_vcpu: -56
+        delta_ram_gb: 0
+        estimated_cpu_mark: 50111
+        relative_performance_percent: 100
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade:
+        profile: "cx2-128x256"
+        delta_vcpu: 8
+        delta_ram_gb: 0
+        estimated_cpu_mark: 72767
+        relative_performance_percent: 145
+      bare_metal: null
+    customer_note: null
+    internal_note: "Upcoming profiles: Flex 128x256 (1:2)"
+  - source:
+      processor: "XEON-E7-8890-V4-24Core-Broadwell"
+      cores_per_processor: 24
+      processor_count: 4
+      total_cores: 96
+      all_core_turbo_ghz: "2.8-3.0"
+      cpu_mark: 68915
+      ram_gb: 1024
+      server_count: 6
+      external_count: 6
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "SAP users should consider moving to IBM Power."
+    internal_note: "EoS"
+  - source:
+      processor: "XEON-E7-8890-V4-24Core-Broadwell"
+      cores_per_processor: 24
+      processor_count: 4
+      total_cores: 96
+      all_core_turbo_ghz: "2.8-3.0"
+      cpu_mark: 68915
+      ram_gb: 2048
+      server_count: 4
+      external_count: 4
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "SAP users should consider moving to IBM Power."
+    internal_note: "EoS"
+  - source:
+      processor: "XEON-E7-8890-V4-24Core-Broadwell"
+      cores_per_processor: 24
+      processor_count: 8
+      total_cores: 192
+      all_core_turbo_ghz: "2.8-3.0"
+      cpu_mark: 102411
+      ram_gb: 8192
+      server_count: 1
+      external_count: 1
+      internal_count: 0
+    recommendations:
+      equivalent: null
+      significant_downsize: null
+      downsize: null
+      upgrade: null
+      significant_upgrade: null
+      bare_metal: null
+    customer_note: "SAP users should consider moving to IBM Power."
+    internal_note: "EoS"

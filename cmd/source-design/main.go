@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -42,7 +43,7 @@ func execute() int {
 }
 
 func (c command) run(ctx context.Context, args []string) int {
-	var input, output, diagram, mode string
+	var input, output, diagram, mode, selectedVMIDs string
 	var allowPartial bool
 	var cfg sourcedesign.AgentConfig
 	flags := flag.NewFlagSet("source-design", flag.ContinueOnError)
@@ -51,6 +52,7 @@ func (c command) run(ctx context.Context, args []string) int {
 	flags.StringVar(&input, "input", "", "Saved discovery JSON (required)")
 	flags.StringVar(&output, "output", "source-design.json", "New result JSON file")
 	flags.StringVar(&diagram, "diagram", "source-design.drawio", "New Draw.io XML file")
+	flags.StringVar(&selectedVMIDs, "selected-vm-ids", "", "Comma-separated VM IDs; Classic diagram shows only their neighborhood")
 	flags.BoolVar(&allowPartial, "allow-partial", false, "Draft from valid retained facts despite incomplete discovery")
 	flags.DurationVar(&cfg.Timeout, "timeout", 30*time.Second, "Overall execution timeout")
 	flags.IntVar(&cfg.MaxResources, "max-resources", 5000, "Maximum inventory resources")
@@ -64,6 +66,7 @@ func (c command) run(ctx context.Context, args []string) int {
 		return c.fail(2, "invalid arguments; use -h")
 	}
 	cfg.Mode = evidence.Mode(mode)
+	cfg.SelectedVMIDs = splitCSV(selectedVMIDs)
 	if !cfg.Mode.Valid() || flags.NArg() != 0 || input == "" || cfg.Timeout <= 0 || cfg.MaxResources <= 0 || cfg.MaxXMLBytes <= 0 {
 		return c.fail(2, "invalid arguments; use -h")
 	}
@@ -184,10 +187,14 @@ func readDiscovery(path string) (discovery.Result, error) {
 
 func completeDiscovery(result discovery.Result) bool {
 	categories := result.Inventory.WithoutSubnets().Categories
-	if len(categories) != len(classic.InventoryKinds()) {
+	expected := len(classic.InventoryKinds())
+	if result.Inventory.SubnetScope {
+		expected++
+	}
+	if len(categories) != expected {
 		return false
 	}
-	seen := make(map[string]bool, len(classic.InventoryKinds()))
+	seen := make(map[string]bool, expected)
 	for _, category := range categories {
 		if !classic.IsInventoryKind(category.Kind) {
 			return false
@@ -205,4 +212,20 @@ func composeRunner(ctx context.Context, cfg sourcedesign.AgentConfig) (generator
 		Builder:  sourcedesign.NewBuilder(),
 		Renderer: drawio.NewRenderer(),
 	}, cfg)
+}
+
+func splitCSV(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }

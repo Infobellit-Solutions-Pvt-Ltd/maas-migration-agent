@@ -23,6 +23,8 @@ type Config struct {
 	Timeout            time.Duration
 	PageSize, MaxPages int
 	HTTPClient         *http.Client
+	// IncludeSubnets adds the read-only subnet category and marks the snapshot as subnet-scoped.
+	IncludeSubnets bool
 }
 
 // Client reuses one immutable HTTP client and never stores source credentials.
@@ -30,6 +32,7 @@ type Client struct {
 	baseURL            string
 	http               *http.Client
 	pageSize, maxPages int
+	includeSubnets     bool
 }
 
 // diskCapacity accepts IBM capacities encoded as numbers or numeric strings.
@@ -89,7 +92,7 @@ func NewClient(c Config) (*Client, error) {
 	}
 	h.Timeout = c.Timeout
 	h.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &Client{baseURL: strings.TrimRight(c.BaseURL, "/"), http: &h, pageSize: c.PageSize, maxPages: c.MaxPages}, nil
+	return &Client{baseURL: strings.TrimRight(c.BaseURL, "/"), http: &h, pageSize: c.PageSize, maxPages: c.MaxPages, includeSubnets: c.IncludeSubnets}, nil
 }
 
 // Close releases this backend client's idle provider connections.
@@ -127,7 +130,7 @@ func (c *Client) getPath(ctx context.Context, path, apiKey string, query url.Val
 		if err == integrations.ErrDependency {
 			err = integrations.Diagnostic("provider_http_error")
 		}
-		return nil, nil, err
+		return nil, nil, integrations.Unavailable(response.StatusCode, err)
 	}
 	data, err := io.ReadAll(io.LimitReader(response.Body, (8<<20)+1))
 	if err != nil {
@@ -207,8 +210,9 @@ func (c *Client) ValidateAccount(ctx context.Context, apiKey string) (int64, err
 type querySpec struct{ kind, method, mask string }
 
 type categoryCollection struct {
-	resources []Resource
-	firewalls []Resource
+	resources   []Resource
+	firewalls   []Resource
+	firewallErr error
 }
 
 // CollectInventory reads all pages of every required resource category. It never
@@ -220,16 +224,23 @@ func (c *Client) CollectInventory(ctx context.Context, accountID int64, apiKey s
 	specs := []querySpec{
 		{"vm", "getVirtualGuests", "mask[id,accountId,hostname,maxCpu,maxMemory,primaryIpAddress,primaryBackendIpAddress,datacenter[name],operatingSystem[softwareLicense[softwareDescription[name,version]]],networkVlans[id],blockDevices[diskImage[id,capacity,units,type[keyName]]]]"},
 		{"hardware", "getHardware", "mask[id,accountId,hostname,domain,serialNumber,manufacturerSerialNumber,operatingSystemReferenceCode,memory[id,capacity,hardwareComponentModel[id,manufacturer,name,version,capacity]],raidControllers[id,raidMode,hardwareComponentModel[id,manufacturer,name,version]],networkComponents[id,name,port,macAddress,primaryIpAddress,status,speed,maxSpeed,networkVlanId],allowedNetworkStorage[id],processorPhysicalCoreAmount,processorCount,processors[id,hardwareComponentModel[id,manufacturer,name,version]],memoryCapacity,primaryIpAddress,primaryBackendIpAddress,datacenter[name],operatingSystem[softwareLicense[softwareDescription[name,version]]],networkVlans[id],hardDrives[id,capacity,hardwareComponentModel[id,manufacturer,name,version,capacity]]]"},
-		{"vlan", "getNetworkVlans", "mask[id,accountId,name,vlanNumber,networkSpace,datacenter[name],primaryRouter[id],attachedNetworkGateway[id],networkVlanFirewall[id,accountId,fullyQualifiedDomainName,primaryIpAddress,datacenter[name],networkVlan[id],networkVlans[id],networkGateway[id]]]"},
+		{"vlan", "getNetworkVlans", "mask[id,accountId,name,vlanNumber,networkSpace,datacenter[name],primaryRouter[id],attachedNetworkGateway[id],networkVlanFirewall[" + firewallMaskFields + "]]"},
 		{"storage", "getNetworkStorage", "mask[id,accountId,capacityGb,nasType,serviceResource[datacenter[id,name]],billingItem[location[id,name]],storageType[keyName],iscsiLuns[id]]"},
 	}
 	specs = append(specs, networkQueries()...)
+	if c.includeSubnets {
+		specs = append(specs, subnetQuery())
+	}
 	firewalls := []Resource{}
-	inv := Inventory{CollectedAt: time.Now().UTC(), Resources: []Resource{}, Categories: []Category{}}
+	var firewallErr error
+	inv := Inventory{CollectedAt: time.Now().UTC(), Resources: []Resource{}, Categories: []Category{}, SubnetScope: c.includeSubnets}
 	for _, spec := range specs {
 		collected, err := c.collectCategory(ctx, accountID, apiKey, spec)
 		resources := collected.resources
 		firewalls = append(firewalls, collected.firewalls...)
+		if firewallErr == nil {
+			firewallErr = collected.firewallErr
+		}
 		category := Category{Kind: spec.kind, Complete: err == nil, Count: len(resources)}
 		if err != nil {
 			category.ErrorCode = errorCode(err)
@@ -241,7 +252,7 @@ func (c *Client) CollectInventory(ctx context.Context, accountID int64, apiKey s
 			return inv, ctx.Err()
 		}
 	}
-	collectFirewalls(&inv, firewalls)
+	collectFirewalls(&inv, firewalls, firewallErr)
 	return inv, nil
 }
 
@@ -303,7 +314,15 @@ func (c *Client) collectCategory(ctx context.Context, account int64, apiKey stri
 			redactResource(&resource, apiKey)
 			result.resources = append(result.resources, resource)
 			if firewall := observedFirewall(row, spec.kind); firewall != nil {
-				result.firewalls = append(result.firewalls, normalizeFirewall(*firewall, account, apiKey))
+				// A firewall that breaks a bound is dropped and makes only the firewall category incomplete.
+				normalized, err := normalizeFirewall(*firewall, account, apiKey)
+				if err != nil {
+					if result.firewallErr == nil {
+						result.firewallErr = err
+					}
+				} else {
+					result.firewalls = append(result.firewalls, normalized)
+				}
 			}
 			if ctx.Err() != nil {
 				return result, ctx.Err()
@@ -500,6 +519,12 @@ func redactResource(r *Resource, apiKey string) {
 		r.PlacementEvidence[i].Source = clean(r.PlacementEvidence[i].Source)
 		r.PlacementEvidence[i].DataCenter = clean(r.PlacementEvidence[i].DataCenter)
 		r.PlacementEvidence[i].ResourceID = clean(r.PlacementEvidence[i].ResourceID)
+	}
+	for i := range r.FirewallRules {
+		rule := &r.FirewallRules[i]
+		for _, field := range []*string{&rule.ID, &rule.Action, &rule.Protocol, &rule.Status, &rule.SourceIPAddress, &rule.SourceIPSubnetMask, &rule.DestinationIPAddress, &rule.DestinationIPSubnetMask} {
+			*field = clean(*field)
+		}
 	}
 	RedactHardwareDetails(r, apiKey)
 	for i := range r.Disks {

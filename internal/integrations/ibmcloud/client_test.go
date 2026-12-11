@@ -77,7 +77,7 @@ func TestManagedServiceFailuresAndSafePartialResults(t *testing.T) {
 	}{
 		{name: "unauthorized", status: 401, want: integrations.ErrCredentials, code: "credentials_rejected"},
 		{name: "forbidden", status: 403, want: integrations.ErrPermission, code: "permission_denied"},
-		{name: "rate limit", status: 429, want: integrations.ErrDependency, code: "provider_http_error"},
+		{name: "rate limit", status: 429, want: integrations.ErrDependency, code: "provider_unavailable"},
 		{name: "malformed", body: `{"resources":`, want: integrations.ErrDependency, code: "provider_response_decode_failed"},
 		{name: "null", body: `{"resources":null}`, want: integrations.ErrDependency, code: "provider_response_decode_failed"},
 		{name: "account mismatch", body: `{"resources":[{"guid":"x","crn":"crn-x","account_id":"other","resource_id":"catalog-id","type":"service_instance"}]}`, want: integrations.ErrDependency, code: "provider_identity_conflict"},

@@ -4,12 +4,16 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/evidence"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/integrations/classic"
 )
+
+// subnetRelation matches a subnet object relation token, not fields such as sourceIpSubnetMask.
+var subnetRelation = regexp.MustCompile(`(^|[\[,])subnets?([\[,\]]|$)`)
 
 func TestNetworkServicesAndObservedAttachments(t *testing.T) {
 	t.Parallel()
@@ -19,10 +23,13 @@ func TestNetworkServicesAndObservedAttachments(t *testing.T) {
 			t.Error("invalid authentication")
 		}
 		mask := r.URL.Query().Get("objectMask")
-		for _, forbidden := range []string{"password", "credential", "subnet", "notes", "rules"} {
+		for _, forbidden := range []string{"password", "credential", "notes"} {
 			if strings.Contains(strings.ToLower(mask), forbidden) {
 				t.Errorf("unsafe mask: %s", forbidden)
 			}
+		}
+		if subnetRelation.MatchString(strings.ToLower(mask)) {
+			t.Error("subnet relation requested")
 		}
 		body := "[]"
 		switch r.URL.Path {
@@ -31,7 +38,7 @@ func TestNetworkServicesAndObservedAttachments(t *testing.T) {
 		case "/SoftLayer_Account/77/getHardware.json":
 			body = `[{"id":3,"datacenter":{"name":"dal10"},"networkVlans":[{"id":2}],"operatingSystem":{"softwareLicense":{"softwareDescription":{"name":"Linux","version":"9"}}}}]`
 		case "/SoftLayer_Account/77/getNetworkVlans.json":
-			body = `[{"id":2,"datacenter":{"name":"dal10"},"primaryRouter":{"id":4},"attachedNetworkGateway":{"id":5},"networkVlanFirewall":{"id":6,"fullyQualifiedDomainName":"firewall-fixture-secret","datacenter":{"name":"dal10"},"networkVlan":{"id":2},"networkGateway":{"id":5}}}]`
+			body = `[{"id":2,"datacenter":{"name":"dal10"},"primaryRouter":{"id":4},"attachedNetworkGateway":{"id":5},"networkVlanFirewall":{"id":6,"fullyQualifiedDomainName":"firewall-fixture-secret","datacenter":{"name":"dal10"},"networkVlan":{"id":2},"networkGateway":{"id":5},"rules":[{"id":61,"orderValue":1,"action":"permit","protocol":"tcp","version":4,"status":"active","sourceIpAddress":"203.0.113.0","sourceIpSubnetMask":"255.255.255.0","sourceIpCidr":24,"destinationPortRangeStart":22,"destinationPortRangeEnd":22,"notes":"do-not-keep"}]}}]`
 		case "/SoftLayer_Account/77/getRouters.json":
 			body = `[{"id":4,"accountId":999,"hostname":"provider-router","datacenter":{"name":"dal10"}}]`
 		case "/SoftLayer_Account/77/getNetworkGateways.json":
@@ -89,6 +96,13 @@ func TestNetworkServicesAndObservedAttachments(t *testing.T) {
 	data, _ := json.Marshal(canonical)
 	if strings.Contains(string(data), "fixture-secret") || strings.Contains(string(data), `"kind":"subnet"`) {
 		t.Fatal("secret or subnet retained")
+	}
+	rules := kinds["firewall"].FirewallRules
+	if len(rules) != 1 || rules[0].ID != "61" || rules[0].SourceIPAddress != "203.0.113.0" || rules[0].DestinationPortStart == nil || *rules[0].DestinationPortStart != 22 {
+		t.Fatalf("observed firewall rules were not retained: %+v", rules)
+	}
+	if strings.Contains(string(data), "do-not-keep") {
+		t.Fatal("firewall rule notes retained")
 	}
 }
 

@@ -1,0 +1,18 @@
+version: target-design-v4
+rules:
+  - id: D1
+    description: Selected workloads need one known matching Classic datacenter.
+  - id: D2
+    description: Target subnet must fit its prefix and avoid reviewed source ranges.
+  - id: D3
+    description: Target subnet needs capacity after five reserved addresses.
+  - id: D4
+    description: Gateway, floating IP and security-control locations must match the architecture.
+  - id: D5
+    description: Subnet ACL rules are authored for SG_AND_ACL options from the shared security group.
+  - id: D6
+    description: Security-group policy is default-deny and traces to firewall rules or communication requirements.
+  - id: D7
+    description: Floating IPs are proposed only for explicitly selected public workloads.
+  - id: D8
+    description: Account, selection, names, access preference and placement are required.

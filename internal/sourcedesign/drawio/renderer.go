@@ -12,10 +12,10 @@ import (
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/sourcedesign"
 )
 
-//go:embed rules.md
+//go:embed rules/renderer-policy.md
 var rules string
 
-const rendererVersion = "source-design-drawio-v10"
+const rendererVersion = "source-design-drawio-v11"
 
 // Renderer has no mutable state or runtime configuration/file lookup.
 type Renderer struct{}
