@@ -1,4 +1,4 @@
-package orchestrator_test
+package agentsorch_test
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/agentsorch"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/store"
 	"github.com/google/uuid"
@@ -28,7 +28,7 @@ func (s *stubPM) Run(ctx context.Context, env stageagent.ExecutionEnvelope) (sta
 	return stageagent.ResultEnvelope{Outcome: stageagent.OutcomeFailed, FailureCategory: "analysis_failed", Summary: "stub"}, nil
 }
 
-func seedPMProject(t *testing.T, mem *store.Memory, orch *orchestrator.Orchestrator) (tenantID, userID, projectID string, st store.Stage) {
+func seedPMProject(t *testing.T, mem *store.Memory, orch *agentsorch.Orchestrator) (tenantID, userID, projectID string, st store.Stage) {
 	t.Helper()
 	tenantID = uuid.NewString()
 	userID = uuid.NewString()
@@ -61,7 +61,7 @@ func seedPMProject(t *testing.T, mem *store.Memory, orch *orchestrator.Orchestra
 
 func TestEditProfileMappingRejectsTargetProfileOverride(t *testing.T) {
 	mem := store.NewMemory()
-	orch := &orchestrator.Orchestrator{Store: mem, ProfileMapping: &stubPM{}}
+	orch := &agentsorch.Orchestrator{Store: mem, ProfileMapping: &stubPM{}}
 	tenantID, userID, projectID, st := seedPMProject(t, mem, orch)
 
 	_, err := orch.EditProfileMappingInput(context.Background(), tenantID, projectID, st.StateVersion, 1, map[string]any{
@@ -82,7 +82,7 @@ func TestEditProfileMappingRejectsTargetProfileOverride(t *testing.T) {
 func TestAnswerProfileMappingMissingInfoAndException(t *testing.T) {
 	mem := store.NewMemory()
 	pm := &stubPM{}
-	orch := &orchestrator.Orchestrator{Store: mem, ProfileMapping: pm}
+	orch := &agentsorch.Orchestrator{Store: mem, ProfileMapping: pm}
 	tenantID, userID, projectID, st := seedPMProject(t, mem, orch)
 
 	pm.fn = func(ctx context.Context, env stageagent.ExecutionEnvelope) (stageagent.ResultEnvelope, error) {
@@ -170,7 +170,7 @@ func TestAnswerProfileMappingMissingInfoAndException(t *testing.T) {
 func TestProfileMappingAutoRetryIncrementsAndDiagnosis(t *testing.T) {
 	mem := store.NewMemory()
 	pm := &stubPM{}
-	orch := &orchestrator.Orchestrator{Store: mem, ProfileMapping: pm}
+	orch := &agentsorch.Orchestrator{Store: mem, ProfileMapping: pm}
 	tenantID, userID, projectID, _ := seedPMProject(t, mem, orch)
 
 	pm.fn = func(ctx context.Context, env stageagent.ExecutionEnvelope) (stageagent.ResultEnvelope, error) {
@@ -197,7 +197,7 @@ func TestProfileMappingAutoRetryIncrementsAndDiagnosis(t *testing.T) {
 func TestProfileMappingEscalateHandoffAndDecision(t *testing.T) {
 	mem := store.NewMemory()
 	pm := &stubPM{}
-	orch := &orchestrator.Orchestrator{Store: mem, ProfileMapping: pm}
+	orch := &agentsorch.Orchestrator{Store: mem, ProfileMapping: pm}
 	tenantID, userID, projectID, _ := seedPMProject(t, mem, orch)
 
 	pm.fn = func(ctx context.Context, env stageagent.ExecutionEnvelope) (stageagent.ResultEnvelope, error) {
@@ -250,7 +250,7 @@ func TestProfileMappingEscalateHandoffAndDecision(t *testing.T) {
 func TestResumeSkipsCompletedUpstream(t *testing.T) {
 	mem := store.NewMemory()
 	pm := &stubPM{}
-	orch := &orchestrator.Orchestrator{Store: mem, ProfileMapping: pm}
+	orch := &agentsorch.Orchestrator{Store: mem, ProfileMapping: pm}
 	tenantID, userID, projectID, _ := seedPMProject(t, mem, orch)
 
 	// Mark Discovery + Source Design completed with matching handoffs.
@@ -319,7 +319,7 @@ func TestResumeSkipsCompletedUpstream(t *testing.T) {
 
 func TestLeaseSweeperMarksInterrupted(t *testing.T) {
 	mem := store.NewMemory()
-	orch := &orchestrator.Orchestrator{Store: mem, ProfileMapping: &stubPM{}}
+	orch := &agentsorch.Orchestrator{Store: mem, ProfileMapping: &stubPM{}}
 	tenantID, _, projectID, st := seedPMProject(t, mem, orch)
 	st.State = store.StageRunning
 	execID := uuid.NewString()

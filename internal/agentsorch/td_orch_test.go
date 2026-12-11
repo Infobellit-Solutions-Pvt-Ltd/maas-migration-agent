@@ -1,4 +1,4 @@
-package orchestrator_test
+package agentsorch_test
 
 import (
 	"context"
@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/agentsorch"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/store"
 	"github.com/google/uuid"
@@ -27,7 +27,7 @@ func (s *stubTD) Run(ctx context.Context, env stageagent.ExecutionEnvelope) (sta
 	return stageagent.ResultEnvelope{Outcome: stageagent.OutcomeFailed, FailureCategory: "analysis_failed", Summary: "stub"}, nil
 }
 
-func seedTDProject(t *testing.T, mem *store.Memory, orch *orchestrator.Orchestrator) (tenantID, userID, projectID string, st store.Stage) {
+func seedTDProject(t *testing.T, mem *store.Memory, orch *agentsorch.Orchestrator) (tenantID, userID, projectID string, st store.Stage) {
 	t.Helper()
 	tenantID = uuid.NewString()
 	userID = uuid.NewString()
@@ -71,7 +71,7 @@ func seedTDProject(t *testing.T, mem *store.Memory, orch *orchestrator.Orchestra
 func TestAnswerTargetDesignExceptionRetry(t *testing.T) {
 	mem := store.NewMemory()
 	td := &stubTD{}
-	orch := &orchestrator.Orchestrator{Store: mem, TargetDesign: td}
+	orch := &agentsorch.Orchestrator{Store: mem, TargetDesign: td}
 	tenantID, userID, projectID, st := seedTDProject(t, mem, orch)
 
 	td.fn = func(ctx context.Context, env stageagent.ExecutionEnvelope) (stageagent.ResultEnvelope, error) {
@@ -115,7 +115,7 @@ func TestAnswerTargetDesignExceptionRetry(t *testing.T) {
 func TestAnswerTargetDesignMissingInfoResumes(t *testing.T) {
 	mem := store.NewMemory()
 	td := &stubTD{}
-	orch := &orchestrator.Orchestrator{Store: mem, TargetDesign: td}
+	orch := &agentsorch.Orchestrator{Store: mem, TargetDesign: td}
 	tenantID, userID, projectID, st := seedTDProject(t, mem, orch)
 
 	td.fn = func(ctx context.Context, env stageagent.ExecutionEnvelope) (stageagent.ResultEnvelope, error) {
@@ -167,7 +167,7 @@ func TestAnswerTargetDesignMissingInfoResumes(t *testing.T) {
 func TestResumeProjectRerunsInterruptedTargetDesign(t *testing.T) {
 	mem := store.NewMemory()
 	td := &stubTD{}
-	orch := &orchestrator.Orchestrator{Store: mem, TargetDesign: td}
+	orch := &agentsorch.Orchestrator{Store: mem, TargetDesign: td}
 	tenantID, userID, projectID, _ := seedTDProject(t, mem, orch)
 
 	// Mark upstream stages completed with accepted digests.
@@ -232,7 +232,7 @@ func TestResumeProjectRerunsInterruptedTargetDesign(t *testing.T) {
 
 func TestResumePlanWaitsOnTargetDesignApproval(t *testing.T) {
 	mem := store.NewMemory()
-	orch := &orchestrator.Orchestrator{Store: mem, TargetDesign: &stubTD{}}
+	orch := &agentsorch.Orchestrator{Store: mem, TargetDesign: &stubTD{}}
 	tenantID, userID, projectID, _ := seedTDProject(t, mem, orch)
 	for _, stageType := range []string{stageagent.StageDiscovery, stageagent.StageSourceDesign, stageagent.StageProfileMapping} {
 		st, _ := mem.GetStage(t.Context(), tenantID, projectID, stageType)

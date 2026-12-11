@@ -1,17 +1,17 @@
-package orchestrator_test
+package agentsorch_test
 
 import (
 	"bytes"
 	"encoding/json"
 	"testing"
 
-	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/agentsorch"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/store"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/toolgateway"
 )
 
-func prepareDiscoveryAccepted(t *testing.T, mode string) (*store.Memory, *orchestrator.Orchestrator, string, string, string) {
+func prepareDiscoveryAccepted(t *testing.T, mode string) (*store.Memory, *agentsorch.Orchestrator, string, string, string) {
 	t.Helper()
 	mem, orch, tenantID, projectID, userID := setup(t, mode)
 	st, _ := mem.GetStage(t.Context(), tenantID, projectID, stageagent.StageDiscovery)
@@ -177,7 +177,7 @@ func TestGuidedSourceDesignReplaceDiagram(t *testing.T) {
 
 func TestSourceDesignToolAllowlist(t *testing.T) {
 	mem := store.NewMemory()
-	_, gw, _, _, _, _ := orchestrator.WireOrchestration(mem, toolgateway.DiscoveryDeps{}, toolgateway.SourceDesignDeps{}, toolgateway.ProfileMappingDeps{}, toolgateway.TargetDesignDeps{})
+	_, gw, _, _, _, _ := agentsorch.WireOrchestration(mem, toolgateway.DiscoveryDeps{}, toolgateway.SourceDesignDeps{}, toolgateway.ProfileMappingDeps{}, toolgateway.TargetDesignDeps{})
 	env := stageagent.ExecutionEnvelope{
 		ExecutionID: "e1", TenantID: "t", ProjectID: "p", AgentID: stageagent.AgentSourceDesign,
 		FencingToken: 1,

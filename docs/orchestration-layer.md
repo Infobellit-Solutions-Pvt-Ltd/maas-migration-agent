@@ -2,7 +2,18 @@
 
 How the Orchestration Layer is wired in **`maas-migration-agent`** only: a loopback Go service that owns two-VM project context, runs five stage agents in order, and persists every handoff in PostgreSQL.
 
-**Implementation status:** Tasks **1–8 are complete** on this branch. Full task map, ownership, and merge/conflict rules live in [`.cursor/plans/IMPLEMENTATION_INDEX.md`](../../.cursor/plans/IMPLEMENTATION_INDEX.md). When merging with a teammate branch, use that index **plus** their doc so both implementations are preserved.
+**Implementation status:** Tasks **1–8 are complete** on `develop`. Full task map, ownership, and merge/conflict rules live in [`.cursor/plans/IMPLEMENTATION_INDEX.md`](../../.cursor/plans/IMPLEMENTATION_INDEX.md). Agents stages 1–4 record: [`Agents_Implementation_Documentation.md`](Agents_Implementation_Documentation.md).
+
+### Dual entrypoints on develop
+
+`develop` hosts **both** stacks side by side (not yet cross-wired):
+
+| Stack | Entrypoint | Package root | Owns |
+|-------|------------|--------------|------|
+| Orchestration Tasks 1–8 + MEA | `cmd/orchestrator` (`127.0.0.1:8090`) | `internal/orchestrator` | JWT/gate/retry/resume/obs/frontend/MEA Terraform |
+| Agents stages 1–4 | `cmd/orchestration-api` (`:8080`) | `internal/agentsorch` (+ `internal/api`, `internal/toolgateway`, `internal/store`) | Real Discovery / Source Design / Profile Mapping / Target Design |
+
+Stages 1–4 in `cmd/orchestrator` remain contract **fixtures** until a later wiring pass. MEA stays on the Tasks 1–8 stack only.
 
 ## Completed tasks (1–8)
 

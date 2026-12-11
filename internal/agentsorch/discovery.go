@@ -1,5 +1,5 @@
-// Package orchestrator coordinates stage executions, validation, and handoffs.
-package orchestrator
+// package agentsorch coordinates stage executions, validation, and handoffs.
+package agentsorch
 
 import (
 	"context"

@@ -1,0 +1,82 @@
+{
+    "source":  "https://github.com/IBM-Cloud/architecture-icons",
+    "revision":  "v2.0.0",
+    "icons":  {
+                  "cloud":  {
+                                "sha256":  "f1d2ce457d88c878af5b71a83112bf4aaec5174bc4f4c05b853ca6576f179526",
+                                "path":  "svg/Networking/IBM Cloud .svg"
+                            },
+                  "region":  {
+                                 "sha256":  "e05b8ce1f0bce3988c328d6e94a093ee6143a53d184371f0bd58ab64d48d2157",
+                                 "path":  "svg/Actors/location.svg"
+                             },
+                  "vpc":  {
+                              "sha256":  "fb6c8c701a1ad347354f439148cca97561f64f8b1f4b1b5127acf58efe8a4eb6",
+                              "path":  "svg/Networking/ibm-cloud--vpc.svg"
+                          },
+                  "zone":  {
+                               "sha256":  "e05b8ce1f0bce3988c328d6e94a093ee6143a53d184371f0bd58ab64d48d2157",
+                               "path":  "svg/Actors/location.svg"
+                           },
+                  "subnet":  {
+                                 "sha256":  "a6e63099ff014ac5b3f3df3f72da7458e730c3e38b33032510e1564a3d474ae3",
+                                 "path":  "svg/Networking/Subnet.svg"
+                             },
+                  "vsi":  {
+                              "sha256":  "b02753b5e987639031a1ec79cdf1514614d6d899813d0e267feb43d3d8e39903",
+                              "path":  "svg/Compute/Virtual Server.svg"
+                          },
+                  "nic":  {
+                              "sha256":  "72a6e14357d0d2af9b06f1a0ffaf3b167483d222b542f64f9dc6f77603e6c955",
+                              "path":  "svg/Networking/Network Interface.svg"
+                          },
+                  "acl":  {
+                              "sha256":  "7137d91e488369d19c57e8c8bda2e04a6d9a768a56c5019e9c2af1bf2ed40cc7",
+                              "path":  "svg/Security/subnet-acl-rules.svg"
+                          },
+                  "sg":  {
+                             "sha256":  "06c7a54aba6173c07b5b6359429c9a537a1c5f4fab03cb43c0993e749b7965d8",
+                             "path":  "svg/Security/group--security.svg"
+                         },
+                  "pgw":  {
+                              "sha256":  "b8c8d9945f06da49202573f03031f21393807ede51138966ca0241f0614a2096",
+                              "path":  "svg/Networking/Public Gateway.svg"
+                          },
+                  "fip":  {
+                              "sha256":  "657ae388858a1090e6f6efdc026e1de00476a87f3b72bbcc314d1dabbf111668",
+                              "path":  "svg/Networking/floating-ip.svg"
+                          },
+                  "internet":  {
+                                   "sha256":  "56ce05d9934727fc1c2be7e2cdd943a1f542c689f02ae230833918a3da09075b",
+                                   "path":  "svg/Networking/Internet.svg"
+                               },
+                  "tgw":  {
+                              "sha256":  "c4abb70b20592c540d2e4486d00d0e4a584c837c1a306cb7f886595aecac1acf",
+                              "path":  "svg/Extra/transit-gateway.svg"
+                          },
+                  "tgw_vpc":  {
+                                  "sha256":  "cc600bdd726ee5caea13e15dc743bff2287d89ffee71b1fb14963eb63e83527b",
+                                  "path":  "svg/Extra/transit-gateway-vpc.svg"
+                              },
+                  "load_balancer":  {
+                                        "sha256":  "bc4bef5d2ab82e377471fe2bc4310d0ddae62eaf3bdaefae50ab64550d1e985d",
+                                        "path":  "svg/Extra/load-balancer.svg"
+                                    },
+                  "block_storage":  {
+                                        "sha256":  "e2b7c6ffc0245c96120ad63ebad5d266917df9f916b590686dde75ac3885f50b",
+                                        "path":  "svg/Extra/block-storage.svg"
+                                    },
+                  "file_storage":  {
+                                       "sha256":  "9c062e2632e1b6a053f82f7c7d4dd80365fca10f667d5bf69cf494b7ff3b1daa",
+                                       "path":  "svg/Extra/file-storage.svg"
+                                   },
+                  "bare_metal":  {
+                                     "sha256":  "0d4fe192d77aa52c81b7ef374dfb1f0439e416a23796f10d87d0bb67116b025d",
+                                     "path":  "svg/Compute/bare-metal-vpc.svg"
+                                 },
+                  "vsi_classic":  {
+                                      "sha256":  "dfbdf84bb7c5de164941d8be3a612811af5d47b1ec9c024e7e220c68dc5a5256",
+                                      "path":  "svg/Compute/virtual-server-classic.svg"
+                                  }
+              }
+}

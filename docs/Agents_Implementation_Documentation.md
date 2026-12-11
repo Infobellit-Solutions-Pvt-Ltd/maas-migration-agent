@@ -59,7 +59,7 @@ flowchart LR
 | Contracts | `internal/stageagent/` |
 | Agents | `internal/discovery`, `internal/sourcedesign`, `internal/profilemapping`, `internal/targetdesign` |
 | Tools | `internal/toolgateway/` |
-| Orchestrator / API | `internal/orchestrator/`, `internal/api/`, `cmd/orchestration-api` |
+| Orchestrator / API | `internal/agentsorch/` (relocated from `internal/orchestrator` on develop dual-entrypoint merge), `internal/api/`, `cmd/orchestration-api` |
 | Validate / failures | `internal/stagevalidate/`, `internal/failurerouter/` |
 | Store | `internal/store/` (+ `migrations/001_stage_orchestration.sql`) |
 
@@ -456,4 +456,4 @@ Root design docs also used as baselines: `MaaS_Orchestration_and_Migration_Execu
 | Profile Mapping | `internal/profilemapping` | `stage_agent.go` | `orchestrator/profile_mapping.go` | `api/profile_mapping.go` | `cmd/profile-mapping` |
 | Target Design | `internal/targetdesign` | `stage_agent.go` | `orchestrator/target_design.go` | `api/target_design.go` | `cmd/target-design` |
 
-Wire-up: `internal/orchestrator/wire.go` → `cmd/orchestration-api/main.go`.
+Wire-up: `internal/agentsorch/wire.go` → `cmd/orchestration-api/main.go`.

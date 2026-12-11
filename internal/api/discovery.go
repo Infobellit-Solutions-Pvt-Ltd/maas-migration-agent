@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/inventoryfile"
-	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/agentsorch"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/store"
 	"github.com/google/uuid"
@@ -27,12 +27,12 @@ const (
 // Server hosts Discovery APIs.
 type Server struct {
 	Store store.Store
-	Orch  *orchestrator.Orchestrator
+	Orch  *agentsorch.Orchestrator
 	Mux   *http.ServeMux
 }
 
 // NewServer registers /v1 Discovery routes.
-func NewServer(s store.Store, orch *orchestrator.Orchestrator) *Server {
+func NewServer(s store.Store, orch *agentsorch.Orchestrator) *Server {
 	srv := &Server{Store: s, Orch: orch, Mux: http.NewServeMux()}
 	srv.routes()
 	return srv
@@ -390,7 +390,7 @@ func (s *Server) approve(w http.ResponseWriter, r *http.Request) {
 	}
 	approval, err := s.Orch.ApproveDiscovery(r.Context(), tenantID, r.PathValue("id"), body.ArtifactID, body.ArtifactVersion, body.ArtifactSHA256, userID)
 	if err != nil {
-		if errors.Is(err, orchestrator.ErrNotApplicable) {
+		if errors.Is(err, agentsorch.ErrNotApplicable) {
 			writeErr(w, http.StatusConflict, "not_applicable_in_autonomous_mode", err.Error())
 			return
 		}
@@ -621,7 +621,7 @@ func writeStoreErr(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusConflict, issue, err.Error())
 	case errors.Is(err, store.ErrTenantFrozen):
 		writeErr(w, http.StatusForbidden, "tenant_frozen", err.Error())
-	case errors.Is(err, store.ErrInvalid), errors.Is(err, orchestrator.ErrBadState):
+	case errors.Is(err, store.ErrInvalid), errors.Is(err, agentsorch.ErrBadState):
 		writeErr(w, http.StatusBadRequest, "validation_failed", err.Error())
 	default:
 		msg := err.Error()

@@ -13,7 +13,7 @@ import (
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/api"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/discovery"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/integrations/classic"
-	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/agentsorch"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/store"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/toolgateway"
@@ -40,7 +40,7 @@ func TestPostgresAPIImportSurvivesReconnect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	orch, _, _ := orchestrator.WireDiscovery(pg, toolgateway.DiscoveryDeps{
+	orch, _, _ := agentsorch.WireDiscovery(pg, toolgateway.DiscoveryDeps{
 		Classic: fakeClassic{inv: classic.Inventory{}}, Managed: fakeManaged{}, Analyzer: agent,
 		Resolve: func(context.Context, string) (string, error) {
 			return "", fmt.Errorf("no key in durability test")

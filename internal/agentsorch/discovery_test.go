@@ -1,4 +1,4 @@
-package orchestrator_test
+package agentsorch_test
 
 import (
 	"context"
@@ -7,7 +7,7 @@ import (
 
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/discovery"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/integrations/classic"
-	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/agentsorch"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/store"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/toolgateway"
@@ -68,7 +68,7 @@ func richInventory() classic.Inventory {
 	return inv
 }
 
-func setup(t *testing.T, mode string) (*store.Memory, *orchestrator.Orchestrator, string, string, string) {
+func setup(t *testing.T, mode string) (*store.Memory, *agentsorch.Orchestrator, string, string, string) {
 	t.Helper()
 	mem := store.NewMemory()
 	tenantID, userID := uuid.NewString(), uuid.NewString()
@@ -81,7 +81,7 @@ func setup(t *testing.T, mode string) (*store.Memory, *orchestrator.Orchestrator
 	if err != nil {
 		t.Fatal(err)
 	}
-	orch, _, _ := orchestrator.WireDiscovery(mem, toolgateway.DiscoveryDeps{
+	orch, _, _ := agentsorch.WireDiscovery(mem, toolgateway.DiscoveryDeps{
 		Classic:  fakeClassic{inv: richInventory()},
 		Managed:  fakeManaged{},
 		Analyzer: agent,
@@ -149,7 +149,7 @@ func TestDiscoveryNeedsInputThenAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	orch, _, _ := orchestrator.WireDiscovery(mem, toolgateway.DiscoveryDeps{
+	orch, _, _ := agentsorch.WireDiscovery(mem, toolgateway.DiscoveryDeps{
 		Classic: fakeClassic{inv: inv}, Managed: fakeManaged{}, Analyzer: agent,
 		Resolve: func(context.Context, string) (string, error) { return "test-key", nil },
 	})

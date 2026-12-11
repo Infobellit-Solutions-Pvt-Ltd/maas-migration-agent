@@ -1,4 +1,4 @@
-package orchestrator_test
+package agentsorch_test
 
 import (
 	"context"
@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/agentsorch"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/store"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/toolgateway"
@@ -16,7 +16,7 @@ import (
 
 func TestProfileMappingToolAllowlist(t *testing.T) {
 	mem := store.NewMemory()
-	_, gw, _, _, _, _ := orchestrator.WireOrchestration(mem, toolgateway.DiscoveryDeps{}, toolgateway.SourceDesignDeps{}, toolgateway.ProfileMappingDeps{}, toolgateway.TargetDesignDeps{})
+	_, gw, _, _, _, _ := agentsorch.WireOrchestration(mem, toolgateway.DiscoveryDeps{}, toolgateway.SourceDesignDeps{}, toolgateway.ProfileMappingDeps{}, toolgateway.TargetDesignDeps{})
 	_ = mem.CreateTenant(t.Context(), store.Tenant{ID: "t", Status: store.TenantActive})
 	env := stageagent.ExecutionEnvelope{
 		ExecutionID: "e1", TenantID: "t", ProjectID: "p", AgentID: stageagent.AgentProfileMapping,
@@ -36,7 +36,7 @@ func TestProfileMappingToolAllowlist(t *testing.T) {
 
 func TestApproveProfileMappingStoresSelections(t *testing.T) {
 	mem := store.NewMemory()
-	orch, _, _, _, _, _ := orchestrator.WireOrchestration(mem, toolgateway.DiscoveryDeps{}, toolgateway.SourceDesignDeps{}, toolgateway.ProfileMappingDeps{}, toolgateway.TargetDesignDeps{})
+	orch, _, _, _, _, _ := agentsorch.WireOrchestration(mem, toolgateway.DiscoveryDeps{}, toolgateway.SourceDesignDeps{}, toolgateway.ProfileMappingDeps{}, toolgateway.TargetDesignDeps{})
 	tenantID := uuid.NewString()
 	userID := uuid.NewString()
 	_ = mem.CreateTenant(t.Context(), store.Tenant{ID: tenantID, Status: store.TenantActive})

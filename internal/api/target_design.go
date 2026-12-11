@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/agentsorch"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/store"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/targetdesign"
@@ -380,7 +380,7 @@ func (s *Server) approveTargetDesign(w http.ResponseWriter, r *http.Request) {
 	}
 	approval, err := s.Orch.ApproveTargetDesign(r.Context(), tenantID, r.PathValue("id"), body.ArtifactID, body.ArtifactVersion, body.ArtifactSHA256, userID, selected)
 	if err != nil {
-		if errors.Is(err, orchestrator.ErrNotApplicable) {
+		if errors.Is(err, agentsorch.ErrNotApplicable) {
 			writeErr(w, http.StatusConflict, "not_applicable_in_autonomous_mode", err.Error())
 			return
 		}

@@ -11,7 +11,7 @@ import (
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/api"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/discovery"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/integrations/classic"
-	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/agentsorch"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/store"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/toolgateway"
@@ -76,7 +76,7 @@ func TestSourceDesignAPIRunAndCompanion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	orch, _, _, _, _, _ := orchestrator.WireOrchestration(mem, toolgateway.DiscoveryDeps{
+	orch, _, _, _, _, _ := agentsorch.WireOrchestration(mem, toolgateway.DiscoveryDeps{
 		Classic: fakeClassicAPI{inv: richInv()}, Managed: fakeManagedAPI{}, Analyzer: agent,
 		Resolve: func(context.Context, string) (string, error) { return "k", nil },
 	}, toolgateway.SourceDesignDeps{}, toolgateway.ProfileMappingDeps{}, toolgateway.TargetDesignDeps{})

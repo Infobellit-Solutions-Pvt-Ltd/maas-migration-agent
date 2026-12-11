@@ -26,6 +26,7 @@ frontend/.env.*
 *.Identifier
 *.tfstate.*
 *.json
+!internal/targetdesign/rules/target_design_icons.json
 *.docx
 tfplan
 .terraform.tfstate.lock.info

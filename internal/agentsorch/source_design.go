@@ -1,4 +1,4 @@
-package orchestrator
+package agentsorch
 
 import (
 	"bytes"

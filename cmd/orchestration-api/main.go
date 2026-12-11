@@ -17,7 +17,7 @@ import (
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/discovery"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/integrations/classic"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/integrations/ibmcloud"
-	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/agentsorch"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/store"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/toolgateway"
 	"github.com/joho/godotenv"
@@ -86,7 +86,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "discovery agent:", err)
 		os.Exit(2)
 	}
-	orch, _, _, _, _, _ := orchestrator.WireOrchestration(st, toolgateway.DiscoveryDeps{
+	orch, _, _, _, _, _ := agentsorch.WireOrchestration(st, toolgateway.DiscoveryDeps{
 		Classic:  classicClient,
 		Managed:  managed,
 		Analyzer: agent,
