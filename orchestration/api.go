@@ -37,6 +37,14 @@ type (
 	ActionApproveRequest      = orchestrator.ActionApproveRequest
 	ActionApprovalView        = orchestrator.ActionApprovalView
 	TerraformExecuteResult    = orchestrator.TerraformExecuteResult
+	RsyncStageRequest         = orchestrator.RsyncStageRequest
+	RsyncStageArtifactView    = orchestrator.RsyncStageArtifactView
+	RsyncExecuteResult        = orchestrator.RsyncExecuteResult
+	ReadinessExecuteResult    = orchestrator.ReadinessExecuteResult
+	CreateReportResult        = orchestrator.CreateReportResult
+	ReportView                = orchestrator.ReportView
+	ArtifactIndexItem         = orchestrator.ArtifactIndexItem
+	StageValidationView       = orchestrator.StageValidationView
 	StageAgent                = contract.StageAgent
 	ExecutionEnvelope         = contract.ExecutionEnvelope
 	ResultEnvelope            = contract.ResultEnvelope
@@ -193,6 +201,50 @@ func (r *Runtime) ApproveAction(ctx context.Context, actor Actor, projectID, act
 }
 func (r *Runtime) ExecuteTerraformApply(ctx context.Context, actor Actor, projectID string, req ActionApproveRequest) (TerraformExecuteResult, error) {
 	return r.orch.ExecuteTerraformApply(ctx, actor, projectID, req)
+}
+func (r *Runtime) PrepareRsyncStageRequest(ctx context.Context, actor Actor, projectID string, req RsyncStageRequest) (RsyncStageArtifactView, error) {
+	return r.orch.PrepareRsyncStageRequest(ctx, actor, projectID, req)
+}
+func (r *Runtime) ExecuteRsyncStage(ctx context.Context, actor Actor, projectID, action string, req ActionApproveRequest) (RsyncExecuteResult, error) {
+	return r.orch.ExecuteRsyncStage(ctx, actor, projectID, action, req)
+}
+func (r *Runtime) ExecuteRsyncRetry(ctx context.Context, actor Actor, projectID string, req ActionApproveRequest) (RsyncExecuteResult, error) {
+	return r.orch.ExecuteRsyncRetry(ctx, actor, projectID, req)
+}
+func (r *Runtime) RunVMReadiness(ctx context.Context, actor Actor, projectID, sourceVMID string) (ReadinessExecuteResult, error) {
+	return r.orch.RunVMReadiness(ctx, actor, projectID, sourceVMID)
+}
+func (r *Runtime) PollVMRsync(ctx context.Context, actor Actor, projectID, sourceVMID string) (VMView, error) {
+	return r.orch.PollVMRsync(ctx, actor, projectID, sourceVMID)
+}
+func (r *Runtime) CreateReport(ctx context.Context, actor Actor, projectID string) (CreateReportResult, error) {
+	return r.orch.CreateReport(ctx, actor, projectID)
+}
+func (r *Runtime) GetReport(ctx context.Context, actor Actor, projectID, reportID string) (ReportView, error) {
+	return r.orch.GetReport(ctx, actor, projectID, reportID)
+}
+func (r *Runtime) ListProjectArtifacts(ctx context.Context, actor Actor, projectID string) ([]ArtifactIndexItem, error) {
+	return r.orch.ListProjectArtifacts(ctx, actor, projectID)
+}
+func (r *Runtime) LatestStageValidation(ctx context.Context, actor Actor, projectID, stagePath string) (StageValidationView, error) {
+	return r.orch.LatestStageValidation(ctx, actor, projectID, stagePath)
+}
+
+// RsyncFailNext injects a mock Echo stage failure (tests only).
+func (r *Runtime) RsyncFailNext(workloadID, stage string) {
+	if r != nil && r.orch != nil {
+		r.orch.RsyncFailNext(workloadID, stage)
+	}
+}
+
+// FailNextReportPDF forces CreateReport PDF generation to fail (tests only).
+func (r *Runtime) FailNextReportPDF() {
+	orchestrator.FailNextReportPDF()
+}
+
+// ResetReportRenderers restores default report renderers (tests only).
+func (r *Runtime) ResetReportRenderers() {
+	orchestrator.ResetReportRenderers()
 }
 
 // ArtifactInfo is a stored artifact summary for tests.

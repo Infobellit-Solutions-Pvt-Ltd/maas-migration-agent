@@ -2,7 +2,7 @@
 
 How the Orchestration Layer is wired in **`maas-migration-agent`** only: a loopback Go service that owns two-VM project context, runs five stage agents in order, and persists every handoff in PostgreSQL.
 
-**Implementation status:** Tasks **1–8 are complete** on `develop`. Full task map, ownership, and merge/conflict rules live in [`.cursor/plans/IMPLEMENTATION_INDEX.md`](../../.cursor/plans/IMPLEMENTATION_INDEX.md). Agents stages 1–4 record: [`Agents_Implementation_Documentation.md`](Agents_Implementation_Documentation.md).
+**Implementation status:** Tasks **1–11 are complete** on `develop` (Phase 1 reports + release packet). Full task map, ownership, and merge/conflict rules live in [`.cursor/plans/IMPLEMENTATION_INDEX.md`](../../.cursor/plans/IMPLEMENTATION_INDEX.md). Agents stages 1–4 record: [`Agents_Implementation_Documentation.md`](Agents_Implementation_Documentation.md). Phase 1 review index: [`phase1-release-review.md`](phase1-release-review.md).
 
 ### Dual entrypoints on develop
 
@@ -10,12 +10,12 @@ How the Orchestration Layer is wired in **`maas-migration-agent`** only: a loopb
 
 | Stack | Entrypoint | Package root | Owns |
 |-------|------------|--------------|------|
-| Orchestration Tasks 1–8 + MEA | `cmd/orchestrator` (`127.0.0.1:8090`) | `internal/orchestrator` | JWT/gate/retry/resume/obs/frontend/MEA Terraform |
+| Orchestration Tasks 1–11 + MEA | `cmd/orchestrator` (`127.0.0.1:8090`) | `internal/orchestrator` | JWT/gate/retry/resume/obs/frontend/MEA Terraform+Rsync/reports |
 | Agents stages 1–4 | `cmd/orchestration-api` (`:8080`) | `internal/agentsorch` (+ `internal/api`, `internal/toolgateway`, `internal/store`) | Real Discovery / Source Design / Profile Mapping / Target Design |
 
 Stages 1–4 in `cmd/orchestrator` remain contract **fixtures** until a later wiring pass. MEA stays on the Tasks 1–8 stack only.
 
-## Completed tasks (1–8)
+## Completed tasks (1–11)
 
 | # | Plan | Delivered |
 |---|------|-----------|
@@ -27,6 +27,8 @@ Stages 1–4 in `cmd/orchestrator` remain contract **fixtures** until a later wi
 | 6 | Record + pause | Full audit path; Autonomous stops on fail / escalation / needs-info |
 | 7 | Control / recovery | Failure diagnosis, stage retry, resume (never re-run COMPLETED) |
 | 8 | MEA Terraform | Plan → ACTION approve → Gateway apply (mock in tests; live with IBM creds) |
+| 9–10 | MEA Rsync + readiness | Echo stages ACTION-gated; final delta + cutover; readiness → `COMPLETED` |
+| 11 | Reports + Phase 1 release | Immutable snapshot JSON+PDF; Phase 1 acceptance E2E; [`phase1-release-review.md`](phase1-release-review.md) |
 
 ## What it owns
 
@@ -37,7 +39,8 @@ Stages 1–4 in `cmd/orchestrator` remain contract **fixtures** until a later wi
 | Core engine | `internal/orchestrator` (gate, RBAC, recovery, actions, escalation) |
 | Stage agents | `internal/orchestrator/agents` (5 agents via `StageAgent` contract) |
 | Tool Gateway / MEA | `internal/gateway`, `internal/mea/terraform`, `ibm-vpc-terraform` |
-| Persistence | `internal/orchestrator/store` + `migrations/001_*.sql`, `002_rbac_escalation.sql` |
+| Persistence | `internal/orchestrator/store` + `migrations/001`–`005_*.sql` (incl. Rsync MEA + reports) |
+| Reporting | `internal/orchestrator/reporting` (deterministic snapshot → JSON + minimal PDF) |
 | Observability | `internal/orchestrator/observability` + `deploy/observability` |
 | Operator console | `frontend` (JSON against Orchestrator only) |
 
@@ -129,7 +132,19 @@ frontend/
 | `POST` | `/v1/projects/{id}/resume` | Reconcile / continue |
 | `POST` | `/v1/projects/{id}/actions/terraform_apply/approve` | ACTION pin for plan |
 | `POST` | `/v1/projects/{id}/actions/terraform_apply/execute` | Provision via Gateway |
+| `POST` | `/v1/projects/{id}/vms/{vm}/rsync/prepare` | Create workload + pinned `rsync-stage-request` |
+| `POST` | `/v1/projects/{id}/actions/rsync_initial_sync\|rsync_delta_sync\|rsync_final_delta/approve` | ACTION pin for Rsync stage |
+| `POST` | `/v1/projects/{id}/actions/rsync_*/execute` | Start Echo stage via Gateway (mutating stages) |
+| `POST` | `/v1/projects/{id}/actions/retry/approve` + `/execute` | Controlled retry after `diagnosis-report` |
+| `POST` | `/v1/projects/{id}/vms/{vm}/rsync/poll` | Refresh Echo status / monitoring |
+| `POST` | `/v1/projects/{id}/vms/{vm}/readiness` | Run boot/connectivity/service/app checks |
+| `POST` | `/v1/projects/{id}/reports` | Build immutable snapshot + JSON (+ PDF) artifacts (`requireOperate`) |
+| `GET` | `/v1/projects/{id}/reports/{report_id}` | Report metadata + artifact refs |
+| `GET` | `/v1/projects/{id}/artifacts` | Artifact index (kind/id/version/sha256) |
+| `GET` | `/v1/projects/{id}/stages/{stage}/validation` | Latest `stage_validations` report |
 | `GET` | `/v1/projects/{id}/handoffs` · `/history` · `/escalations` · `/vms` | Audit / visibility |
+
+Env: `MAAS_RSYNC_MODE=mock|live` (default mock without `ECHO_BASE_URL`), optional `ECHO_BASE_URL` / `ECHO_BEARER_TOKEN`.
 
 ## Merge / conflict guidance (summary)
 

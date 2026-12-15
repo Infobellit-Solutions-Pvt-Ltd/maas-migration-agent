@@ -12,3 +12,18 @@ var SQL string
 //
 //go:embed 002_rbac_escalation.sql
 var SQLRBAC string
+
+// SQLRsync is Rsync/Echo MEA tables and project_vms denorm columns.
+//
+//go:embed 003_rsync_mea.sql
+var SQLRsync string
+
+// SQLReports is immutable project report snapshot tables.
+//
+//go:embed 004_reports.sql
+var SQLReports string
+
+// SQLReportsCreatedByText widens report_snapshots.created_by to TEXT.
+//
+//go:embed 005_reports_created_by_text.sql
+var SQLReportsCreatedByText string

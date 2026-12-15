@@ -188,13 +188,18 @@ type CreateProjectRequest struct {
 
 // VMView is one project VM in API responses.
 type VMView struct {
-	ID               string  `json:"id"`
-	SourceVMID       string  `json:"source_vm_id"`
-	TargetVSIID      *string `json:"target_vsi_id,omitempty"`
-	State            string  `json:"state"`
-	MigrationStatus  string  `json:"migration_status,omitempty"`
-	MonitoringStatus string  `json:"monitoring_status,omitempty"`
-	Readiness        string  `json:"readiness,omitempty"`
+	ID                    string  `json:"id"`
+	SourceVMID            string  `json:"source_vm_id"`
+	TargetVSIID           *string `json:"target_vsi_id,omitempty"`
+	State                 string  `json:"state"`
+	MigrationStatus       string  `json:"migration_status,omitempty"`
+	MonitoringStatus      string  `json:"monitoring_status,omitempty"`
+	Readiness             string  `json:"readiness,omitempty"`
+	RsyncWorkloadID       string  `json:"rsync_workload_id,omitempty"`
+	RsyncStage            string  `json:"rsync_stage,omitempty"`
+	RsyncCutoverConfirmed bool    `json:"rsync_cutover_confirmed,omitempty"`
+	LastDiagnosisRef      string  `json:"last_diagnosis_ref,omitempty"`
+	ReadinessReportRef    string  `json:"readiness_report_ref,omitempty"`
 }
 
 // ProjectView is GET /v1/projects/{id} and the create response.

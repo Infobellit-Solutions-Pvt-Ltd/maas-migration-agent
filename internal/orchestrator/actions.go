@@ -101,7 +101,7 @@ func (p plannerBridge) PlanTerraform(ctx context.Context, req agents.TerraformPl
 	}, nil
 }
 
-// ApproveAction records an ACTION approval bound to an exact plan artifact.
+// ApproveAction records an ACTION approval bound to an exact payload artifact.
 func (o *Orchestrator) ApproveAction(ctx context.Context, actor Actor, projectID, action string, req ActionApproveRequest) (ActionApprovalView, error) {
 	actor, err := bindActor(actor)
 	if err != nil {
@@ -114,14 +114,15 @@ func (o *Orchestrator) ApproveAction(ctx context.Context, actor Actor, projectID
 		return ActionApprovalView{}, err
 	}
 	action = strings.ToLower(strings.TrimSpace(action))
-	if action != gateway.ActionTerraformApply {
+	wantKind, scopeN, ok := actionArtifactRules(action)
+	if !ok {
 		return ActionApprovalView{}, errValidation("unsupported action", ErrorDetail{Field: "action", Issue: "unsupported"})
 	}
 	if strings.TrimSpace(req.PayloadRef) == "" || strings.TrimSpace(req.PayloadSHA256) == "" {
 		return ActionApprovalView{}, errValidation("payload_ref and payload_sha256 are required")
 	}
-	if len(req.ResourceScope) != 2 {
-		return ActionApprovalView{}, errValidation("resource_scope must list both project VMs", ErrorDetail{Field: "resource_scope", Issue: "invalid"})
+	if len(req.ResourceScope) != scopeN {
+		return ActionApprovalView{}, errValidation("resource_scope length invalid", ErrorDetail{Field: "resource_scope", Issue: "invalid"})
 	}
 	project, _, _, err := o.loadContext(ctx, actor, projectID)
 	if err != nil {
@@ -143,8 +144,8 @@ func (o *Orchestrator) ApproveAction(ctx context.Context, actor Actor, projectID
 	if err != nil {
 		return ActionApprovalView{}, wrapStore(err)
 	}
-	if artifact.Kind != "terraform-plan" {
-		return ActionApprovalView{}, errConflict("payload must be a terraform-plan artifact", ErrorDetail{Field: "payload_ref", Issue: "wrong_kind"})
+	if artifact.Kind != wantKind {
+		return ActionApprovalView{}, errConflict("payload kind mismatch for action", ErrorDetail{Field: "payload_ref", Issue: "wrong_kind"})
 	}
 	if !strings.EqualFold(artifact.SHA256, req.PayloadSHA256) {
 		return ActionApprovalView{}, errConflict("approval must pin the exact plan sha256", ErrorDetail{Field: "payload_sha256", Issue: "pin_mismatch"})
@@ -170,6 +171,19 @@ func (o *Orchestrator) ApproveAction(ctx context.Context, actor Actor, projectID
 		return ActionApprovalView{}, err
 	}
 	return ActionApprovalView{ApprovalID: id, Action: action, Status: "GRANTED", ArtifactID: artifact.ID}, nil
+}
+
+func actionArtifactRules(action string) (kind string, scopeLen int, ok bool) {
+	switch action {
+	case gateway.ActionTerraformApply:
+		return "terraform-plan", 2, true
+	case gateway.ActionRsyncInitialSync, gateway.ActionRsyncDeltaSync, gateway.ActionRsyncFinalDelta:
+		return "rsync-stage-request", 1, true
+	case gateway.ActionRetry:
+		return "diagnosis-report", 1, true
+	default:
+		return "", 0, false
+	}
 }
 
 // ExecuteTerraformApply provisions through the Tool Gateway after ACTION approval.

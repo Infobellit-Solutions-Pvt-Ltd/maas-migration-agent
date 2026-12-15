@@ -13,7 +13,9 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/gateway"
+	mearsync "github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/mea/rsync"
 	meatf "github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/mea/terraform"
+	meaval "github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/mea/validation"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/agents"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/observability"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/store"
@@ -26,6 +28,7 @@ type Orchestrator struct {
 	agents    map[string]StageAgent
 	gateway   *gateway.Gateway
 	engine    *meatf.Engine
+	rsync     *mearsync.Engine
 	now       func() time.Time
 	jwtSecret string
 	obs       *observability.Telemetry
@@ -37,7 +40,8 @@ func New(st *store.Store, registry map[string]StageAgent) (*Orchestrator, error)
 		return nil, errors.New("store is required")
 	}
 	engine := meatf.NewEngine(meatf.Config{})
-	gw := gateway.New(engine, approvalBridge{store: st})
+	rsyncEng := mearsync.NewEngine(mearsync.Config{})
+	gw := gateway.NewWithRsync(engine, rsyncEng, meaval.New(), approvalBridge{store: st})
 	merged := agents.Registry(artifactBridge{store: st}, plannerBridge{gw: gw})
 	if registry != nil {
 		for stage, agent := range registry {
@@ -55,7 +59,7 @@ func New(st *store.Store, registry map[string]StageAgent) (*Orchestrator, error)
 		}
 	}
 	return &Orchestrator{
-		store: st, agents: merged, gateway: gw, engine: engine,
+		store: st, agents: merged, gateway: gw, engine: engine, rsync: rsyncEng,
 		now: func() time.Time { return time.Now().UTC() },
 	}, nil
 }
@@ -988,15 +992,28 @@ func projectView(p store.Project, vms []store.VM, current string) ProjectView {
 	return view
 }
 
-// vmView maps a stored project VM. Migration Execution later fills real status.
+// vmView maps a stored project VM including Rsync / readiness denorm fields.
 func vmView(vm store.VM) VMView {
 	mig := "NOT_STARTED"
-	if vm.TargetVSIID != nil && *vm.TargetVSIID != "" {
+	if vm.RsyncStatus != "" {
+		mig = vm.RsyncStatus
+	} else if vm.TargetVSIID != nil && *vm.TargetVSIID != "" {
 		mig = "PROVISIONED"
+	}
+	mon := vm.MonitoringStatus
+	if mon == "" {
+		mon = "UNKNOWN"
+	}
+	ready := vm.Readiness
+	if ready == "" {
+		ready = "NOT_STARTED"
 	}
 	return VMView{
 		ID: vm.ID, SourceVMID: vm.SourceVMID, TargetVSIID: vm.TargetVSIID, State: vm.LifecycleState,
-		MigrationStatus: mig, MonitoringStatus: "UNKNOWN", Readiness: "NOT_STARTED",
+		MigrationStatus: mig, MonitoringStatus: mon, Readiness: ready,
+		RsyncWorkloadID: vm.RsyncWorkloadID, RsyncStage: vm.RsyncStage,
+		RsyncCutoverConfirmed: vm.RsyncCutoverConfirmed,
+		LastDiagnosisRef: vm.LastDiagnosisRef, ReadinessReportRef: vm.ReadinessReportRef,
 	}
 }
 

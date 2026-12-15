@@ -144,6 +144,9 @@ func (s *Store) migrateOnce(ctx context.Context) error {
 	}{
 		{"001_orchestration", migrations.SQL},
 		{"002_rbac_escalation", migrations.SQLRBAC},
+		{"003_rsync_mea", migrations.SQLRsync},
+		{"004_reports", migrations.SQLReports},
+		{"005_reports_created_by_text", migrations.SQLReportsCreatedByText},
 	} {
 		if ready {
 			var applied bool
@@ -222,12 +225,52 @@ type Project struct {
 
 // VM is one selected migration VM.
 type VM struct {
-	ID             string
-	TenantID       string
-	ProjectID      string
-	SourceVMID     string
-	TargetVSIID    *string
-	LifecycleState string
+	ID                     string
+	TenantID               string
+	ProjectID              string
+	SourceVMID             string
+	TargetVSIID            *string
+	LifecycleState         string
+	RsyncWorkloadID        string
+	RsyncStage             string
+	RsyncStatus            string
+	RsyncCutoverConfirmed  bool
+	MonitoringStatus       string
+	Readiness              string
+	LastDiagnosisRef       string
+	ReadinessReportRef     string
+}
+
+// MigrationRecord is the durable per-VM Rsync logical migration.
+type MigrationRecord struct {
+	ID                    string
+	TenantID              string
+	ProjectID             string
+	SourceVMID            string
+	TargetVSIID           string
+	RsyncWorkloadID       string
+	CurrentStage          string
+	Status                string
+	RsyncCutoverConfirmed bool
+	MonitoringStatus      string
+	Readiness             string
+}
+
+// MigrationAttempt is one immutable stage attempt.
+type MigrationAttempt struct {
+	ID                  string
+	TenantID            string
+	ProjectID           string
+	MigrationRecordID   string
+	AttemptNo           int
+	Stage               string
+	Action              string
+	Status              string
+	PayloadSHA256       string
+	RequestArtifactID   string
+	ResultArtifactID    string
+	DiagnosisArtifactID string
+	ErrorMessage        string
 }
 
 // Stage is one of the five workflow stages.
@@ -476,7 +519,10 @@ func (s *Store) UpdateProjectStatus(ctx context.Context, tenantID, projectID, st
 // ListVMs returns the project's migration VMs.
 func (s *Store) ListVMs(ctx context.Context, tenantID, projectID string) ([]VM, error) {
 	rows, err := s.q.Query(ctx, `
-		SELECT id, tenant_id, project_id, source_vm_id, target_vsi_id, lifecycle_state
+		SELECT id, tenant_id, project_id, source_vm_id, target_vsi_id, lifecycle_state,
+		       COALESCE(rsync_workload_id,''), COALESCE(rsync_stage,''), COALESCE(rsync_status,''),
+		       COALESCE(rsync_cutover_confirmed,false), COALESCE(monitoring_status,'UNKNOWN'),
+		       COALESCE(readiness,'NOT_STARTED'), COALESCE(last_diagnosis_ref,''), COALESCE(readiness_report_ref,'')
 		FROM project_vms WHERE tenant_id = $1 AND project_id = $2
 		ORDER BY source_vm_id`, tenantID, projectID)
 	if err != nil {
@@ -486,7 +532,11 @@ func (s *Store) ListVMs(ctx context.Context, tenantID, projectID string) ([]VM, 
 	var out []VM
 	for rows.Next() {
 		var vm VM
-		if err := rows.Scan(&vm.ID, &vm.TenantID, &vm.ProjectID, &vm.SourceVMID, &vm.TargetVSIID, &vm.LifecycleState); err != nil {
+		if err := rows.Scan(
+			&vm.ID, &vm.TenantID, &vm.ProjectID, &vm.SourceVMID, &vm.TargetVSIID, &vm.LifecycleState,
+			&vm.RsyncWorkloadID, &vm.RsyncStage, &vm.RsyncStatus, &vm.RsyncCutoverConfirmed,
+			&vm.MonitoringStatus, &vm.Readiness, &vm.LastDiagnosisRef, &vm.ReadinessReportRef,
+		); err != nil {
 			return nil, err
 		}
 		out = append(out, vm)
@@ -670,13 +720,18 @@ func (s *Store) InsertArtifact(ctx context.Context, req WriteArtifact) (Artifact
 	if origin == "" {
 		origin = "AGENT"
 	}
+	// Binary artifacts (e.g. PDF) store bytes only; JSONB rejects non-JSON.
+	var payloadJSON any
+	if strings.HasPrefix(contentType, "application/json") || contentType == "application/json" {
+		payloadJSON = req.Payload
+	}
 	_, err = s.q.Exec(ctx, `
 		INSERT INTO artifacts (
 			id, tenant_id, project_id, kind, version, content_type, sha256, schema_name,
 			payload_json, payload_bytes, sensitivity, origin, parent_artifact_id, created_by_execution_id
 		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
 		id, req.TenantID, req.ProjectID, req.Kind, version, contentType, digest, req.SchemaName,
-		req.Payload, req.Payload, sensitivity, origin, req.ParentArtifactID, req.CreatedByExecutionID)
+		payloadJSON, req.Payload, sensitivity, origin, req.ParentArtifactID, req.CreatedByExecutionID)
 	if err != nil {
 		return Artifact{}, err
 	}
@@ -884,6 +939,121 @@ func (s *Store) UpdateVMTarget(ctx context.Context, tenantID, projectID, sourceV
 	return nil
 }
 
+// UpdateVMRsync updates denormalized Rsync fields on project_vms.
+func (s *Store) UpdateVMRsync(ctx context.Context, tenantID, projectID, sourceVMID string, workloadID, stage, status, lifecycle, monitoring string, cutover bool) error {
+	tag, err := s.q.Exec(ctx, `
+		UPDATE project_vms
+		SET rsync_workload_id = $4, rsync_stage = $5, rsync_status = $6,
+		    lifecycle_state = CASE WHEN $7 = '' THEN lifecycle_state ELSE $7 END,
+		    monitoring_status = $8, rsync_cutover_confirmed = $9
+		WHERE tenant_id = $1 AND project_id = $2 AND source_vm_id = $3`,
+		tenantID, projectID, sourceVMID, workloadID, stage, status, lifecycle, monitoring, cutover)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// UpdateVMReadiness sets readiness + optional report/diagnosis refs.
+func (s *Store) UpdateVMReadiness(ctx context.Context, tenantID, projectID, sourceVMID, readiness, reportRef, diagnosisRef string) error {
+	tag, err := s.q.Exec(ctx, `
+		UPDATE project_vms
+		SET readiness = $4,
+		    readiness_report_ref = CASE WHEN $5 = '' THEN readiness_report_ref ELSE $5 END,
+		    last_diagnosis_ref = CASE WHEN $6 = '' THEN last_diagnosis_ref ELSE $6 END
+		WHERE tenant_id = $1 AND project_id = $2 AND source_vm_id = $3`,
+		tenantID, projectID, sourceVMID, readiness, reportRef, diagnosisRef)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// UpsertMigrationRecord creates or updates the logical per-VM migration row.
+func (s *Store) UpsertMigrationRecord(ctx context.Context, rec MigrationRecord) error {
+	if rec.ID == "" {
+		rec.ID = uuid.NewString()
+	}
+	_, err := s.q.Exec(ctx, `
+		INSERT INTO migration_records (
+			id, tenant_id, project_id, source_vm_id, target_vsi_id, rsync_workload_id,
+			current_stage, status, rsync_cutover_confirmed, monitoring_status, readiness
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+		ON CONFLICT (project_id, source_vm_id) DO UPDATE SET
+			target_vsi_id = EXCLUDED.target_vsi_id,
+			rsync_workload_id = EXCLUDED.rsync_workload_id,
+			current_stage = EXCLUDED.current_stage,
+			status = EXCLUDED.status,
+			rsync_cutover_confirmed = EXCLUDED.rsync_cutover_confirmed,
+			monitoring_status = EXCLUDED.monitoring_status,
+			readiness = EXCLUDED.readiness,
+			updated_at = now()`,
+		rec.ID, rec.TenantID, rec.ProjectID, rec.SourceVMID, rec.TargetVSIID, rec.RsyncWorkloadID,
+		rec.CurrentStage, rec.Status, rec.RsyncCutoverConfirmed, rec.MonitoringStatus, rec.Readiness)
+	return err
+}
+
+// GetMigrationRecord loads one logical migration by source VM.
+func (s *Store) GetMigrationRecord(ctx context.Context, tenantID, projectID, sourceVMID string) (MigrationRecord, error) {
+	var rec MigrationRecord
+	err := s.q.QueryRow(ctx, `
+		SELECT id, tenant_id, project_id, source_vm_id, target_vsi_id, rsync_workload_id,
+		       current_stage, status, rsync_cutover_confirmed, monitoring_status, readiness
+		FROM migration_records
+		WHERE tenant_id = $1 AND project_id = $2 AND source_vm_id = $3`,
+		tenantID, projectID, sourceVMID).Scan(
+		&rec.ID, &rec.TenantID, &rec.ProjectID, &rec.SourceVMID, &rec.TargetVSIID, &rec.RsyncWorkloadID,
+		&rec.CurrentStage, &rec.Status, &rec.RsyncCutoverConfirmed, &rec.MonitoringStatus, &rec.Readiness,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return MigrationRecord{}, ErrNotFound
+	}
+	return rec, err
+}
+
+// NextMigrationAttemptNo returns the next attempt number for a record+stage.
+func (s *Store) NextMigrationAttemptNo(ctx context.Context, recordID, stage string) (int, error) {
+	var n int
+	err := s.q.QueryRow(ctx, `
+		SELECT COALESCE(MAX(attempt_no), 0) + 1
+		FROM migration_attempts WHERE migration_record_id = $1 AND stage = $2`, recordID, stage).Scan(&n)
+	return n, err
+}
+
+// InsertMigrationAttempt stores one immutable attempt.
+func (s *Store) InsertMigrationAttempt(ctx context.Context, a MigrationAttempt) error {
+	if a.ID == "" {
+		a.ID = uuid.NewString()
+	}
+	_, err := s.q.Exec(ctx, `
+		INSERT INTO migration_attempts (
+			id, tenant_id, project_id, migration_record_id, attempt_no, stage, action, status,
+			payload_sha256, request_artifact_id, result_artifact_id, diagnosis_artifact_id, error_message
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NULLIF($10,'')::uuid,NULLIF($11,'')::uuid,NULLIF($12,'')::uuid,$13)`,
+		a.ID, a.TenantID, a.ProjectID, a.MigrationRecordID, a.AttemptNo, a.Stage, a.Action, a.Status,
+		a.PayloadSHA256, a.RequestArtifactID, a.ResultArtifactID, a.DiagnosisArtifactID, a.ErrorMessage)
+	return err
+}
+
+// InsertMigrationObservation stores a poll observation.
+func (s *Store) InsertMigrationObservation(ctx context.Context, tenantID, projectID, recordID, status, monitoring, stage string, raw json.RawMessage, conflict bool) error {
+	if len(raw) == 0 {
+		raw = []byte("{}")
+	}
+	_, err := s.q.Exec(ctx, `
+		INSERT INTO migration_observations (
+			id, tenant_id, project_id, migration_record_id, normalized_status, monitoring_status, stage, raw_json, conflict
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+		uuid.NewString(), tenantID, projectID, recordID, status, monitoring, stage, raw, conflict)
+	return err
+}
+
 // InsertValidation stores one validation report.
 func (s *Store) InsertValidation(ctx context.Context, v Validation) error {
 	_, err := s.q.Exec(ctx, `
@@ -1064,4 +1234,206 @@ func nullableJSON(raw json.RawMessage) any {
 		return nil
 	}
 	return []byte(raw)
+}
+
+// ListMigrationRecords returns per-VM Rsync logical records for a project.
+func (s *Store) ListMigrationRecords(ctx context.Context, tenantID, projectID string) ([]MigrationRecord, error) {
+	rows, err := s.q.Query(ctx, `
+		SELECT id, tenant_id, project_id, source_vm_id, target_vsi_id, rsync_workload_id,
+		       current_stage, status, rsync_cutover_confirmed, monitoring_status, readiness
+		FROM migration_records WHERE tenant_id = $1 AND project_id = $2
+		ORDER BY source_vm_id`, tenantID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []MigrationRecord
+	for rows.Next() {
+		var rec MigrationRecord
+		if err := rows.Scan(
+			&rec.ID, &rec.TenantID, &rec.ProjectID, &rec.SourceVMID, &rec.TargetVSIID, &rec.RsyncWorkloadID,
+			&rec.CurrentStage, &rec.Status, &rec.RsyncCutoverConfirmed, &rec.MonitoringStatus, &rec.Readiness,
+		); err != nil {
+			return nil, err
+		}
+		out = append(out, rec)
+	}
+	return out, rows.Err()
+}
+
+// ListMigrationObservations returns recent observations for a migration record.
+func (s *Store) ListMigrationObservations(ctx context.Context, tenantID, recordID string, limit int) ([]MigrationObservation, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	rows, err := s.q.Query(ctx, `
+		SELECT id, tenant_id, project_id, migration_record_id, normalized_status, monitoring_status,
+		       stage, raw_json, conflict, created_at
+		FROM migration_observations
+		WHERE tenant_id = $1 AND migration_record_id = $2
+		ORDER BY created_at DESC LIMIT $3`, tenantID, recordID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []MigrationObservation
+	for rows.Next() {
+		var o MigrationObservation
+		if err := rows.Scan(
+			&o.ID, &o.TenantID, &o.ProjectID, &o.MigrationRecordID, &o.NormalizedStatus, &o.MonitoringStatus,
+			&o.Stage, &o.RawJSON, &o.Conflict, &o.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
+// MigrationObservation is one Echo poll observation.
+type MigrationObservation struct {
+	ID                 string
+	TenantID           string
+	ProjectID          string
+	MigrationRecordID  string
+	NormalizedStatus   string
+	MonitoringStatus   string
+	Stage              string
+	RawJSON            json.RawMessage
+	Conflict           bool
+	CreatedAt          time.Time
+}
+
+// ListValidationsForStage returns validations for a stage newest first.
+func (s *Store) ListValidationsForStage(ctx context.Context, tenantID, stageID string) ([]Validation, error) {
+	rows, err := s.q.Query(ctx, `
+		SELECT id, tenant_id, project_id, stage_id, execution_id, artifact_id, artifact_sha256,
+		       validator_version, policy_version, verdict, acceptance, report, created_at
+		FROM stage_validations WHERE tenant_id = $1 AND stage_id = $2
+		ORDER BY created_at DESC`, tenantID, stageID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Validation
+	for rows.Next() {
+		var v Validation
+		if err := rows.Scan(
+			&v.ID, &v.TenantID, &v.ProjectID, &v.StageID, &v.ExecutionID, &v.ArtifactID, &v.ArtifactSHA256,
+			&v.ValidatorVersion, &v.PolicyVersion, &v.Verdict, &v.Acceptance, &v.Report, &v.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// ReportSnapshot is one immutable report-ready snapshot row.
+type ReportSnapshot struct {
+	ID             string
+	TenantID       string
+	ProjectID      string
+	ProjectVersion int
+	SnapshotJSON   json.RawMessage
+	CreatedBy      string
+	CreatedAt      time.Time
+}
+
+// ReportVersion is one generated JSON/PDF output from a snapshot.
+type ReportVersion struct {
+	ID           string
+	TenantID     string
+	ProjectID    string
+	SnapshotID   string
+	Format       string
+	ArtifactID   string
+	SHA256       string
+	Status       string
+	ErrorMessage string
+	CreatedAt    time.Time
+}
+
+// InsertReportSnapshot stores a report snapshot.
+func (s *Store) InsertReportSnapshot(ctx context.Context, snap ReportSnapshot) error {
+	if snap.ID == "" {
+		snap.ID = uuid.NewString()
+	}
+	_, err := s.q.Exec(ctx, `
+		INSERT INTO report_snapshots (id, tenant_id, project_id, project_version, snapshot_json, created_by)
+		VALUES ($1,$2,$3,$4,$5,NULLIF($6,''))`,
+		snap.ID, snap.TenantID, snap.ProjectID, snap.ProjectVersion, snap.SnapshotJSON, snap.CreatedBy)
+	return err
+}
+
+// InsertReportVersion stores one report output attempt.
+func (s *Store) InsertReportVersion(ctx context.Context, v ReportVersion) error {
+	if v.ID == "" {
+		v.ID = uuid.NewString()
+	}
+	_, err := s.q.Exec(ctx, `
+		INSERT INTO report_versions (
+			id, tenant_id, project_id, snapshot_id, format, artifact_id, sha256, status, error_message
+		) VALUES ($1,$2,$3,$4,$5,NULLIF($6,'')::uuid,$7,$8,$9)`,
+		v.ID, v.TenantID, v.ProjectID, v.SnapshotID, v.Format, v.ArtifactID, v.SHA256, v.Status, v.ErrorMessage)
+	return err
+}
+
+// GetReportSnapshot loads one snapshot by id.
+func (s *Store) GetReportSnapshot(ctx context.Context, tenantID, projectID, snapshotID string) (ReportSnapshot, error) {
+	var snap ReportSnapshot
+	var createdBy *string
+	err := s.q.QueryRow(ctx, `
+		SELECT id, tenant_id, project_id, project_version, snapshot_json, created_by, created_at
+		FROM report_snapshots WHERE tenant_id = $1 AND project_id = $2 AND id = $3`,
+		tenantID, projectID, snapshotID).Scan(
+		&snap.ID, &snap.TenantID, &snap.ProjectID, &snap.ProjectVersion, &snap.SnapshotJSON, &createdBy, &snap.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ReportSnapshot{}, ErrNotFound
+	}
+	if createdBy != nil {
+		snap.CreatedBy = *createdBy
+	}
+	return snap, err
+}
+
+// ListReportVersions returns versions for a snapshot.
+func (s *Store) ListReportVersions(ctx context.Context, tenantID, snapshotID string) ([]ReportVersion, error) {
+	rows, err := s.q.Query(ctx, `
+		SELECT id, tenant_id, project_id, snapshot_id, format, COALESCE(artifact_id::text,''), sha256, status, error_message, created_at
+		FROM report_versions WHERE tenant_id = $1 AND snapshot_id = $2
+		ORDER BY created_at`, tenantID, snapshotID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ReportVersion
+	for rows.Next() {
+		var v ReportVersion
+		if err := rows.Scan(
+			&v.ID, &v.TenantID, &v.ProjectID, &v.SnapshotID, &v.Format, &v.ArtifactID, &v.SHA256, &v.Status, &v.ErrorMessage, &v.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// GetLatestReportSnapshot returns the newest snapshot for a project.
+func (s *Store) GetLatestReportSnapshot(ctx context.Context, tenantID, projectID string) (ReportSnapshot, error) {
+	var snap ReportSnapshot
+	var createdBy *string
+	err := s.q.QueryRow(ctx, `
+		SELECT id, tenant_id, project_id, project_version, snapshot_json, created_by, created_at
+		FROM report_snapshots WHERE tenant_id = $1 AND project_id = $2
+		ORDER BY created_at DESC LIMIT 1`, tenantID, projectID).Scan(
+		&snap.ID, &snap.TenantID, &snap.ProjectID, &snap.ProjectVersion, &snap.SnapshotJSON, &createdBy, &snap.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ReportSnapshot{}, ErrNotFound
+	}
+	if createdBy != nil {
+		snap.CreatedBy = *createdBy
+	}
+	return snap, err
 }

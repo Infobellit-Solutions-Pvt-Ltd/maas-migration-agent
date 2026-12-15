@@ -223,7 +223,7 @@ func runMigrationExecution(ctx context.Context, env contract.ExecutionEnvelope, 
 		"selected_vm_ids":   vms,
 		"target_design_ref": map[string]any{"artifact_id": target.ID, "sha256": target.SHA256},
 		"terraform_status":  "PLAN_READY",
-		"mmm_status":        "NOT_STARTED",
+		"rsync_status":      "NOT_STARTED",
 		"workflow_type":     "STAGE",
 		"terraform_plan": map[string]any{
 			"artifact_id": planID, "version": planVer, "sha256": planSHA, "plan_sha256": plan.PlanSHA256,

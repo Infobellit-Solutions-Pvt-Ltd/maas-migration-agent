@@ -1,4 +1,4 @@
-// Package gateway is the Tool Gateway boundary for protected Terraform tools.
+// Package gateway is the Tool Gateway boundary for protected Terraform / Rsync / validation tools.
 package gateway
 
 import (
@@ -7,13 +7,33 @@ import (
 	"errors"
 	"strings"
 
+	mearsync "github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/mea/rsync"
 	meatf "github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/mea/terraform"
+	meaval "github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/mea/validation"
 )
 
 const (
 	ToolTerraformPlan  = "terraform.plan"
 	ToolTerraformApply = "terraform.apply"
 	ActionTerraformApply = "terraform_apply"
+
+	ToolRsyncHealth        = "rsync.health"
+	ToolRsyncStartWorkload = "rsync.start_workload"
+	ToolRsyncStartStage    = "rsync.start_stage"
+	ToolRsyncStatus        = "rsync.status"
+	ToolRsyncEvents        = "rsync.events"
+	ToolRsyncAction        = "rsync.action"
+
+	ActionRsyncInitialSync = "rsync_initial_sync"
+	ActionRsyncDeltaSync   = "rsync_delta_sync"
+	ActionRsyncFinalDelta  = "rsync_final_delta"
+	ActionRetry            = "retry"
+
+	ToolValidationBoot         = "validation.boot"
+	ToolValidationConnectivity = "validation.connectivity"
+	ToolValidationService      = "validation.service"
+	ToolValidationApplication  = "validation.application"
+	ToolValidationEvaluate     = "validation.evaluate"
 )
 
 // ToolRequest is the design ToolRequest surface (no credentials).
@@ -40,12 +60,12 @@ type ToolResult struct {
 
 // ApprovalRecord is the gateway's view of an ACTION approval.
 type ApprovalRecord struct {
-	ID             string
-	Action         string
-	ArtifactID     string
-	PayloadSHA256  string
-	ResourceScope  []string
-	Status         string
+	ID            string
+	Action        string
+	ArtifactID    string
+	PayloadSHA256 string
+	ResourceScope []string
+	Status        string
 }
 
 // Approvals looks up and consumes ACTION approvals.
@@ -56,18 +76,39 @@ type Approvals interface {
 
 // Gateway enforces approval before mutating tools.
 type Gateway struct {
-	engine    *meatf.Engine
-	approvals Approvals
+	engine     *meatf.Engine
+	rsync      *mearsync.Engine
+	validation *meaval.Runner
+	approvals  Approvals
 }
 
-// New constructs a gateway.
+// New constructs a gateway with Terraform only (backward compatible).
 func New(engine *meatf.Engine, approvals Approvals) *Gateway {
-	return &Gateway{engine: engine, approvals: approvals}
+	return NewWithRsync(engine, mearsync.NewEngine(mearsync.Config{}), meaval.New(), approvals)
 }
 
-// Invoke routes terraform.plan / terraform.apply.
+// NewWithRsync constructs a full MEA gateway.
+func NewWithRsync(engine *meatf.Engine, rsyncEng *mearsync.Engine, val *meaval.Runner, approvals Approvals) *Gateway {
+	if rsyncEng == nil {
+		rsyncEng = mearsync.NewEngine(mearsync.Config{})
+	}
+	if val == nil {
+		val = meaval.New()
+	}
+	return &Gateway{engine: engine, rsync: rsyncEng, validation: val, approvals: approvals}
+}
+
+// RsyncEngine exposes the rsync engine for orchestrator helpers/tests.
+func (g *Gateway) RsyncEngine() *mearsync.Engine {
+	if g == nil {
+		return nil
+	}
+	return g.rsync
+}
+
+// Invoke routes terraform / rsync / validation tools.
 func (g *Gateway) Invoke(ctx context.Context, req ToolRequest) (ToolResult, error) {
-	if g == nil || g.engine == nil {
+	if g == nil {
 		return ToolResult{Status: "FAILED", ErrorCode: "gateway_unavailable"}, errors.New("gateway unavailable")
 	}
 	switch req.ToolName {
@@ -75,6 +116,20 @@ func (g *Gateway) Invoke(ctx context.Context, req ToolRequest) (ToolResult, erro
 		return g.plan(ctx, req)
 	case ToolTerraformApply:
 		return g.apply(ctx, req)
+	case ToolRsyncHealth:
+		return g.rsyncHealth(ctx)
+	case ToolRsyncStartWorkload:
+		return g.rsyncStartWorkload(ctx, req)
+	case ToolRsyncStartStage:
+		return g.rsyncStartStage(ctx, req)
+	case ToolRsyncStatus:
+		return g.rsyncStatus(ctx, req)
+	case ToolRsyncEvents:
+		return g.rsyncEvents(ctx, req)
+	case ToolRsyncAction:
+		return g.rsyncAction(ctx, req)
+	case ToolValidationBoot, ToolValidationConnectivity, ToolValidationService, ToolValidationApplication, ToolValidationEvaluate:
+		return g.validationEvaluate(ctx, req)
 	default:
 		return ToolResult{Status: "FAILED", ErrorCode: "unknown_tool"}, errors.New("unknown tool")
 	}
@@ -88,6 +143,9 @@ type planArgs struct {
 }
 
 func (g *Gateway) plan(ctx context.Context, req ToolRequest) (ToolResult, error) {
+	if g.engine == nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "gateway_unavailable"}, errors.New("terraform engine unavailable")
+	}
 	var args planArgs
 	if len(req.Arguments) > 0 {
 		if err := json.Unmarshal(req.Arguments, &args); err != nil {
@@ -118,6 +176,9 @@ type applyArgs struct {
 }
 
 func (g *Gateway) apply(ctx context.Context, req ToolRequest) (ToolResult, error) {
+	if g.engine == nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "gateway_unavailable"}, errors.New("terraform engine unavailable")
+	}
 	if g.approvals == nil {
 		return ToolResult{Status: "FAILED", ErrorCode: "approval_required"}, errors.New("approval store required")
 	}
@@ -152,6 +213,180 @@ func (g *Gateway) apply(ctx context.Context, req ToolRequest) (ToolResult, error
 	return ToolResult{
 		InvocationID: approval.ID, Status: "SUCCEEDED", ResultRef: req.PayloadRef, Detail: detail,
 	}, nil
+}
+
+func (g *Gateway) rsyncHealth(ctx context.Context) (ToolResult, error) {
+	if err := g.rsync.Health(ctx); err != nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "rsync_unhealthy"}, err
+	}
+	detail, _ := json.Marshal(map[string]any{"ok": true, "mode": g.rsync.Mode()})
+	return ToolResult{Status: "SUCCEEDED", Detail: detail}, nil
+}
+
+type startWorkloadArgs struct {
+	SourceVMID  string `json:"source_vm_id"`
+	TargetVSIID string `json:"target_vsi_id"`
+}
+
+func (g *Gateway) rsyncStartWorkload(ctx context.Context, req ToolRequest) (ToolResult, error) {
+	var args startWorkloadArgs
+	if len(req.Arguments) > 0 {
+		if err := json.Unmarshal(req.Arguments, &args); err != nil {
+			return ToolResult{Status: "FAILED", ErrorCode: "invalid_arguments"}, err
+		}
+	}
+	if args.SourceVMID == "" && len(req.ResourceIDs) > 0 {
+		args.SourceVMID = req.ResourceIDs[0]
+	}
+	wl, err := g.rsync.StartWorkload(ctx, args.SourceVMID, args.TargetVSIID)
+	if err != nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "rsync_start_workload_failed"}, err
+	}
+	detail, _ := json.Marshal(wl)
+	return ToolResult{Status: "SUCCEEDED", Detail: detail}, nil
+}
+
+type startStageArgs struct {
+	WorkloadID         string `json:"workload_id"`
+	Stage              string `json:"stage"`
+	ApplicationStopped bool   `json:"application_stopped"`
+	FinalDelta         bool   `json:"final_delta"`
+	Action             string `json:"action"` // expected ACTION name for mutating stages
+}
+
+func (g *Gateway) rsyncStartStage(ctx context.Context, req ToolRequest) (ToolResult, error) {
+	var args startStageArgs
+	if len(req.Arguments) > 0 {
+		if err := json.Unmarshal(req.Arguments, &args); err != nil {
+			return ToolResult{Status: "FAILED", ErrorCode: "invalid_arguments"}, err
+		}
+	}
+	needsAction := mearsync.StageRequiresAction(args.Stage, args.FinalDelta)
+	var approvalID string
+	if needsAction {
+		if g.approvals == nil {
+			return ToolResult{Status: "FAILED", ErrorCode: "approval_required"}, errors.New("approval store required")
+		}
+		action := args.Action
+		if action == "" {
+			action = mearsync.ActionForStage(args.Stage, args.FinalDelta)
+		}
+		if strings.TrimSpace(req.PayloadRef) == "" || strings.TrimSpace(req.PayloadSHA256) == "" {
+			return ToolResult{Status: "FAILED", ErrorCode: "approval_required"}, errors.New("payload pin required")
+		}
+		approval, err := g.approvals.FindGrantedAction(ctx, req.TenantID, req.ProjectID, action, req.PayloadRef, req.PayloadSHA256)
+		if err != nil {
+			return ToolResult{Status: "FAILED", ErrorCode: "approval_required"}, err
+		}
+		if !scopeCovers(approval.ResourceScope, req.ResourceIDs) {
+			return ToolResult{Status: "FAILED", ErrorCode: "scope_mismatch"}, errors.New("resource scope mismatch")
+		}
+		approvalID = approval.ID
+	}
+	res, err := g.rsync.StartStage(ctx, mearsync.StartStageInput{
+		WorkloadID: args.WorkloadID, Stage: args.Stage,
+		ApplicationStopped: args.ApplicationStopped, FinalDelta: args.FinalDelta,
+	})
+	if err != nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "rsync_start_stage_failed"}, err
+	}
+	if needsAction && approvalID != "" {
+		if err := g.approvals.ConsumeAction(ctx, req.TenantID, approvalID); err != nil {
+			return ToolResult{Status: "FAILED", ErrorCode: "consume_failed"}, err
+		}
+	}
+	detail, _ := json.Marshal(res)
+	return ToolResult{InvocationID: approvalID, Status: "SUCCEEDED", ResultRef: req.PayloadRef, Detail: detail}, nil
+}
+
+type statusArgs struct {
+	WorkloadID string `json:"workload_id"`
+}
+
+func (g *Gateway) rsyncStatus(ctx context.Context, req ToolRequest) (ToolResult, error) {
+	var args statusArgs
+	_ = json.Unmarshal(req.Arguments, &args)
+	poll, err := g.rsync.Status(ctx, args.WorkloadID)
+	if err != nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "rsync_status_failed"}, err
+	}
+	detail, _ := json.Marshal(poll)
+	return ToolResult{Status: "SUCCEEDED", Detail: detail}, nil
+}
+
+func (g *Gateway) rsyncEvents(ctx context.Context, req ToolRequest) (ToolResult, error) {
+	var args statusArgs
+	_ = json.Unmarshal(req.Arguments, &args)
+	ev, err := g.rsync.Events(ctx, args.WorkloadID)
+	if err != nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "rsync_events_failed"}, err
+	}
+	detail, _ := json.Marshal(map[string]any{"events": ev})
+	return ToolResult{Status: "SUCCEEDED", Detail: detail}, nil
+}
+
+type actionArgs struct {
+	WorkloadID string `json:"workload_id"`
+	Action     string `json:"action"`
+}
+
+func (g *Gateway) rsyncAction(ctx context.Context, req ToolRequest) (ToolResult, error) {
+	var args actionArgs
+	if err := json.Unmarshal(req.Arguments, &args); err != nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "invalid_arguments"}, err
+	}
+	// Mutating control actions require retry-style ACTION when payload pin present; cancel/recover need ACTION.
+	mutating := args.Action == "cancel" || args.Action == "recover" || args.Action == "pause"
+	if mutating {
+		if g.approvals == nil || strings.TrimSpace(req.PayloadRef) == "" {
+			return ToolResult{Status: "FAILED", ErrorCode: "approval_required"}, errors.New("approval required for rsync.action")
+		}
+		approval, err := g.approvals.FindGrantedAction(ctx, req.TenantID, req.ProjectID, ActionRetry, req.PayloadRef, req.PayloadSHA256)
+		if err != nil {
+			return ToolResult{Status: "FAILED", ErrorCode: "approval_required"}, err
+		}
+		if !scopeCovers(approval.ResourceScope, req.ResourceIDs) {
+			return ToolResult{Status: "FAILED", ErrorCode: "scope_mismatch"}, errors.New("resource scope mismatch")
+		}
+		if err := g.rsync.WorkloadAction(ctx, args.WorkloadID, args.Action); err != nil {
+			return ToolResult{Status: "FAILED", ErrorCode: "rsync_action_failed"}, err
+		}
+		_ = g.approvals.ConsumeAction(ctx, req.TenantID, approval.ID)
+		detail, _ := json.Marshal(map[string]any{"ok": true, "action": args.Action})
+		return ToolResult{InvocationID: approval.ID, Status: "SUCCEEDED", Detail: detail}, nil
+	}
+	if err := g.rsync.WorkloadAction(ctx, args.WorkloadID, args.Action); err != nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "rsync_action_failed"}, err
+	}
+	detail, _ := json.Marshal(map[string]any{"ok": true, "action": args.Action})
+	return ToolResult{Status: "SUCCEEDED", Detail: detail}, nil
+}
+
+type validationArgs struct {
+	SourceVMID      string   `json:"source_vm_id"`
+	TargetVSIID     string   `json:"target_vsi_id"`
+	RsyncStage      string   `json:"rsync_stage"`
+	RsyncStatus     string   `json:"rsync_status"`
+	ForceFailChecks []string `json:"force_fail_checks"`
+	ForceInconcl    []string `json:"force_inconclusive_checks"`
+}
+
+func (g *Gateway) validationEvaluate(ctx context.Context, req ToolRequest) (ToolResult, error) {
+	var args validationArgs
+	_ = json.Unmarshal(req.Arguments, &args)
+	if args.SourceVMID == "" && len(req.ResourceIDs) > 0 {
+		args.SourceVMID = req.ResourceIDs[0]
+	}
+	rep, err := g.validation.Evaluate(ctx, meaval.Input{
+		SourceVMID: args.SourceVMID, TargetVSIID: args.TargetVSIID,
+		RsyncStage: args.RsyncStage, RsyncStatus: args.RsyncStatus,
+		ForceFailChecks: args.ForceFailChecks, ForceInconcl: args.ForceInconcl,
+	})
+	if err != nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "validation_failed"}, err
+	}
+	detail, _ := json.Marshal(rep)
+	return ToolResult{Status: "SUCCEEDED", Detail: detail}, nil
 }
 
 func scopeCovers(granted, requested []string) bool {

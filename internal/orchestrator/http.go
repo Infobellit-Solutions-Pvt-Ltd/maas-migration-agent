@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/gateway"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/observability"
 )
 
@@ -26,6 +27,9 @@ func Handler(o *Orchestrator) http.Handler {
 	mux.HandleFunc("POST /v1/projects", o.handleCreate)
 	mux.HandleFunc("GET /v1/projects/{id}", o.handleGetProject)
 	mux.HandleFunc("GET /v1/projects/{id}/vms", o.handleVMs)
+	mux.HandleFunc("POST /v1/projects/{id}/vms/{vm}/rsync/prepare", o.handleRsyncPrepare)
+	mux.HandleFunc("POST /v1/projects/{id}/vms/{vm}/rsync/poll", o.handleRsyncPoll)
+	mux.HandleFunc("POST /v1/projects/{id}/vms/{vm}/readiness", o.handleVMReadiness)
 	mux.HandleFunc("GET /v1/projects/{id}/stages", o.handleStages)
 	mux.HandleFunc("POST /v1/projects/{id}/stages/{stage}/start", o.handleStart)
 	mux.HandleFunc("POST /v1/projects/{id}/stages/{stage}/retry", o.handleRetry)
@@ -33,7 +37,11 @@ func Handler(o *Orchestrator) http.Handler {
 	mux.HandleFunc("POST /v1/projects/{id}/resume", o.handleResume)
 	mux.HandleFunc("GET /v1/projects/{id}/handoffs", o.handleHandoffs)
 	mux.HandleFunc("GET /v1/projects/{id}/history", o.handleHistory)
+	mux.HandleFunc("GET /v1/projects/{id}/artifacts", o.handleArtifacts)
+	mux.HandleFunc("GET /v1/projects/{id}/stages/{stage}/validation", o.handleStageValidation)
 	mux.HandleFunc("GET /v1/projects/{id}/stages/{stage}/executions", o.handleExecutions)
+	mux.HandleFunc("POST /v1/projects/{id}/reports", o.handleCreateReport)
+	mux.HandleFunc("GET /v1/projects/{id}/reports/{report_id}", o.handleGetReport)
 	mux.HandleFunc("GET /v1/projects/{id}/escalations", o.handleEscalations)
 	mux.HandleFunc("POST /v1/projects/{id}/escalations/{esc_id}/decision", o.handleEscalationDecision)
 	mux.HandleFunc("POST /v1/projects/{id}/actions/{action}/approve", o.handleActionApprove)
@@ -193,6 +201,42 @@ func (o *Orchestrator) handleHistory(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, view)
 }
 
+func (o *Orchestrator) handleArtifacts(w http.ResponseWriter, r *http.Request) {
+	rows, err := o.ListProjectArtifacts(r.Context(), actorFrom(r), r.PathValue("id"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"artifacts": rows})
+}
+
+func (o *Orchestrator) handleStageValidation(w http.ResponseWriter, r *http.Request) {
+	view, err := o.LatestStageValidation(r.Context(), actorFrom(r), r.PathValue("id"), r.PathValue("stage"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handleCreateReport(w http.ResponseWriter, r *http.Request) {
+	view, err := o.CreateReport(r.Context(), actorFrom(r), r.PathValue("id"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, view)
+}
+
+func (o *Orchestrator) handleGetReport(w http.ResponseWriter, r *http.Request) {
+	view, err := o.GetReport(r.Context(), actorFrom(r), r.PathValue("id"), r.PathValue("report_id"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
 func (o *Orchestrator) handleExecutions(w http.ResponseWriter, r *http.Request) {
 	rows, err := o.ListExecutions(r.Context(), actorFrom(r), r.PathValue("id"), r.PathValue("stage"))
 	if err != nil {
@@ -225,6 +269,41 @@ func (o *Orchestrator) handleEscalationDecision(w http.ResponseWriter, r *http.R
 	writeJSON(w, http.StatusOK, view)
 }
 
+func (o *Orchestrator) handleRsyncPrepare(w http.ResponseWriter, r *http.Request) {
+	var req RsyncStageRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, requestID(r), errValidation("request body must be strict JSON"))
+		return
+	}
+	if req.SourceVMID == "" {
+		req.SourceVMID = r.PathValue("vm")
+	}
+	view, err := o.PrepareRsyncStageRequest(r.Context(), actorFrom(r), r.PathValue("id"), req)
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handleRsyncPoll(w http.ResponseWriter, r *http.Request) {
+	view, err := o.PollVMRsync(r.Context(), actorFrom(r), r.PathValue("id"), r.PathValue("vm"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handleVMReadiness(w http.ResponseWriter, r *http.Request) {
+	view, err := o.RunVMReadiness(r.Context(), actorFrom(r), r.PathValue("id"), r.PathValue("vm"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
 func (o *Orchestrator) handleActionApprove(w http.ResponseWriter, r *http.Request) {
 	var req ActionApproveRequest
 	if err := decodeJSON(r, &req); err != nil {
@@ -245,16 +324,32 @@ func (o *Orchestrator) handleActionExecute(w http.ResponseWriter, r *http.Reques
 		writeError(w, requestID(r), errValidation("request body must be strict JSON"))
 		return
 	}
-	if r.PathValue("action") != "terraform_apply" {
+	action := r.PathValue("action")
+	switch action {
+	case "terraform_apply":
+		view, err := o.ExecuteTerraformApply(r.Context(), actorFrom(r), r.PathValue("id"), req)
+		if err != nil {
+			writeError(w, requestID(r), err)
+			return
+		}
+		writeJSON(w, http.StatusOK, view)
+	case gateway.ActionRsyncInitialSync, gateway.ActionRsyncDeltaSync, gateway.ActionRsyncFinalDelta:
+		view, err := o.ExecuteRsyncStage(r.Context(), actorFrom(r), r.PathValue("id"), action, req)
+		if err != nil {
+			writeError(w, requestID(r), err)
+			return
+		}
+		writeJSON(w, http.StatusOK, view)
+	case gateway.ActionRetry:
+		view, err := o.ExecuteRsyncRetry(r.Context(), actorFrom(r), r.PathValue("id"), req)
+		if err != nil {
+			writeError(w, requestID(r), err)
+			return
+		}
+		writeJSON(w, http.StatusOK, view)
+	default:
 		writeError(w, requestID(r), errValidation("unsupported action", ErrorDetail{Field: "action", Issue: "unsupported"}))
-		return
 	}
-	view, err := o.ExecuteTerraformApply(r.Context(), actorFrom(r), r.PathValue("id"), req)
-	if err != nil {
-		writeError(w, requestID(r), err)
-		return
-	}
-	writeJSON(w, http.StatusOK, view)
 }
 
 func actorFrom(r *http.Request) Actor {
