@@ -68,6 +68,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 	}
 	rt.SetJWTSecret(strings.TrimSpace(getenv("MAAS_JWT_SECRET")))
 	rt.SetTelemetry(tel)
+	rt.StartNotificationWorker(ctx)
+	defer rt.StopNotificationWorker()
 	defer rt.Close()
 
 	metricsShutdown, err := observability.ServeMetrics(obsCfg.MetricsAddr, tel.Metrics.Handler())
@@ -93,10 +95,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 	case <-ctx.Done():
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
+		rt.StopNotificationWorker()
 		_ = server.Shutdown(shutdown)
 		_ = metricsShutdown(shutdown)
 		return 0
 	case err := <-errCh:
+		rt.StopNotificationWorker()
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			_, _ = fmt.Fprintf(stderr, "orchestrator server failed: %v\n", err)
 			return 1

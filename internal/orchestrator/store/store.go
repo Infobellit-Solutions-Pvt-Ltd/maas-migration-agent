@@ -147,6 +147,7 @@ func (s *Store) migrateOnce(ctx context.Context) error {
 		{"003_rsync_mea", migrations.SQLRsync},
 		{"004_reports", migrations.SQLReports},
 		{"005_reports_created_by_text", migrations.SQLReportsCreatedByText},
+		{"006_notification_outbox", migrations.SQLNotificationOutbox},
 	} {
 		if ready {
 			var applied bool

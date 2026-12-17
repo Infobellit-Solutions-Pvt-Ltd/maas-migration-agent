@@ -17,6 +17,7 @@ import (
 	meatf "github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/mea/terraform"
 	meaval "github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/mea/validation"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/agents"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/notify"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/observability"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/store"
 )
@@ -32,6 +33,7 @@ type Orchestrator struct {
 	now       func() time.Time
 	jwtSecret string
 	obs       *observability.Telemetry
+	notify    *notify.Service
 }
 
 // New constructs an Orchestrator. agents may be nil to use the contract registry.
@@ -558,7 +560,11 @@ func (o *Orchestrator) finishExecution(ctx context.Context, actor Actor, project
 			if err := o.audit(ctx, tx, actor, project.ID, "EXECUTION_FAILED", exec.ID, stageType, nil); err != nil {
 				return err
 			}
-			return o.audit(ctx, tx, actor, project.ID, "FAILURE_DIAGNOSED", exec.ID, category, nil)
+			if err := o.audit(ctx, tx, actor, project.ID, "FAILURE_DIAGNOSED", exec.ID, category, nil); err != nil {
+				return err
+			}
+			o.enqueueStageFailed(ctx, tx, project, stageType, exec, errorSummaryFromExec(exec))
+			return nil
 		}); err != nil {
 			return StartResult{}, err
 		}
@@ -618,11 +624,22 @@ func (o *Orchestrator) finishExecution(ctx context.Context, actor Actor, project
 	}
 	if report.Verdict != verdictAccepted {
 		st.State = stateValidationFailed
+		reason := "validation rejected"
+		for _, level := range report.Levels {
+			if level.Reason != "" {
+				reason = level.Reason
+				break
+			}
+		}
 		if err := o.store.InTx(ctx, func(tx *store.Store) error {
 			if err := tx.UpdateStage(ctx, st); err != nil {
 				return err
 			}
-			return o.audit(ctx, tx, actor, project.ID, "FAILURE_DIAGNOSED", exec.ID, "VALIDATION", nil)
+			if err := o.audit(ctx, tx, actor, project.ID, "FAILURE_DIAGNOSED", exec.ID, "VALIDATION", nil); err != nil {
+				return err
+			}
+			o.enqueueValidationFailed(ctx, tx, project, stageType, exec, reason)
+			return nil
 		}); err != nil {
 			return StartResult{}, err
 		}
@@ -635,7 +652,11 @@ func (o *Orchestrator) finishExecution(ctx context.Context, actor Actor, project
 			if err := tx.UpdateStage(ctx, st); err != nil {
 				return err
 			}
-			return o.audit(ctx, tx, actor, project.ID, "OUTPUT_SUBMITTED", artifact.ID, stateAwaitingApproval, checksum(artifact))
+			if err := o.audit(ctx, tx, actor, project.ID, "OUTPUT_SUBMITTED", artifact.ID, stateAwaitingApproval, checksum(artifact)); err != nil {
+				return err
+			}
+			o.enqueueGuidedApproval(ctx, tx, project, stageType, exec)
+			return nil
 		}); err != nil {
 			return StartResult{}, err
 		}

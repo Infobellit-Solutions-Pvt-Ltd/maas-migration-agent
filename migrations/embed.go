@@ -27,3 +27,8 @@ var SQLReports string
 //
 //go:embed 005_reports_created_by_text.sql
 var SQLReportsCreatedByText string
+
+// SQLNotificationOutbox is the Teams notification delivery outbox.
+//
+//go:embed 006_notification_outbox.sql
+var SQLNotificationOutbox string

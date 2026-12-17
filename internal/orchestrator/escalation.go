@@ -64,7 +64,11 @@ func (o *Orchestrator) referUnsupported(ctx context.Context, actor Actor, projec
 		if err := o.audit(ctx, tx, actor, project.ID, "ESCALATION_OPENED", escalationID, st.StageType, checksum(handoff)); err != nil {
 			return err
 		}
-		return o.audit(ctx, tx, actor, project.ID, "FAILURE_DIAGNOSED", exec.ID, "UNSUPPORTED", nil)
+		if err := o.audit(ctx, tx, actor, project.ID, "FAILURE_DIAGNOSED", exec.ID, "UNSUPPORTED", nil); err != nil {
+			return err
+		}
+		o.enqueueEngineerDecision(ctx, tx, project, st.StageType, escalationID, handoff.ID, reason, exec)
+		return nil
 	}); err != nil {
 		return StartResult{}, err
 	}
@@ -190,6 +194,12 @@ func (o *Orchestrator) DecideEscalation(ctx context.Context, actor Actor, projec
 			if err := tx.UpdateProjectStatus(ctx, actor.TenantID, project.ID, statusFailed); err != nil {
 				return err
 			}
+		case "NEEDS_INFORMATION":
+			reason := row.Reason
+			if res := strings.TrimSpace(req.Resolution); res != "" {
+				reason = res
+			}
+			o.enqueueManualIntervention(ctx, tx, project, st.StageType, row.ID, reason)
 		}
 		return o.audit(ctx, tx, actor, project.ID, "ESCALATION_DECIDED", row.ID, decision, nil)
 	}); err != nil {

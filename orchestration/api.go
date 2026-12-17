@@ -10,6 +10,7 @@ import (
 
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/contract"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/notify"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/observability"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/store"
 )
@@ -53,8 +54,10 @@ type (
 
 // Runtime is one Orchestrator process bound to PostgreSQL.
 type Runtime struct {
-	store *store.Store
-	orch  *orchestrator.Orchestrator
+	store  *store.Store
+	orch   *orchestrator.Orchestrator
+	notify *notify.Service
+	worker *notify.Worker
 }
 
 // Open connects, migrates, and constructs the default five-agent Orchestrator.
@@ -69,7 +72,9 @@ func Open(ctx context.Context, databaseURL string) (*Runtime, error) {
 		return nil, err
 	}
 	orch.SetJWTSecret(jwtSecret())
-	return &Runtime{store: st, orch: orch}, nil
+	rt := &Runtime{store: st, orch: orch}
+	rt.initNotify(os.Getenv)
+	return rt, nil
 }
 
 // OpenWithAgents constructs an Orchestrator with a custom StageAgent registry.
@@ -84,7 +89,66 @@ func OpenWithAgents(ctx context.Context, databaseURL string, registry map[string
 		return nil, err
 	}
 	orch.SetJWTSecret(jwtSecret())
-	return &Runtime{store: st, orch: orch}, nil
+	rt := &Runtime{store: st, orch: orch}
+	rt.initNotify(os.Getenv)
+	return rt, nil
+}
+
+func (r *Runtime) initNotify(getenv func(string) string) {
+	if r == nil || r.store == nil || r.orch == nil {
+		return
+	}
+	cfg := notify.ConfigFromEnv(getenv)
+	var provider notify.Provider
+	if cfg.WebhookReady() {
+		provider = notify.NewTeamsProvider(cfg.WebhookURL, cfg.HTTPTimeout)
+	}
+	svc := notify.NewService(r.store, cfg, provider, nil)
+	r.notify = svc
+	r.orch.SetNotifier(svc)
+	r.worker = notify.NewWorker(svc, r.store, cfg, nil)
+}
+
+// StartNotificationWorker starts the async outbox worker.
+func (r *Runtime) StartNotificationWorker(ctx context.Context) {
+	if r == nil || r.worker == nil {
+		return
+	}
+	if tel := r.Telemetry(); tel != nil && tel.Metrics != nil && r.notify != nil {
+		cfg := r.notify.Config()
+		var provider notify.Provider
+		if cfg.WebhookReady() {
+			provider = notify.NewTeamsProvider(cfg.WebhookURL, cfg.HTTPTimeout)
+		}
+		svc := notify.NewService(r.store, cfg, provider, tel.Metrics)
+		r.notify = svc
+		r.orch.SetNotifier(svc)
+		r.worker = notify.NewWorker(svc, r.store, cfg, tel.Metrics)
+	}
+	r.worker.Start(ctx)
+}
+
+// StopNotificationWorker stops the async outbox worker.
+func (r *Runtime) StopNotificationWorker() {
+	if r != nil && r.worker != nil {
+		r.worker.Stop()
+	}
+}
+
+// NotificationService returns the notify service (tests).
+func (r *Runtime) NotificationService() *notify.Service {
+	if r == nil {
+		return nil
+	}
+	return r.notify
+}
+
+// NotificationWorker returns the notify worker (tests).
+func (r *Runtime) NotificationWorker() *notify.Worker {
+	if r == nil {
+		return nil
+	}
+	return r.worker
 }
 
 func jwtSecret() string {
