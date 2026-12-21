@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator"
+	realagents "github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/agents/real"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/contract"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/notify"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/observability"
@@ -50,6 +51,7 @@ type (
 	ExecutionEnvelope         = contract.ExecutionEnvelope
 	ResultEnvelope            = contract.ResultEnvelope
 	Error                     = orchestrator.Error
+	RealAgentDeps             = realagents.Deps
 )
 
 // Runtime is one Orchestrator process bound to PostgreSQL.
@@ -149,6 +151,24 @@ func (r *Runtime) NotificationWorker() *notify.Worker {
 		return nil
 	}
 	return r.worker
+}
+
+// OpenWithRealAgents constructs an Orchestrator wired to the real Stages 1-4 agents
+// (Discovery, Source Design, Profile Mapping, Target Design) via internal/toolgateway,
+// keeping Stage 5 (MEA) bound to the Orchestrator Tool Gateway.
+func OpenWithRealAgents(ctx context.Context, databaseURL string, deps RealAgentDeps) (*Runtime, error) {
+	st, err := store.Open(ctx, databaseURL)
+	if err != nil {
+		return nil, err
+	}
+	registry := realagents.Registry(st, deps)
+	orch, err := orchestrator.New(st, registry)
+	if err != nil {
+		st.Close()
+		return nil, err
+	}
+	orch.SetJWTSecret(jwtSecret())
+	return &Runtime{store: st, orch: orch}, nil
 }
 
 func jwtSecret() string {
