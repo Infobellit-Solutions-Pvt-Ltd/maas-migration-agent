@@ -66,10 +66,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 		rt  *orchestration.Runtime
 		err error
 	)
-	if agentMode == "real" {
-		rt, err = orchestration.OpenWithRealAgents(ctx, databaseURL, orchestration.RealAgentDeps{})
-	} else {
+	if agentMode == "fixture" {
 		rt, err = orchestration.Open(ctx, databaseURL)
+	} else {
+		deps, closeDeps, depErr := orchestration.RealAgentDependencies(ctx, getenv)
+		if depErr != nil {
+			_, _ = fmt.Fprintf(stderr, "cannot initialize real agents: %v\n", depErr)
+			return 1
+		}
+		defer closeDeps()
+		rt, err = orchestration.OpenWithRealAgents(ctx, databaseURL, deps)
 	}
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "cannot open orchestrator database")
@@ -92,7 +98,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 		_, _ = fmt.Fprintf(stderr, "cannot listen on %s: %v\n", *addr, err)
 		return 1
 	}
-	server := &http.Server{Addr: *addr, Handler: rt.Handler(), ReadHeaderTimeout: 5 * time.Second}
+	handler, cleanup, err := rt.UnifiedHandler(ctx, databaseURL, getenv)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "cannot initialize unified agent workflow: %v\n", err)
+		return 1
+	}
+	defer cleanup()
+	server := &http.Server{Addr: *addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	errCh := make(chan error, 1)
 	go func() { errCh <- server.Serve(ln) }()
 	observability.Log(ctx, observability.Event{

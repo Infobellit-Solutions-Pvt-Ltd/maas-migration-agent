@@ -5,7 +5,8 @@ Asynchronous Microsoft Teams notifications via Power Automate **Workflows** webh
 ## Scope
 
 - **In scope:** Orchestration Layer (`cmd/orchestrator` / `internal/orchestrator`)
-- **Out of scope (v1):** Agents API (`cmd/orchestration-api`), frontend, interactive Teams buttons, automatic stage-retry exhaustion events
+- **Agent-stage workflow:** lifecycle transitions for Discovery through Target Design enqueue through database triggers in the unified Main Orchestrator database. See [`unified-orchestration.md`](unified-orchestration.md).
+- **Out of scope:** interactive Teams buttons, automatic stage-retry exhaustion events
 
 ## Architecture
 

@@ -168,7 +168,9 @@ func OpenWithRealAgents(ctx context.Context, databaseURL string, deps RealAgentD
 		return nil, err
 	}
 	orch.SetJWTSecret(jwtSecret())
-	return &Runtime{store: st, orch: orch}, nil
+	rt := &Runtime{store: st, orch: orch}
+	rt.initNotify(os.Getenv)
+	return rt, nil
 }
 
 func jwtSecret() string {

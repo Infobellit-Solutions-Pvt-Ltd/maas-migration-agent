@@ -32,3 +32,8 @@ var SQLReportsCreatedByText string
 //
 //go:embed 006_notification_outbox.sql
 var SQLNotificationOutbox string
+
+// SQLUnifiedAgentWorkflow makes agent-stage tables compatible with the orchestrator database.
+//
+//go:embed 007_unified_agent_workflow.sql
+var SQLUnifiedAgentWorkflow string

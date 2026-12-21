@@ -5,6 +5,7 @@ export type CollectionPreference = "LIVE" | "IMPORT";
 export type ConsoleSession = {
 	tenantId: string;
 	userId: string;
+	token?: string;
 	projectId?: string;
 	projectName?: string;
 	executionMode?: "GUIDED" | "AUTONOMOUS";
