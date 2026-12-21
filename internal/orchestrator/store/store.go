@@ -1437,3 +1437,80 @@ func (s *Store) GetLatestReportSnapshot(ctx context.Context, tenantID, projectID
 	}
 	return snap, err
 }
+
+// GetArtifactByID loads one tenant-scoped artifact by ID (used by toolgateway bridge).
+func (s *Store) GetArtifactByID(ctx context.Context, tenantID, artifactID string) (Artifact, error) {
+	var a Artifact
+	err := s.q.QueryRow(ctx, `
+		SELECT id, tenant_id, project_id, kind, version, content_type, sha256, schema_name,
+		       payload_json, payload_bytes, sensitivity, origin, parent_artifact_id,
+		       created_by_execution_id, created_at
+		FROM artifacts WHERE tenant_id = $1 AND id = $2`,
+		tenantID, artifactID).Scan(
+		&a.ID, &a.TenantID, &a.ProjectID, &a.Kind, &a.Version, &a.ContentType, &a.SHA256, &a.SchemaName,
+		&a.PayloadJSON, &a.PayloadBytes, &a.Sensitivity, &a.Origin, &a.ParentArtifactID,
+		&a.CreatedByExecutionID, &a.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Artifact{}, ErrNotFound
+	}
+	return a, err
+}
+
+// GetArtifactByKindVersion loads one artifact by project, kind, and version.
+func (s *Store) GetArtifactByKindVersion(ctx context.Context, tenantID, projectID, kind string, version int) (Artifact, error) {
+	var a Artifact
+	err := s.q.QueryRow(ctx, `
+		SELECT id, tenant_id, project_id, kind, version, content_type, sha256, schema_name,
+		       payload_json, payload_bytes, sensitivity, origin, parent_artifact_id,
+		       created_by_execution_id, created_at
+		FROM artifacts WHERE tenant_id = $1 AND project_id = $2 AND kind = $3 AND version = $4`,
+		tenantID, projectID, kind, version).Scan(
+		&a.ID, &a.TenantID, &a.ProjectID, &a.Kind, &a.Version, &a.ContentType, &a.SHA256, &a.SchemaName,
+		&a.PayloadJSON, &a.PayloadBytes, &a.Sensitivity, &a.Origin, &a.ParentArtifactID,
+		&a.CreatedByExecutionID, &a.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Artifact{}, ErrNotFound
+	}
+	return a, err
+}
+
+// NextArtifactVersion returns the next version number for (project_id, kind).
+func (s *Store) NextArtifactVersion(ctx context.Context, projectID, kind string) (int, error) {
+	var version int
+	err := s.q.QueryRow(ctx, `
+		SELECT COALESCE(MAX(version), 0) + 1 FROM artifacts
+		WHERE project_id = $1 AND kind = $2`, projectID, kind).Scan(&version)
+	return version, err
+}
+
+// InsertArtifactWithID stores an immutable artifact using a caller-supplied ID and version.
+func (s *Store) InsertArtifactWithID(ctx context.Context, a Artifact) error {
+	if a.ID == "" {
+		a.ID = uuid.NewString()
+	}
+	if a.ContentType == "" {
+		a.ContentType = "application/json"
+	}
+	if a.Sensitivity == "" {
+		a.Sensitivity = "normal"
+	}
+	if a.Origin == "" {
+		a.Origin = "AGENT"
+	}
+	payloadBytes := a.PayloadBytes
+	if len(payloadBytes) == 0 {
+		payloadBytes = a.PayloadJSON
+	}
+	var payloadJSON any
+	if len(a.PayloadJSON) > 0 && json.Valid(a.PayloadJSON) {
+		payloadJSON = a.PayloadJSON
+	}
+	_, err := s.q.Exec(ctx, `
+		INSERT INTO artifacts (
+			id, tenant_id, project_id, kind, version, content_type, sha256, schema_name,
+			payload_json, payload_bytes, sensitivity, origin, parent_artifact_id, created_by_execution_id
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+		a.ID, a.TenantID, a.ProjectID, a.Kind, a.Version, a.ContentType, a.SHA256, a.SchemaName,
+		payloadJSON, payloadBytes, a.Sensitivity, a.Origin, a.ParentArtifactID, a.CreatedByExecutionID)
+	return err
+}

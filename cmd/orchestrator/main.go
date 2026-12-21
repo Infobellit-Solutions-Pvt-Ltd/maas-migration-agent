@@ -61,7 +61,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 	defer observability.CloseLogger()
 	tel := observability.New(obsCfg)
 
-	rt, err := orchestration.Open(ctx, databaseURL)
+	agentMode := strings.ToLower(strings.TrimSpace(getenv("MAAS_AGENT_MODE")))
+	var (
+		rt  *orchestration.Runtime
+		err error
+	)
+	if agentMode == "real" {
+		rt, err = orchestration.OpenWithRealAgents(ctx, databaseURL, orchestration.RealAgentDeps{})
+	} else {
+		rt, err = orchestration.Open(ctx, databaseURL)
+	}
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "cannot open orchestrator database")
 		return 1
