@@ -10,9 +10,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 		<div>
 			<div className="banner">
 				<span>
-					Agents API · Discovery→Target Design · {agentsApiUrl()}
+					Main Orchestrator · Discovery→Target Design · {agentsApiUrl()}
 				</span>
-				<span>X-Tenant-Id / X-User-Id</span>
+				<span>JWT</span>
 			</div>
 			<header className="mast">
 				<div className="brand">

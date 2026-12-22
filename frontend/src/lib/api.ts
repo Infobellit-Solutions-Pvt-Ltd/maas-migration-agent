@@ -30,10 +30,28 @@ export class ApiError extends Error {
 }
 
 const agentsBase =
-	import.meta.env.VITE_AGENTS_API_URL?.replace(/\/$/, "") ||
-	"http://127.0.0.1:8080";
+	import.meta.env.VITE_ORCHESTRATOR_URL?.replace(/\/$/, "") ||
+	"http://127.0.0.1:8090";
 
-export type SessionHeaders = Pick<ConsoleSession, "tenantId" | "userId">;
+export type SessionHeaders = Pick<ConsoleSession, "tenantId" | "userId" | "token">;
+
+const tokenKey = "maas-orchestrator-token";
+
+export function rememberToken(token: string) {
+	if (typeof localStorage !== "undefined") localStorage.setItem(tokenKey, token);
+}
+
+function currentToken(session?: SessionHeaders) {
+	if (session?.token) return session.token;
+	if (typeof localStorage !== "undefined") return localStorage.getItem(tokenKey) || "";
+	return "";
+}
+
+function applyAuth(headers: Headers, session?: SessionHeaders) {
+	headers.set("X-MaaS-API", "console");
+	const token = currentToken(session);
+	if (token) headers.set("Authorization", `Bearer ${token}`);
+}
 
 export type StageView = {
 	stage: string;
@@ -174,8 +192,7 @@ export async function apiFetch<T>(
 	if (init.body && !isForm && !headers.has("Content-Type")) {
 		headers.set("Content-Type", "application/json");
 	}
-	if (session.tenantId) headers.set("X-Tenant-Id", session.tenantId);
-	if (session.userId) headers.set("X-User-Id", session.userId);
+	applyAuth(headers, session);
 	const res = await fetch(`${agentsBase}${path}`, { ...init, headers });
 	if (!res.ok) throw await parseError(res);
 	if (res.status === 204) return undefined as T;
@@ -198,7 +215,9 @@ export async function createTenant(role = "Tenant Administrator") {
 		body: JSON.stringify({ role }),
 	});
 	if (!res.ok) throw await parseError(res);
-	return (await res.json()) as { tenant_id: string; user_id: string };
+	const created = (await res.json()) as { tenant_id: string; user_id: string; token?: string };
+	if (created.token) rememberToken(created.token);
+	return created;
 }
 
 export function createProject(
@@ -399,8 +418,7 @@ export async function getSourceDesignDiagramXml(
 	executionId: string,
 ) {
 	const headers = new Headers({ Accept: "*/*" });
-	if (session.tenantId) headers.set("X-Tenant-Id", session.tenantId);
-	if (session.userId) headers.set("X-User-Id", session.userId);
+	applyAuth(headers, session);
 	const res = await fetch(
 		`${agentsBase}/v1/projects/${projectId}/stages/source_design/executions/${executionId}/result?companion=diagram`,
 		{ headers },
@@ -458,8 +476,7 @@ export async function replaceSourceDesignDiagram(
 		Accept: "application/json",
 		"Content-Type": "application/xml",
 	});
-	if (session.tenantId) headers.set("X-Tenant-Id", session.tenantId);
-	if (session.userId) headers.set("X-User-Id", session.userId);
+	applyAuth(headers, session);
 	const res = await fetch(
 		`${agentsBase}/v1/projects/${projectId}/stages/source_design/diagram?reason=${encodeURIComponent(reason)}`,
 		{ method: "PUT", headers, body: xml },
@@ -484,8 +501,7 @@ export async function replaceTargetDesignDiagram(
 		Accept: "application/json",
 		"Content-Type": "application/xml",
 	});
-	if (session.tenantId) headers.set("X-Tenant-Id", session.tenantId);
-	if (session.userId) headers.set("X-User-Id", session.userId);
+	applyAuth(headers, session);
 	const q = new URLSearchParams({ reason });
 	if (optionId) q.set("option_id", optionId);
 	const res = await fetch(

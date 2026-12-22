@@ -25,6 +25,21 @@ type Metrics struct {
 	stageLatency map[string]*latencyAgg
 	escalations  float64
 	up           float64
+
+	notifyEnqueued       map[string]float64
+	notifyAccepted       map[string]float64
+	notifyFail           map[string]float64
+	notifyDeadLetter     float64
+	notifyPending        float64
+	notifyOldestPending  float64
+	notifyExpiredLeases  float64
+	notifyStaleLease     float64
+	notifyConfigErrors   float64
+	notifyDeliveryLatency *latencyAgg
+	notifyWorkerLoopUp   float64
+	notifyWebhookReady   float64
+	notifyLastSuccess    float64
+	notifyPoolInFlight   float64
 }
 
 type latencyAgg struct {
@@ -38,12 +53,16 @@ func NewMetrics(service string) *Metrics {
 		service = "maas-orchestrator"
 	}
 	return &Metrics{
-		service:      service,
-		httpRequests: map[string]float64{},
-		httpLatency:  map[string]*latencyAgg{},
-		stageTotal:   map[string]float64{},
-		stageLatency: map[string]*latencyAgg{},
-		up:           1,
+		service:               service,
+		httpRequests:          map[string]float64{},
+		httpLatency:           map[string]*latencyAgg{},
+		stageTotal:            map[string]float64{},
+		stageLatency:          map[string]*latencyAgg{},
+		up:                    1,
+		notifyEnqueued:        map[string]float64{},
+		notifyAccepted:        map[string]float64{},
+		notifyFail:            map[string]float64{},
+		notifyDeliveryLatency: &latencyAgg{},
 	}
 }
 
@@ -104,6 +123,62 @@ func (m *Metrics) Expose() string {
 	fmt.Fprintf(&b, "# HELP maas_escalations_opened_total Engineering escalations opened.\n")
 	fmt.Fprintf(&b, "# TYPE maas_escalations_opened_total counter\n")
 	fmt.Fprintf(&b, "maas_escalations_opened_total{service=%q} %g\n", m.service, m.escalations)
+
+	fmt.Fprintf(&b, "# HELP maas_orchestrator_process_up 1 while the orchestrator process is running.\n")
+	fmt.Fprintf(&b, "# TYPE maas_orchestrator_process_up gauge\n")
+	fmt.Fprintf(&b, "maas_orchestrator_process_up{service=%q} %g\n", m.service, m.up)
+
+	fmt.Fprintf(&b, "# HELP maas_notifications_enqueued_total Notifications enqueued by primary event_type.\n")
+	fmt.Fprintf(&b, "# TYPE maas_notifications_enqueued_total counter\n")
+	for _, k := range sortedKeys(m.notifyEnqueued) {
+		fmt.Fprintf(&b, "maas_notifications_enqueued_total{service=%q,event_type=%q} %g\n", m.service, k, m.notifyEnqueued[k])
+	}
+	fmt.Fprintf(&b, "# HELP maas_notifications_workflow_accepted_total Workflow HTTP acceptances.\n")
+	fmt.Fprintf(&b, "# TYPE maas_notifications_workflow_accepted_total counter\n")
+	for _, k := range sortedKeys(m.notifyAccepted) {
+		fmt.Fprintf(&b, "maas_notifications_workflow_accepted_total{service=%q,provider=%q} %g\n", m.service, k, m.notifyAccepted[k])
+	}
+	fmt.Fprintf(&b, "# HELP maas_notifications_delivery_failures_total Notification delivery failures.\n")
+	fmt.Fprintf(&b, "# TYPE maas_notifications_delivery_failures_total counter\n")
+	for _, k := range sortedKeys(m.notifyFail) {
+		fmt.Fprintf(&b, "maas_notifications_delivery_failures_total{service=%q,reason=%q} %g\n", m.service, k, m.notifyFail[k])
+	}
+	fmt.Fprintf(&b, "# HELP maas_notifications_dead_letter_total Permanently failed notifications.\n")
+	fmt.Fprintf(&b, "# TYPE maas_notifications_dead_letter_total counter\n")
+	fmt.Fprintf(&b, "maas_notifications_dead_letter_total{service=%q} %g\n", m.service, m.notifyDeadLetter)
+	fmt.Fprintf(&b, "# HELP maas_notifications_pending Pending and retry-wait notifications.\n")
+	fmt.Fprintf(&b, "# TYPE maas_notifications_pending gauge\n")
+	fmt.Fprintf(&b, "maas_notifications_pending{service=%q} %g\n", m.service, m.notifyPending)
+	fmt.Fprintf(&b, "# HELP maas_notifications_oldest_pending_age_seconds Age of oldest pending notification.\n")
+	fmt.Fprintf(&b, "# TYPE maas_notifications_oldest_pending_age_seconds gauge\n")
+	fmt.Fprintf(&b, "maas_notifications_oldest_pending_age_seconds{service=%q} %g\n", m.service, m.notifyOldestPending)
+	fmt.Fprintf(&b, "# HELP maas_notifications_expired_leases_total Expired lease reclamations.\n")
+	fmt.Fprintf(&b, "# TYPE maas_notifications_expired_leases_total counter\n")
+	fmt.Fprintf(&b, "maas_notifications_expired_leases_total{service=%q} %g\n", m.service, m.notifyExpiredLeases)
+	fmt.Fprintf(&b, "# HELP maas_notifications_stale_lease_cas_total Fencing rejects on completion.\n")
+	fmt.Fprintf(&b, "# TYPE maas_notifications_stale_lease_cas_total counter\n")
+	fmt.Fprintf(&b, "maas_notifications_stale_lease_cas_total{service=%q} %g\n", m.service, m.notifyStaleLease)
+	fmt.Fprintf(&b, "# HELP maas_notifications_config_errors_total Webhook config pause observations.\n")
+	fmt.Fprintf(&b, "# TYPE maas_notifications_config_errors_total counter\n")
+	fmt.Fprintf(&b, "maas_notifications_config_errors_total{service=%q} %g\n", m.service, m.notifyConfigErrors)
+	fmt.Fprintf(&b, "# HELP maas_notifications_worker_loop_up 1 while the notification poll loop is healthy.\n")
+	fmt.Fprintf(&b, "# TYPE maas_notifications_worker_loop_up gauge\n")
+	fmt.Fprintf(&b, "maas_notifications_worker_loop_up{service=%q} %g\n", m.service, m.notifyWorkerLoopUp)
+	fmt.Fprintf(&b, "# HELP maas_notifications_webhook_config_ready 1 when enabled and webhook URL is valid.\n")
+	fmt.Fprintf(&b, "# TYPE maas_notifications_webhook_config_ready gauge\n")
+	fmt.Fprintf(&b, "maas_notifications_webhook_config_ready{service=%q} %g\n", m.service, m.notifyWebhookReady)
+	fmt.Fprintf(&b, "# HELP maas_notifications_worker_last_success_unixtime Unix time of last successful delivery tick.\n")
+	fmt.Fprintf(&b, "# TYPE maas_notifications_worker_last_success_unixtime gauge\n")
+	fmt.Fprintf(&b, "maas_notifications_worker_last_success_unixtime{service=%q} %g\n", m.service, m.notifyLastSuccess)
+	fmt.Fprintf(&b, "# HELP maas_notifications_pool_in_flight In-flight notification deliveries.\n")
+	fmt.Fprintf(&b, "# TYPE maas_notifications_pool_in_flight gauge\n")
+	fmt.Fprintf(&b, "maas_notifications_pool_in_flight{service=%q} %g\n", m.service, m.notifyPoolInFlight)
+	if m.notifyDeliveryLatency != nil {
+		fmt.Fprintf(&b, "# HELP maas_notifications_delivery_latency_seconds Enqueue to workflow-accepted latency.\n")
+		fmt.Fprintf(&b, "# TYPE maas_notifications_delivery_latency_seconds summary\n")
+		fmt.Fprintf(&b, "maas_notifications_delivery_latency_seconds_sum{service=%q} %g\n", m.service, m.notifyDeliveryLatency.sum)
+		fmt.Fprintf(&b, "maas_notifications_delivery_latency_seconds_count{service=%q} %g\n", m.service, m.notifyDeliveryLatency.count)
+	}
 	return b.String()
 }
 
@@ -155,6 +230,161 @@ func (m *Metrics) EscalationOpened() {
 	}
 	m.mu.Lock()
 	m.escalations++
+	m.mu.Unlock()
+}
+
+// NotificationEnqueued increments enqueue counter for a primary event_type.
+func (m *Metrics) NotificationEnqueued(eventType string) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.notifyEnqueued[eventType]++
+	m.mu.Unlock()
+}
+
+// NotificationWorkflowAccepted increments workflow-accepted counter.
+func (m *Metrics) NotificationWorkflowAccepted(provider string) {
+	if m == nil {
+		return
+	}
+	if provider == "" {
+		provider = "TEAMS_WORKFLOWS"
+	}
+	m.mu.Lock()
+	m.notifyAccepted[provider]++
+	m.mu.Unlock()
+}
+
+// NotificationDeliveryFailure increments failure counter.
+func (m *Metrics) NotificationDeliveryFailure(reason string) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.notifyFail[reason]++
+	m.mu.Unlock()
+}
+
+// NotificationDeadLetter increments dead-letter counter.
+func (m *Metrics) NotificationDeadLetter() {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.notifyDeadLetter++
+	m.mu.Unlock()
+}
+
+// NotificationExpiredLeases adds reclaimed lease count.
+func (m *Metrics) NotificationExpiredLeases(n int64) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.notifyExpiredLeases += float64(n)
+	m.mu.Unlock()
+}
+
+// NotificationStaleLease increments fencing reject counter.
+func (m *Metrics) NotificationStaleLease() {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.notifyStaleLease++
+	m.mu.Unlock()
+}
+
+// NotificationConfigError increments config-pause observations.
+func (m *Metrics) NotificationConfigError() {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.notifyConfigErrors++
+	m.mu.Unlock()
+}
+
+// NotificationDeliveryLatency records enqueue-to-accept latency.
+func (m *Metrics) NotificationDeliveryLatency(d time.Duration) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	if m.notifyDeliveryLatency == nil {
+		m.notifyDeliveryLatency = &latencyAgg{}
+	}
+	m.notifyDeliveryLatency.count++
+	m.notifyDeliveryLatency.sum += d.Seconds()
+	m.mu.Unlock()
+}
+
+// SetNotificationPending sets pending gauge.
+func (m *Metrics) SetNotificationPending(n int64) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.notifyPending = float64(n)
+	m.mu.Unlock()
+}
+
+// SetNotificationOldestPendingAge sets oldest pending age seconds.
+func (m *Metrics) SetNotificationOldestPendingAge(d time.Duration) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.notifyOldestPending = d.Seconds()
+	m.mu.Unlock()
+}
+
+// SetNotificationWorkerLoopUp sets loop health gauge.
+func (m *Metrics) SetNotificationWorkerLoopUp(up bool) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	if up {
+		m.notifyWorkerLoopUp = 1
+	} else {
+		m.notifyWorkerLoopUp = 0
+	}
+	m.mu.Unlock()
+}
+
+// SetNotificationWebhookReady sets delivery readiness gauge.
+func (m *Metrics) SetNotificationWebhookReady(ready bool) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	if ready {
+		m.notifyWebhookReady = 1
+	} else {
+		m.notifyWebhookReady = 0
+	}
+	m.mu.Unlock()
+}
+
+// SetNotificationLastSuccessUnix sets last success unix timestamp.
+func (m *Metrics) SetNotificationLastSuccessUnix(ts int64) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.notifyLastSuccess = float64(ts)
+	m.mu.Unlock()
+}
+
+// SetNotificationPoolInFlight sets in-flight pool gauge.
+func (m *Metrics) SetNotificationPoolInFlight(n int64) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.notifyPoolInFlight = float64(n)
 	m.mu.Unlock()
 }
 

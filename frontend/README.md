@@ -1,13 +1,13 @@
 # MaaS operator console
 
-Bun frontend for **Discovery → Target Design** against `cmd/orchestration-api`. The console talks JSON with `X-Tenant-Id` / `X-User-Id` headers. Layout matches `UI_selection` Idea 1 + stage companion pages.
+Bun frontend for **Discovery → Target Design** against the Main Orchestrator, `cmd/orchestrator`. The console authenticates with a JWT bearer token issued by `POST /v1/tenants`. Layout matches `UI_selection` Idea 1 + stage companion pages.
 
 ## Getting Started
 
 ```bash
-# From maas-migration-agent/ — Postgres via docker compose; DATABASE_URL in .env
+# From maas-migration-agent/ — Postgres via docker compose; MAAS_DATABASE_URL and MAAS_JWT_SECRET in .env
 docker compose up -d postgres
-go run ./cmd/orchestration-api -addr 127.0.0.1:8080
+go run ./cmd/orchestrator
 
 # LIVE SoftLayer needs IBM_API_KEY in repo .env; IMPORT uses inventory file upload.
 
@@ -17,7 +17,7 @@ copy .env.example .env
 bun --bun run dev
 ```
 
-Console: `http://localhost:3000` · Agents API default: `http://127.0.0.1:8080` (`VITE_AGENTS_API_URL`).
+Console: `http://localhost:3000` · Main Orchestrator: `http://127.0.0.1:8090` (`VITE_ORCHESTRATOR_URL`).
 
 ## Operator flow
 
