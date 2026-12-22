@@ -28,7 +28,17 @@ var SQLReports string
 //go:embed 005_reports_created_by_text.sql
 var SQLReportsCreatedByText string
 
+// SQLNotificationOutbox is the Teams notification delivery outbox.
+//
+//go:embed 006_notification_outbox.sql
+var SQLNotificationOutbox string
+
+// SQLUnifiedAgentWorkflow makes agent-stage tables compatible with the orchestrator database.
+//
+//go:embed 007_unified_agent_workflow.sql
+var SQLUnifiedAgentWorkflow string
+
 // SQLPhase2HyperVPilot adds Phase 2 migration_path, VM selection, Hyper-V fields, and recovery_outcomes.
 //
-//go:embed 006_phase2_hyperv_pilot.sql
+//go:embed 008_phase2_hyperv_pilot.sql
 var SQLPhase2HyperVPilot string

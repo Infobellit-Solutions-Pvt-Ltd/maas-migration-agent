@@ -42,6 +42,7 @@ Stages 1–4 in `cmd/orchestrator` remain contract **fixtures** until a later wi
 | Persistence | `internal/orchestrator/store` + `migrations/001`–`005_*.sql` (incl. Rsync MEA + reports) |
 | Reporting | `internal/orchestrator/reporting` (deterministic snapshot → JSON + minimal PDF) |
 | Observability | `internal/orchestrator/observability` + `deploy/observability` |
+| Notifications | `internal/orchestrator/notify` + `notification_outbox` (Teams Workflows; see [`teams-notifications.md`](teams-notifications.md)) |
 | Operator console | `frontend` (JSON against Orchestrator only) |
 
 ## High-level architecture

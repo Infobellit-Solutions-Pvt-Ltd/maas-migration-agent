@@ -122,6 +122,7 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 					...prev,
 					tenantId: tok.tenant_id,
 					userId: tok.user_id,
+					token: tok.token,
 				};
 				saveSession(next);
 				return next;
@@ -130,15 +131,15 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 		} catch (err) {
 			const msg = errorMessage(err);
 			setActionError(
-				msg.includes("operator token")
-					? `${msg} — :8080 is cmd/orchestrator (JWT). Stop it and run: go run ./cmd/orchestration-api -addr 127.0.0.1:8080`
-					: msg,
+				msg,
 			);
 		}
 	}, []);
 
 	useEffect(() => {
-		if (session.tenantId && session.userId) return;
+		const storedToken =
+			typeof localStorage !== "undefined" ? localStorage.getItem("maas-orchestrator-token") : "";
+		if (session.tenantId && session.userId && (session.token || storedToken)) return;
 		void bootTenant();
 	}, [session.tenantId, session.userId, bootTenant]);
 

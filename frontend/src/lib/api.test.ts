@@ -8,7 +8,7 @@ afterEach(() => {
 });
 
 describe("agents API client", () => {
-	test("sends X-Tenant-Id and X-User-Id with JSON body", async () => {
+	test("sends bearer token and console header with JSON body", async () => {
 		const calls: RequestInit[] = [];
 		globalThis.fetch = (async (_url, init) => {
 			calls.push(init ?? {});
@@ -22,17 +22,17 @@ describe("agents API client", () => {
 			{
 				tenantId: "11111111-1111-1111-1111-111111111111",
 				userId: "op-user",
+				token: "test-token",
 			},
 			"/v1/projects",
 			{ method: "POST", body: JSON.stringify({ name: "demo" }) },
 		);
 		expect(body.project_id).toBe("p1");
 		const headers = new Headers(calls[0].headers);
-		expect(headers.get("X-Tenant-Id")).toBe(
-			"11111111-1111-1111-1111-111111111111",
-		);
-		expect(headers.get("X-User-Id")).toBe("op-user");
-		expect(headers.get("Authorization")).toBeNull();
+		expect(headers.get("Authorization")).toBe("Bearer test-token");
+		expect(headers.get("X-MaaS-API")).toBe("console");
+		expect(headers.get("X-Tenant-Id")).toBeNull();
+		expect(headers.get("X-User-Id")).toBeNull();
 		expect(headers.get("Content-Type")).toBe("application/json");
 	});
 

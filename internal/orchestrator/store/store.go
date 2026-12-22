@@ -147,7 +147,9 @@ func (s *Store) migrateOnce(ctx context.Context) error {
 		{"003_rsync_mea", migrations.SQLRsync},
 		{"004_reports", migrations.SQLReports},
 		{"005_reports_created_by_text", migrations.SQLReportsCreatedByText},
-		{"006_phase2_hyperv_pilot", migrations.SQLPhase2HyperVPilot},
+		{"006_notification_outbox", migrations.SQLNotificationOutbox},
+		{"007_unified_agent_workflow", migrations.SQLUnifiedAgentWorkflow},
+		{"008_phase2_hyperv_pilot", migrations.SQLPhase2HyperVPilot},
 	} {
 		if ready {
 			var applied bool
@@ -539,7 +541,13 @@ func (s *Store) GetProject(ctx context.Context, tenantID, projectID string) (Pro
 		return Project{}, err
 	}
 	if err := json.Unmarshal(source, &p.SourceVMIDs); err != nil {
-		return Project{}, err
+		var scope struct {
+			SourceVMIDs []string `json:"source_vm_ids"`
+		}
+		if objErr := json.Unmarshal(source, &scope); objErr != nil {
+			return Project{}, err
+		}
+		p.SourceVMIDs = scope.SourceVMIDs
 	}
 	if len(selected) > 0 {
 		_ = json.Unmarshal(selected, &p.SelectedVMIDs)
