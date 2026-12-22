@@ -152,6 +152,9 @@ func (o *Orchestrator) ExecuteStarWindMigrate(ctx context.Context, actor Actor, 
 	if err != nil {
 		return StarWindMigrateExecuteResult{}, err
 	}
+	if err := o.checkWaveExecutionAllowed(ctx, actor.TenantID, project.ID, vm, vms); err != nil {
+		return StarWindMigrateExecuteResult{}, err
+	}
 	scope := req.ResourceScope
 	if len(scope) == 0 {
 		scope = []string{migReq.SourceVMID}
@@ -297,6 +300,9 @@ func (o *Orchestrator) ExecuteStarWindRetry(ctx context.Context, actor Actor, pr
 	if err != nil {
 		return StarWindMigrateExecuteResult{}, err
 	}
+	if err := o.checkWaveExecutionAllowed(ctx, actor.TenantID, project.ID, vm, vms); err != nil {
+		return StarWindMigrateExecuteResult{}, err
+	}
 	approval, err := o.store.FindGrantedActionApproval(ctx, actor.TenantID, project.ID, gateway.ActionRetry, diag.ID, diag.SHA256)
 	if err != nil {
 		return StarWindMigrateExecuteResult{}, errConflict("retry approval required", ErrorDetail{Field: "approval", Issue: "approval_required"})
@@ -436,6 +442,9 @@ func (o *Orchestrator) RunHyperVVMReadiness(ctx context.Context, actor Actor, pr
 		_ = o.store.UpsertMigrationRecord(ctx, rec)
 	}
 	_, _ = o.writeRecoveryOutcome(ctx, actor, project, vm, migrateResultRef, art.ID, result)
+	if strings.EqualFold(result, "READY") {
+		o.onVMCompleted(ctx, actor, project.ID, sourceVMID)
+	}
 	_ = o.maybeCompleteProject(ctx, actor, project.ID)
 	return ReadinessExecuteResult{SourceVMID: sourceVMID, Result: result, ReportRef: art.ID}, nil
 }

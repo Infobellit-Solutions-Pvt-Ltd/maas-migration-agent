@@ -49,6 +49,17 @@ func Handler(o *Orchestrator) http.Handler {
 	mux.HandleFunc("POST /v1/projects/{id}/escalations/{esc_id}/decision", o.handleEscalationDecision)
 	mux.HandleFunc("POST /v1/projects/{id}/actions/{action}/approve", o.handleActionApprove)
 	mux.HandleFunc("POST /v1/projects/{id}/actions/{action}/execute", o.handleActionExecute)
+	mux.HandleFunc("PUT /v1/projects/{id}/concurrency", o.handleSetConcurrency)
+	mux.HandleFunc("POST /v1/projects/{id}/wave-plan", o.handleCreateWavePlan)
+	mux.HandleFunc("GET /v1/projects/{id}/wave-plan", o.handleGetWavePlan)
+	mux.HandleFunc("POST /v1/projects/{id}/wave-plan/approve", o.handleApproveWavePlan)
+	mux.HandleFunc("POST /v1/projects/{id}/wave-plan/revisions", o.handleReviseWavePlan)
+	mux.HandleFunc("GET /v1/projects/{id}/waves", o.handleListWaves)
+	mux.HandleFunc("GET /v1/projects/{id}/waves/{wave_id}", o.handleGetWave)
+	mux.HandleFunc("POST /v1/projects/{id}/waves/{wave_id}/start", o.handleStartWave)
+	mux.HandleFunc("POST /v1/projects/{id}/waves/{wave_id}/pause", o.handlePauseWave)
+	mux.HandleFunc("POST /v1/projects/{id}/waves/{wave_id}/stop", o.handleStopWave)
+	mux.HandleFunc("POST /v1/projects/{id}/waves/{wave_id}/resume", o.handleResumeWave)
 	h := withConsoleCORS(localOnly(o.withAuth(mux)))
 	if o != nil && o.obs != nil {
 		h = o.obs.Middleware(h)
@@ -490,12 +501,143 @@ func localOnly(next http.Handler) http.Handler {
 			http.Error(w, "forbidden host", http.StatusForbidden)
 			return
 		}
-		if r.Method == http.MethodPost && !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		if (r.Method == http.MethodPost || r.Method == http.MethodPut) && !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 			http.Error(w, "json required", http.StatusUnsupportedMediaType)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (o *Orchestrator) handleSetConcurrency(w http.ResponseWriter, r *http.Request) {
+	var req SetConcurrencyRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, requestID(r), errValidation("request body must be strict JSON"))
+		return
+	}
+	view, err := o.SetConcurrency(r.Context(), actorFrom(r), r.PathValue("id"), req)
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handleCreateWavePlan(w http.ResponseWriter, r *http.Request) {
+	var req WavePlanRequest
+	if err := decodeJSON(r, &req); err != nil && !errors.Is(err, io.EOF) {
+		writeError(w, requestID(r), errValidation("request body must be strict JSON"))
+		return
+	}
+	view, err := o.CreateWavePlan(r.Context(), actorFrom(r), r.PathValue("id"), req)
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, view)
+}
+
+func (o *Orchestrator) handleGetWavePlan(w http.ResponseWriter, r *http.Request) {
+	view, err := o.GetWavePlan(r.Context(), actorFrom(r), r.PathValue("id"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handleApproveWavePlan(w http.ResponseWriter, r *http.Request) {
+	var req ApproveWavePlanRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, requestID(r), errValidation("request body must be strict JSON"))
+		return
+	}
+	view, err := o.ApproveWavePlan(r.Context(), actorFrom(r), r.PathValue("id"), req)
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handleReviseWavePlan(w http.ResponseWriter, r *http.Request) {
+	var req WavePlanRequest
+	if err := decodeJSON(r, &req); err != nil && !errors.Is(err, io.EOF) {
+		writeError(w, requestID(r), errValidation("request body must be strict JSON"))
+		return
+	}
+	view, err := o.ReviseWavePlan(r.Context(), actorFrom(r), r.PathValue("id"), req)
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, view)
+}
+
+func (o *Orchestrator) handleListWaves(w http.ResponseWriter, r *http.Request) {
+	views, err := o.ListWaves(r.Context(), actorFrom(r), r.PathValue("id"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"waves": views})
+}
+
+func (o *Orchestrator) handleGetWave(w http.ResponseWriter, r *http.Request) {
+	view, err := o.GetWave(r.Context(), actorFrom(r), r.PathValue("id"), r.PathValue("wave_id"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handleStartWave(w http.ResponseWriter, r *http.Request) {
+	if r.Body != nil {
+		_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, maxRequestBytes))
+	}
+	view, err := o.StartWave(r.Context(), actorFrom(r), r.PathValue("id"), r.PathValue("wave_id"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handlePauseWave(w http.ResponseWriter, r *http.Request) {
+	if r.Body != nil {
+		_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, maxRequestBytes))
+	}
+	view, err := o.PauseWave(r.Context(), actorFrom(r), r.PathValue("id"), r.PathValue("wave_id"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handleStopWave(w http.ResponseWriter, r *http.Request) {
+	if r.Body != nil {
+		_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, maxRequestBytes))
+	}
+	view, err := o.StopWave(r.Context(), actorFrom(r), r.PathValue("id"), r.PathValue("wave_id"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handleResumeWave(w http.ResponseWriter, r *http.Request) {
+	if r.Body != nil {
+		_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, maxRequestBytes))
+	}
+	view, err := o.ResumeWave(r.Context(), actorFrom(r), r.PathValue("id"), r.PathValue("wave_id"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
 }
 
 // Console origins match the bun frontend listener, same as the MLS console on :3000.
@@ -511,7 +653,7 @@ func withConsoleCORS(next http.Handler) http.Handler {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Vary", "Origin")
 			w.Header().Set("Access-Control-Allow-Headers", "Accept, Content-Type, Authorization, X-Tenant-Id, X-Actor-Id, X-Request-Id")
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
 			w.Header().Set("Access-Control-Expose-Headers", "X-Request-Id")
 		}
 		if r.Method == http.MethodOptions {

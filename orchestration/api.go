@@ -14,6 +14,7 @@ import (
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/notify"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/observability"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/store"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/waveplanner"
 )
 
 const testJWTSecret = "maas-local-jwt-secret"
@@ -58,6 +59,16 @@ type (
 	StarWindMigrateExecuteResult = orchestrator.StarWindMigrateExecuteResult
 	RecoveryOutcomeView          = orchestrator.RecoveryOutcomeView
 	HyperVReadinessOptions       = orchestrator.HyperVReadinessOptions
+	WavePlanRequest              = orchestrator.WavePlanRequest
+	ApproveWavePlanRequest       = orchestrator.ApproveWavePlanRequest
+	SetConcurrencyRequest        = orchestrator.SetConcurrencyRequest
+	WavePlanView                 = orchestrator.WavePlanView
+	WaveView                     = orchestrator.WaveView
+	WaveVMStatus                 = orchestrator.WaveVMStatus
+	WaveVMCounts                 = orchestrator.WaveVMCounts
+	MigrationWindow              = waveplanner.MigrationWindow
+	DependencyEdge               = waveplanner.DependencyEdge
+	BlockedVM                    = waveplanner.BlockedVM
 )
 
 // Runtime is one Orchestrator process bound to PostgreSQL.
@@ -397,6 +408,50 @@ func (r *Runtime) ExecSQL(ctx context.Context, sql string, args ...any) error {
 // WriteJSONArtifact writes an artifact as a contract agent would.
 func (r *Runtime) WriteJSONArtifact(ctx context.Context, tenantID, projectID, executionID, kind, schema string, payload []byte) (string, int, string, error) {
 	return bridge{store: r.store}.WriteJSONArtifact(ctx, tenantID, projectID, executionID, kind, schema, payload)
+}
+
+func (r *Runtime) SetConcurrency(ctx context.Context, actor Actor, projectID string, req SetConcurrencyRequest) (ProjectView, error) {
+	return r.orch.SetConcurrency(ctx, actor, projectID, req)
+}
+
+func (r *Runtime) CreateWavePlan(ctx context.Context, actor Actor, projectID string, req WavePlanRequest) (WavePlanView, error) {
+	return r.orch.CreateWavePlan(ctx, actor, projectID, req)
+}
+
+func (r *Runtime) GetWavePlan(ctx context.Context, actor Actor, projectID string) (WavePlanView, error) {
+	return r.orch.GetWavePlan(ctx, actor, projectID)
+}
+
+func (r *Runtime) ApproveWavePlan(ctx context.Context, actor Actor, projectID string, req ApproveWavePlanRequest) (WavePlanView, error) {
+	return r.orch.ApproveWavePlan(ctx, actor, projectID, req)
+}
+
+func (r *Runtime) ReviseWavePlan(ctx context.Context, actor Actor, projectID string, req WavePlanRequest) (WavePlanView, error) {
+	return r.orch.ReviseWavePlan(ctx, actor, projectID, req)
+}
+
+func (r *Runtime) ListWaves(ctx context.Context, actor Actor, projectID string) ([]WaveView, error) {
+	return r.orch.ListWaves(ctx, actor, projectID)
+}
+
+func (r *Runtime) GetWave(ctx context.Context, actor Actor, projectID, waveID string) (WaveView, error) {
+	return r.orch.GetWave(ctx, actor, projectID, waveID)
+}
+
+func (r *Runtime) StartWave(ctx context.Context, actor Actor, projectID, waveID string) (WaveView, error) {
+	return r.orch.StartWave(ctx, actor, projectID, waveID)
+}
+
+func (r *Runtime) PauseWave(ctx context.Context, actor Actor, projectID, waveID string) (WaveView, error) {
+	return r.orch.PauseWave(ctx, actor, projectID, waveID)
+}
+
+func (r *Runtime) StopWave(ctx context.Context, actor Actor, projectID, waveID string) (WaveView, error) {
+	return r.orch.StopWave(ctx, actor, projectID, waveID)
+}
+
+func (r *Runtime) ResumeWave(ctx context.Context, actor Actor, projectID, waveID string) (WaveView, error) {
+	return r.orch.ResumeWave(ctx, actor, projectID, waveID)
 }
 
 type bridge struct{ store *store.Store }

@@ -150,6 +150,7 @@ func (s *Store) migrateOnce(ctx context.Context) error {
 		{"006_notification_outbox", migrations.SQLNotificationOutbox},
 		{"007_unified_agent_workflow", migrations.SQLUnifiedAgentWorkflow},
 		{"008_phase2_hyperv_pilot", migrations.SQLPhase2HyperVPilot},
+		{"009_phase2_waves", migrations.SQLPhase2Waves},
 	} {
 		if ready {
 			var applied bool
@@ -224,6 +225,9 @@ type Project struct {
 	TargetRegion       string
 	TargetZone         string
 	HyperVInventoryRef string
+	Concurrency        int
+	ApprovedWavePlanID string
+	WaveInputs         json.RawMessage
 	AccountRef         string
 	CreatedBy          string
 	CreatedAt          time.Time
@@ -240,6 +244,7 @@ type VM struct {
 	LifecycleState        string
 	Selected              bool
 	MappingReadiness      string
+	WaveID                string
 	TargetHyperVVMID      string
 	RecoveryOutcomeRef    string
 	RsyncWorkloadID       string
@@ -525,15 +530,18 @@ func (s *Store) InsertProject(ctx context.Context, p Project, vms []VM, stages [
 // GetProject loads one tenant-scoped project.
 func (s *Store) GetProject(ctx context.Context, tenantID, projectID string) (Project, error) {
 	var p Project
-	var source, target, selected []byte
+	var source, target, selected, waveInputs []byte
 	err := s.q.QueryRow(ctx, `
 		SELECT id, tenant_id, name, status, execution_mode, project_version,
 		       source_scope, target_scope, account_ref, created_by, created_at, updated_at,
-		       COALESCE(migration_path,'CLASSIC_TO_VPC'), COALESCE(collection_mode,'LIVE'), COALESCE(selected_vm_ids,'[]'::jsonb)
+		       COALESCE(migration_path,'CLASSIC_TO_VPC'), COALESCE(collection_mode,'LIVE'),
+		       COALESCE(selected_vm_ids,'[]'::jsonb), COALESCE(concurrency,1),
+		       COALESCE(approved_wave_plan_id::text,''), COALESCE(wave_inputs,'{}'::jsonb)
 		FROM projects WHERE tenant_id = $1 AND id = $2`, tenantID, projectID).Scan(
 		&p.ID, &p.TenantID, &p.Name, &p.Status, &p.ExecutionMode, &p.ProjectVersion,
 		&source, &target, &p.AccountRef, &p.CreatedBy, &p.CreatedAt, &p.UpdatedAt,
-		&p.MigrationPath, &p.CollectionMode, &selected)
+		&p.MigrationPath, &p.CollectionMode, &selected, &p.Concurrency,
+		&p.ApprovedWavePlanID, &waveInputs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Project{}, ErrNotFound
 	}
@@ -551,6 +559,12 @@ func (s *Store) GetProject(ctx context.Context, tenantID, projectID string) (Pro
 	}
 	if len(selected) > 0 {
 		_ = json.Unmarshal(selected, &p.SelectedVMIDs)
+	}
+	if len(waveInputs) > 0 {
+		p.WaveInputs = append(json.RawMessage(nil), waveInputs...)
+	}
+	if p.Concurrency < 1 {
+		p.Concurrency = 1
 	}
 	var scope struct {
 		Region             string `json:"region"`
@@ -582,7 +596,7 @@ func (s *Store) UpdateProjectStatus(ctx context.Context, tenantID, projectID, st
 func (s *Store) ListVMs(ctx context.Context, tenantID, projectID string) ([]VM, error) {
 	rows, err := s.q.Query(ctx, `
 		SELECT id, tenant_id, project_id, source_vm_id, target_vsi_id, lifecycle_state,
-		       COALESCE(selected,true), COALESCE(mapping_readiness,''),
+		       COALESCE(selected,true), COALESCE(mapping_readiness,''), COALESCE(wave_id::text,''),
 		       COALESCE(target_hyperv_vm_id,''), COALESCE(recovery_outcome_ref,''),
 		       COALESCE(rsync_workload_id,''), COALESCE(rsync_stage,''), COALESCE(rsync_status,''),
 		       COALESCE(rsync_cutover_confirmed,false), COALESCE(monitoring_status,'UNKNOWN'),
@@ -598,7 +612,7 @@ func (s *Store) ListVMs(ctx context.Context, tenantID, projectID string) ([]VM, 
 		var vm VM
 		if err := rows.Scan(
 			&vm.ID, &vm.TenantID, &vm.ProjectID, &vm.SourceVMID, &vm.TargetVSIID, &vm.LifecycleState,
-			&vm.Selected, &vm.MappingReadiness, &vm.TargetHyperVVMID, &vm.RecoveryOutcomeRef,
+			&vm.Selected, &vm.MappingReadiness, &vm.WaveID, &vm.TargetHyperVVMID, &vm.RecoveryOutcomeRef,
 			&vm.RsyncWorkloadID, &vm.RsyncStage, &vm.RsyncStatus, &vm.RsyncCutoverConfirmed,
 			&vm.MonitoringStatus, &vm.Readiness, &vm.LastDiagnosisRef, &vm.ReadinessReportRef,
 		); err != nil {

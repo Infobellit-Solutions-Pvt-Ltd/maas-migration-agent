@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/contract"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/orchestrator/waveplanner"
 )
 
 const (
@@ -205,14 +206,16 @@ type CreateProjectRequest struct {
 
 // SelectVMsRequest is POST /v1/projects/{id}/vms/select.
 type SelectVMsRequest struct {
-	SourceVMIDs []string       `json:"source_vm_ids"`
-	Priority    map[string]int `json:"priority,omitempty"`
+	SourceVMIDs      []string                      `json:"source_vm_ids"`
+	Priority         map[string]int                `json:"priority,omitempty"`
+	MigrationWindows []waveplanner.MigrationWindow `json:"migration_windows,omitempty"`
 }
 
 // VMView is one project VM in API responses.
 type VMView struct {
 	ID                    string  `json:"id"`
 	SourceVMID            string  `json:"source_vm_id"`
+	WaveID                string  `json:"wave_id,omitempty"`
 	TargetVSIID           *string `json:"target_vsi_id,omitempty"`
 	TargetHyperVVMID      string  `json:"target_hyperv_vm_id,omitempty"`
 	State                 string  `json:"state"`
@@ -229,16 +232,18 @@ type VMView struct {
 
 // ProjectView is GET /v1/projects/{id} and the create response.
 type ProjectView struct {
-	ID             string   `json:"id"`
-	TenantID       string   `json:"tenant_id"`
-	Name           string   `json:"name,omitempty"`
-	Status         string   `json:"status"`
-	ExecutionMode  string   `json:"execution_mode"`
-	MigrationPath  string   `json:"migration_path,omitempty"`
-	CollectionMode string   `json:"collection_mode,omitempty"`
-	ProjectVersion int      `json:"project_version"`
-	CurrentStage   string   `json:"current_stage,omitempty"`
-	VMs            []VMView `json:"vms"`
+	ID                 string   `json:"id"`
+	TenantID           string   `json:"tenant_id"`
+	Name               string   `json:"name,omitempty"`
+	Status             string   `json:"status"`
+	ExecutionMode      string   `json:"execution_mode"`
+	MigrationPath      string   `json:"migration_path,omitempty"`
+	CollectionMode     string   `json:"collection_mode,omitempty"`
+	Concurrency        int      `json:"concurrency,omitempty"`
+	ApprovedWavePlanID string   `json:"approved_wave_plan_id,omitempty"`
+	ProjectVersion     int      `json:"project_version"`
+	CurrentStage       string   `json:"current_stage,omitempty"`
+	VMs                []VMView `json:"vms"`
 }
 
 // StageView is one stage in GET /v1/projects/{id}/stages.

@@ -202,6 +202,9 @@ func (o *Orchestrator) ExecuteRsyncStage(ctx context.Context, actor Actor, proje
 	if err != nil {
 		return RsyncExecuteResult{}, err
 	}
+	if err := o.checkWaveExecutionAllowed(ctx, actor.TenantID, project.ID, vm, vms); err != nil {
+		return RsyncExecuteResult{}, err
+	}
 	target := body.TargetVSIID
 	if target == "" && vm.TargetVSIID != nil {
 		target = *vm.TargetVSIID
@@ -344,6 +347,9 @@ func (o *Orchestrator) ExecuteRsyncRetry(ctx context.Context, actor Actor, proje
 	if err != nil {
 		return RsyncExecuteResult{}, err
 	}
+	if err := o.checkWaveExecutionAllowed(ctx, actor.TenantID, project.ID, vm, vms); err != nil {
+		return RsyncExecuteResult{}, err
+	}
 	target := ""
 	if vm.TargetVSIID != nil {
 		target = *vm.TargetVSIID
@@ -456,6 +462,9 @@ func (o *Orchestrator) RunVMReadiness(ctx context.Context, actor Actor, projectI
 	if rec, err := o.store.GetMigrationRecord(ctx, actor.TenantID, project.ID, sourceVMID); err == nil {
 		rec.Readiness = result
 		_ = o.store.UpsertMigrationRecord(ctx, rec)
+	}
+	if strings.EqualFold(result, "READY") {
+		o.onVMCompleted(ctx, actor, project.ID, sourceVMID)
 	}
 	_ = o.maybeCompleteProject(ctx, actor, project.ID)
 	return ReadinessExecuteResult{SourceVMID: sourceVMID, Result: result, ReportRef: art.ID}, nil

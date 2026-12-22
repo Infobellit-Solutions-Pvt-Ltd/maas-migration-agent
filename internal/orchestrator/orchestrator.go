@@ -198,7 +198,7 @@ func (o *Orchestrator) CreateProject(ctx context.Context, actor Actor, req Creat
 	}
 
 	if req.MigrationPath == pathClassicToVPC {
-		if len(cleanedVMs) != 2 {
+		if len(cleanedVMs) > 0 && len(cleanedVMs) != 2 && req.Target == nil {
 			return ProjectView{}, errValidation("exactly two source VMs are required", ErrorDetail{Field: "source_vm_ids", Issue: "must contain exactly two ids"})
 		}
 		if req.TargetRegion == "" || req.TargetZone == "" {
@@ -325,6 +325,16 @@ func (o *Orchestrator) SelectVMs(ctx context.Context, actor Actor, projectID str
 		}
 		project.SourceVMIDs = cleaned
 		project.SelectedVMIDs = cleaned
+		if len(req.Priority) > 0 || len(req.MigrationWindows) > 0 {
+			rawInputs, _ := json.Marshal(map[string]any{
+				"priority":          req.Priority,
+				"migration_windows": req.MigrationWindows,
+			})
+			if err := tx.SaveProjectWaveInputs(ctx, actor.TenantID, project.ID, rawInputs); err != nil {
+				return wrapStore(err)
+			}
+			project.WaveInputs = rawInputs
+		}
 		if _, err := o.writeContextSnapshot(ctx, tx, actor, project, vms, nil); err != nil {
 			return err
 		}
@@ -1154,9 +1164,14 @@ func stageDeadline(stage string) time.Duration {
 }
 
 func projectView(p store.Project, vms []store.VM, current string) ProjectView {
+	conc := p.Concurrency
+	if conc < 1 {
+		conc = 1
+	}
 	view := ProjectView{
 		ID: p.ID, TenantID: p.TenantID, Name: p.Name, Status: p.Status, ExecutionMode: p.ExecutionMode,
 		MigrationPath: p.MigrationPath, CollectionMode: p.CollectionMode,
+		Concurrency: conc, ApprovedWavePlanID: p.ApprovedWavePlanID,
 		ProjectVersion: p.ProjectVersion, CurrentStage: current,
 	}
 	for _, vm := range vms {
@@ -1184,7 +1199,8 @@ func vmView(vm store.VM) VMView {
 		ready = "NOT_STARTED"
 	}
 	return VMView{
-		ID: vm.ID, SourceVMID: vm.SourceVMID, TargetVSIID: vm.TargetVSIID, TargetHyperVVMID: vm.TargetHyperVVMID,
+		ID: vm.ID, SourceVMID: vm.SourceVMID, WaveID: vm.WaveID,
+		TargetVSIID: vm.TargetVSIID, TargetHyperVVMID: vm.TargetHyperVVMID,
 		State: vm.LifecycleState,
 		MigrationStatus: mig, MonitoringStatus: mon, Readiness: ready,
 		RsyncWorkloadID: vm.RsyncWorkloadID, RsyncStage: vm.RsyncStage,

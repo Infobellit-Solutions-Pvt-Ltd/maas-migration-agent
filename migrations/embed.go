@@ -42,3 +42,8 @@ var SQLUnifiedAgentWorkflow string
 //
 //go:embed 008_phase2_hyperv_pilot.sql
 var SQLPhase2HyperVPilot string
+
+// SQLPhase2Waves adds wave_plans, waves, wave_vms, concurrency, and LOCKED_COMPLETED support.
+//
+//go:embed 009_phase2_waves.sql
+var SQLPhase2Waves string
