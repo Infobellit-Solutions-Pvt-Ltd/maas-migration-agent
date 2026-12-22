@@ -149,6 +149,7 @@ func (s *Store) migrateOnce(ctx context.Context) error {
 		{"005_reports_created_by_text", migrations.SQLReportsCreatedByText},
 		{"006_notification_outbox", migrations.SQLNotificationOutbox},
 		{"007_unified_agent_workflow", migrations.SQLUnifiedAgentWorkflow},
+		{"008_plan_revisions", migrations.SQLPlanRevisions},
 	} {
 		if ready {
 			var applied bool

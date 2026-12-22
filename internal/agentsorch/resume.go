@@ -121,6 +121,20 @@ func (o *Orchestrator) ResumeProject(ctx context.Context, tenantID, projectID, a
 	}
 	report := ResumeReport{ProjectID: projectID, PlanOnly: planOnly, Steps: []ResumeStep{}}
 	order := []string{stageagent.StageDiscovery, stageagent.StageSourceDesign, stageagent.StageProfileMapping, stageagent.StageTargetDesign}
+	if routes, err := o.ListFailureRoutes(ctx, tenantID, projectID); err == nil && len(routes) > 0 {
+		responsible := routes[len(routes)-1].ResponsibleStage
+		for i, stageType := range order {
+			if stageType == responsible {
+				order = order[i:]
+				report.Steps = append(report.Steps, ResumeStep{
+					Stage: stageType, Action: "ROUTED_FAILURE",
+					Detail: "resume from responsible stage " + responsible + "; earlier completed stages are preserved",
+					Skipped: true,
+				})
+				break
+			}
+		}
+	}
 
 	for _, stageType := range order {
 		st, err := o.Store.GetStage(ctx, tenantID, projectID, stageType)

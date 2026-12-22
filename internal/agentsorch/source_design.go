@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/failurerouter"
@@ -395,6 +396,7 @@ func (o *Orchestrator) EditSourceDesignInput(ctx context.Context, tenantID, proj
 		return store.Artifact{}, err
 	}
 	_ = o.audit(ctx, tenantID, projectID, actorID, "INPUT_EDITED", map[string]any{"reason": reason, "version": art.Version, "stage": stageagent.StageSourceDesign})
+	o.recordOverlayRevision(ctx, tenantID, projectID, actorID, reason, input.Overlay, art.ID)
 	st, _ = o.Store.GetStage(ctx, tenantID, projectID, stageagent.StageSourceDesign)
 	if st.State == store.StageAwaitingInput {
 		st.State = store.StageReady
@@ -584,6 +586,20 @@ func (o *Orchestrator) ReplaceSourceDesignDiagram(ctx context.Context, tenantID,
 	out.ArtifactHashes["diagram"] = diagSHA
 	out.Review.Status = "pending"
 	out.Review.ArtifactHash = diagSHA
+	if out.Platform == "vmware" {
+		coverage := []string{}
+		xmlText := string(trimmed)
+		for _, r := range out.Topology.Resources {
+			if r.Kind != "vm" {
+				continue
+			}
+			key := "vm:" + r.ID
+			if strings.Contains(xmlText, `data-resource-key="`+key+`"`) {
+				coverage = append(coverage, key)
+			}
+		}
+		out.DiagramCoverage = coverage
+	}
 	payload, err := json.Marshal(out)
 	if err != nil {
 		return store.Artifact{}, store.Artifact{}, err
@@ -663,6 +679,10 @@ func (o *Orchestrator) ReplaceSourceDesignDiagram(ctx context.Context, tenantID,
 	if reason == "" {
 		reason = "operator diagram replace"
 	}
+	_, _ = o.CreateRevision(ctx, tenantID, projectID, actorID, RevisionRequest{
+		Stage: stageagent.StageSourceDesign, ChangeType: "diagram_visual", Reason: reason,
+		ArtifactID: outArt.ID, ArtifactSHA256: outArt.SHA256, VisualOnly: true,
+	})
 	_ = o.audit(ctx, tenantID, projectID, actorID, "DIAGRAM_REPLACED", map[string]any{
 		"reason": reason, "diagram_artifact_id": diagArt.ID, "diagram_version": diagArt.Version,
 		"output_artifact_id": outArt.ID, "output_version": outArt.Version, "execution_id": exec.ID,

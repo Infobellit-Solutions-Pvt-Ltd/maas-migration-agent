@@ -1,6 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { answerDecision, ApiError } from "../lib/api";
+import { RevisionHistory } from "./RevisionHistory";
+import { CommunicationDecisionForm } from "./CommunicationDecisionForm";
+import { isDiscoveryCommunicationDecision } from "../lib/communication";
 import type { CollectionPreference } from "../lib/session";
 import {
 	type AgentStagePath,
@@ -80,7 +83,10 @@ export function OrchestrationView() {
 					!pmReady
 				? "Approve Profile Mapping first. Target Design needs an active Profile Mapping handoff."
 				: currentState === "AWAITING_INPUT"
-					? `Open ${currentDef.name} and answer the missing-info decisions before continuing.`
+					? currentDef.path === "discovery" &&
+						c.decisions.some(isDiscoveryCommunicationDecision)
+						? "Answer the communication_missing decision in Open decisions before continuing."
+						: `Open ${currentDef.name} and answer the missing-info decisions before continuing.`
 					: currentState === "READY"
 						? resolvedEscalation
 							? `Engineering resolved the escalation. Start ${currentDef.name} for a new attempt.`
@@ -489,6 +495,28 @@ export function OrchestrationView() {
 																Escalate
 															</button>
 														</>
+													) : isDiscoveryCommunicationDecision(d) &&
+														c.project?.id ? (
+														<CommunicationDecisionForm
+															session={c.session}
+															projectId={c.project.id}
+															decisionId={d.id}
+															stageVersion={
+																c.stages.find((s) => s.path === "discovery")
+																	?.state_version ??
+																c.current?.state_version ??
+																0
+															}
+															sourceVmIds={
+																c.project.source_vm_ids?.length
+																	? c.project.source_vm_ids
+																	: c.session.sourceVmIds || []
+															}
+															disabled={c.busy}
+															onAnswered={async () => {
+																await c.refresh();
+															}}
+														/>
 													) : answerPath ? (
 														<Link
 															className="btn primary"
@@ -673,6 +701,14 @@ export function OrchestrationView() {
 							)}
 						</ol>
 					</section>
+					{c.project?.id ? (
+						<RevisionHistory
+							session={c.session}
+							projectId={c.project.id}
+							failedStage={currentDef.type}
+							failed={canRetry}
+						/>
+					) : null}
 				</aside>
 			</main>
 		</>

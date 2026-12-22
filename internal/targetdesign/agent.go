@@ -173,7 +173,24 @@ func finish(ctx context.Context, work *designWork, cfg AgentConfig) (Result, err
 			fmt.Fprintf(&report, "| %s | %s | %s | %d | %t | %d | %d |\n",
 				c.OptionID, c.Access, c.Controls, c.FloatingIPCount, c.PublicGateway, c.SGRuleCount, c.ACLRuleCount)
 		}
-		report.WriteString("\nPlan shape: 1 VPC, 1 subnet, 1 security group, VSIs for each selected workload.\n")
+		subnets, groups := 1, 1
+		if len(result.Options) > 0 {
+			if n := len(result.Options[0].Subnets); n > 0 {
+				subnets = n
+			}
+			if n := len(result.Options[0].SecurityGroupSet); n > 0 {
+				groups = n
+			} else {
+				seen := map[string]bool{}
+				for _, w := range result.Options[0].Workloads {
+					seen[w.SecurityGroup] = true
+				}
+				if len(seen) > 0 {
+					groups = len(seen)
+				}
+			}
+		}
+		fmt.Fprintf(&report, "\nPlan shape: 1 VPC, %d subnet(s), %d security group(s), VSIs for each selected workload.\n", subnets, groups)
 	}
 	for _, warning := range result.Warnings {
 		fmt.Fprintf(&report, "\nWarning: %s\n", warning)

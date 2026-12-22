@@ -59,6 +59,10 @@ func validateRequirements(ctx context.Context, work *designWork) (*designWork, e
 			work.issue("D1", "BLOCK", "Supplied placement does not match observed Classic datacenter.")
 		}
 	}
+	if len(req.Subnets) > 0 && req.SubnetCIDR == "" {
+		req.SubnetCIDR = req.Subnets[0].CIDR
+		work.result.Requirements.SubnetCIDR = req.SubnetCIDR
+	}
 	parent, parentOK := prefix(req.AddressPrefix)
 	subnet, subnetOK := prefix(req.SubnetCIDR)
 	switch {
@@ -82,10 +86,32 @@ func validateRequirements(ctx context.Context, work *designWork) (*designWork, e
 			}
 		}
 	}
-	if subnetOK {
+	if subnetOK && len(req.Subnets) == 0 {
 		capacity := int64(1) << (32 - subnet.Bits())
 		if capacity-reservedSubnetAddresses < int64(len(work.selected)) {
 			work.issue("D3", "BLOCK", "Subnet lacks usable addresses after IBM reservations.")
+		}
+	}
+	if len(req.Subnets) > 0 {
+		for _, problem := range ValidateSubnets(req, work.selected) {
+			switch {
+			case strings.HasPrefix(problem, "workload_unassigned"), strings.HasPrefix(problem, "assignment_unknown_workload"):
+				work.issue("D3", "NEEDS_INPUT", "Every selected workload must be assigned to one subnet: "+problem)
+			case strings.HasPrefix(problem, "subnet_capacity"):
+				work.issue("D3", "BLOCK", "Subnet lacks usable addresses after IBM reservations: "+problem)
+			default:
+				work.issue("D2", "BLOCK", "Subnet design is invalid: "+problem)
+			}
+		}
+	}
+	seenSG := map[string]bool{}
+	for _, g := range req.SecurityGroups {
+		for _, w := range g.Workloads {
+			key := normalizeWorkloadKey(w)
+			if seenSG[key] {
+				work.issue("D6", "BLOCK", "Workload is assigned to more than one security group: "+key)
+			}
+			seenSG[key] = true
 		}
 	}
 	if req.Access == AccessInboundOutbound && len(req.PublicWorkloads) == 0 {

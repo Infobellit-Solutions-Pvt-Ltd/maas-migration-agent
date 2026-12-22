@@ -1,6 +1,10 @@
 package stageagent
 
-import "github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/integrations/classic"
+import (
+	"encoding/json"
+
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/integrations/classic"
+)
 
 // Source Design schema / artifact kind constants (stage/agent/profile live in types.go).
 const (
@@ -44,6 +48,7 @@ type OverlayCorrection struct {
 	Field       string `json:"field"`
 	Value       any    `json:"value"`
 	Reason      string `json:"reason"`
+	DependencyKeys []string `json:"dependency_keys,omitempty"`
 }
 
 // Overlay holds user additions and corrections for Source Design.
@@ -71,6 +76,7 @@ type OverlayApplied struct {
 	BeforeHash  string `json:"before_hash,omitempty"`
 	AfterHash   string `json:"after_hash,omitempty"`
 	Reason      string `json:"reason"`
+	DependencyKeys []string `json:"dependency_keys,omitempty"`
 }
 
 // SourceDesignTopology is the topology payload inside source-design-output.
@@ -81,6 +87,9 @@ type SourceDesignTopology struct {
 	Relationships []RelationshipDTO  `json:"relationships"`
 	Findings      []FindingDTO       `json:"findings"`
 	Highlighted   []string           `json:"highlighted,omitempty"`
+	Platform      string             `json:"platform,omitempty"`
+	VMwareEntities json.RawMessage   `json:"vmware_entities,omitempty"`
+	RelationshipValidation json.RawMessage `json:"relationship_validation,omitempty"`
 }
 
 // RelationshipDTO is a topology membership edge.
@@ -104,6 +113,12 @@ type SourceDesignOutput struct {
 	DiagramRef      *ArtifactRef         `json:"diagram_ref,omitempty"`
 	DiagramSHA256   string               `json:"diagram_sha256,omitempty"`
 	ArtifactHashes  map[string]string    `json:"artifact_hashes,omitempty"`
+
+	Platform        string          `json:"platform,omitempty"`
+	SourceKind      string          `json:"source_kind,omitempty"`
+	DependencyKeys  []string        `json:"dependency_keys,omitempty"`
+	DiagramCoverage []string        `json:"diagram_coverage,omitempty"`
+	DiagramXML      string          `json:"-"`
 }
 
 // DefaultSourceDesignLimits returns Phase-1 defaults.

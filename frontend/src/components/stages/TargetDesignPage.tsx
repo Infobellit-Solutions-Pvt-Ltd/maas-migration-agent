@@ -11,9 +11,11 @@ import {
 	getTargetDesignDiagramSvg,
 	getTargetDesignDrawioXml,
 	listExecutions,
+	listRevisions,
 	listStageArtifacts,
 	replaceTargetDesignDiagram,
 } from "../../lib/api";
+import { buildSubnetRequirements, type SubnetInput } from "../../lib/overlay";
 import { resolveStageContext, type StageSearch } from "../../lib/stageNav";
 import {
 	profileMappingHandoffReady,
@@ -54,6 +56,7 @@ type TargetView = {
 		target_workload_id?: string;
 		target_ip?: string;
 		method?: string;
+		subnet_id?: string;
 	}>;
 	workloads?: Array<{
 		source_key?: string;
@@ -62,6 +65,8 @@ type TargetView = {
 		vcpus?: number;
 		ram_gb?: number;
 		target_ip?: string;
+		subnet_id?: string;
+		security_group?: string;
 	}>;
 	options?: Array<{
 		id?: string;
@@ -70,7 +75,34 @@ type TargetView = {
 		controls?: string;
 		address_prefix?: string;
 		subnet_cidr?: string;
+		network_acl?: string;
 		workloads?: TargetView["workloads"];
+		subnets?: Array<{
+			id?: string;
+			name?: string;
+			cidr?: string;
+			zone?: string;
+			network_acl?: string;
+			default_acl_action?: string;
+			acl_rule_count?: number;
+			workloads?: string[];
+			source_vlan_ids?: string[];
+			acl_rules?: Array<{
+				id?: string;
+				action?: string;
+				direction?: string;
+				protocol?: string;
+				source?: string;
+				destination?: string;
+				origin?: string;
+				destination_ports?: { from?: number; to?: number };
+			}>;
+		}>;
+		security_groups?: Array<{
+			id?: string;
+			name?: string;
+			workloads?: string[];
+		}>;
 	}>;
 	option_comparison?: Array<{
 		option_id?: string;
@@ -122,6 +154,8 @@ export function TargetDesignPage({ search }: { search: StageSearch }) {
 	const [reqClassic, setReqClassic] = useState("");
 	const [reqOnPrem, setReqOnPrem] = useState("");
 	const [rangesReviewed, setRangesReviewed] = useState(false);
+	const [subnetRows, setSubnetRows] = useState<SubnetInput[]>([]);
+	const [editRequirements, setEditRequirements] = useState(false);
 
 	const stageRow = c.stages.find((s) => s.path === "target_design");
 	const pmReady = profileMappingHandoffReady(c.stages, c.handoffs);
@@ -301,6 +335,7 @@ export function TargetDesignPage({ search }: { search: StageSearch }) {
 					.split(/[\s,]+/)
 					.map((x) => x.trim())
 					.filter(Boolean);
+			const subnets = buildSubnetRequirements(subnetRows);
 			const requirements = {
 				name: reqName.trim(),
 				access: reqAccess.trim(),
@@ -310,7 +345,8 @@ export function TargetDesignPage({ search }: { search: StageSearch }) {
 					zone: reqZone.trim(),
 				},
 				address_prefix: reqPrefix.trim(),
-				subnet_cidr: reqSubnet.trim(),
+				subnet_cidr: reqSubnet.trim() || subnets[0]?.cidr || "",
+				...(subnets.length ? { subnets } : {}),
 				ranges_reviewed: true,
 				classic_cidrs: split(reqClassic),
 				on_prem_cidrs: split(reqOnPrem),
@@ -367,8 +403,39 @@ export function TargetDesignPage({ search }: { search: StageSearch }) {
 			setMsg(err instanceof ApiError ? err.message : String(err)),
 	});
 
+	const revisionsQuery = useQuery({
+		queryKey: ["revisions", c.session.tenantId, projectId],
+		enabled: Boolean(projectId),
+		queryFn: () => listRevisions(c.session, projectId),
+		retry: false,
+	});
+	const targetRevisions = (revisionsQuery.data?.revisions || []).filter(
+		(r) =>
+			r.changed_stage === "TARGET_DESIGN" ||
+			(r.impacted_stages || []).includes("TARGET_DESIGN"),
+	);
+	const targetReapproval = targetRevisions.some((r) =>
+		(r.approval_impacts || []).some(
+			(i) =>
+				i.stage === "TARGET_DESIGN" &&
+				(i.status === "INVALIDATED" || i.status === "REAPPROVAL_REQUIRED"),
+		),
+	);
+
 	const vpc = view?.vpc;
 	const placement = view?.placement;
+	const resultOptions = (
+		resultQuery.data as
+			| {
+					options?: TargetView["options"];
+			  }
+			| undefined
+	)?.options;
+	const designOptions = view?.options?.length ? view.options : resultOptions || [];
+	const selectedOption =
+		designOptions.find((o) => o.id === active) || activeOption;
+	const optionSubnets = selectedOption?.subnets || [];
+	const optionSecurityGroups = selectedOption?.security_groups || [];
 
 	return (
 		<StageChrome
@@ -466,9 +533,44 @@ export function TargetDesignPage({ search }: { search: StageSearch }) {
 					</pre>
 				</div>
 			) : null}
-			{live && awaitingInput ? (
+			{targetRevisions.length > 0 ? (
 				<div className="card" style={{ margin: "12px 20px" }}>
-					<h3 style={{ marginTop: 0 }}>Missing requirements</h3>
+					<h3 style={{ marginTop: 0 }}>Revision impact</h3>
+					{targetReapproval ? (
+						<p className="err">
+							Target Design approval was invalidated. Approve the regenerated
+							design again.
+						</p>
+					) : null}
+					<ul>
+						{targetRevisions.slice(-5).map((r) => (
+							<li key={r.revision_id}>
+								Revision {r.number} · {r.changed_stage} · {r.reason}
+								{(r.impacted_stages || []).length
+									? ` · impacted ${(r.impacted_stages || []).join(", ")}`
+									: ""}
+								{r.approval_status ? ` · ${r.approval_status}` : ""}
+							</li>
+						))}
+					</ul>
+				</div>
+			) : null}
+			{live && produced && !awaitingInput ? (
+				<div style={{ margin: "12px 20px" }}>
+					<button
+						className="btn"
+						type="button"
+						onClick={() => setEditRequirements((v) => !v)}
+					>
+						{editRequirements ? "Hide requirements" : "Edit requirements"}
+					</button>
+				</div>
+			) : null}
+			{live && (awaitingInput || (produced && editRequirements)) ? (
+				<div className="card" style={{ margin: "12px 20px" }}>
+					<h3 style={{ marginTop: 0 }}>
+						{awaitingInput ? "Missing requirements" : "Target requirements"}
+					</h3>
 					<p className="muted" style={{ marginTop: 0 }}>
 						Submit VPC requirements, then the stage re-runs.{" "}
 						<code>ranges_reviewed</code> must be checked.
@@ -554,6 +656,111 @@ export function TargetDesignPage({ search }: { search: StageSearch }) {
 							/>
 						</label>
 					</div>
+					<h4 style={{ marginBottom: 6 }}>Additional subnets</h4>
+					<p className="muted" style={{ marginTop: 0 }}>
+						Leave this list empty to use the single Subnet CIDR. Each subnet can
+						name source VLANs and assigned VMs.
+					</p>
+					{subnetRows.map((row, i) => (
+						<div
+							key={`subnet-${i}`}
+							className="row"
+							style={{ gap: 6, marginBottom: 6, flexWrap: "wrap" }}
+						>
+							<input
+								className="field"
+								aria-label="Subnet name"
+								placeholder="Name"
+								value={row.name}
+								onChange={(e) =>
+									setSubnetRows((rows) =>
+										rows.map((r, j) =>
+											j === i ? { ...r, name: e.target.value } : r,
+										),
+									)
+								}
+							/>
+							<input
+								className="field"
+								aria-label="Subnet CIDR"
+								placeholder="CIDR"
+								value={row.cidr}
+								onChange={(e) =>
+									setSubnetRows((rows) =>
+										rows.map((r, j) =>
+											j === i ? { ...r, cidr: e.target.value } : r,
+										),
+									)
+								}
+							/>
+							<input
+								className="field"
+								aria-label="Subnet zone"
+								placeholder="Zone"
+								value={row.zone}
+								onChange={(e) =>
+									setSubnetRows((rows) =>
+										rows.map((r, j) =>
+											j === i ? { ...r, zone: e.target.value } : r,
+										),
+									)
+								}
+							/>
+							<input
+								className="field"
+								aria-label="Source VLANs"
+								placeholder="Source VLAN IDs"
+								value={row.sourceVLANs}
+								onChange={(e) =>
+									setSubnetRows((rows) =>
+										rows.map((r, j) =>
+											j === i ? { ...r, sourceVLANs: e.target.value } : r,
+										),
+									)
+								}
+							/>
+							<input
+								className="field"
+								aria-label="Assigned VMs"
+								placeholder="Assigned VM IDs"
+								value={row.workloads}
+								onChange={(e) =>
+									setSubnetRows((rows) =>
+										rows.map((r, j) =>
+											j === i ? { ...r, workloads: e.target.value } : r,
+										),
+									)
+								}
+							/>
+							<button
+								className="btn"
+								type="button"
+								onClick={() =>
+									setSubnetRows((rows) => rows.filter((_, j) => j !== i))
+								}
+							>
+								Remove subnet
+							</button>
+						</div>
+					))}
+					<button
+						className="btn"
+						type="button"
+						onClick={() =>
+							setSubnetRows((rows) => [
+								...rows,
+								{
+									name: rows.length === 0 ? "subnet-1" : `subnet-${rows.length + 1}`,
+									cidr: rows.length === 0 ? reqSubnet : "",
+									zone: reqZone,
+									sourceVLANs: "",
+									workloads: "",
+								},
+							])
+						}
+					>
+						Add subnet
+					</button>
 					<label style={{ display: "flex", gap: 8, marginTop: 12, alignItems: "center" }}>
 						<input
 							type="checkbox"
@@ -775,6 +982,7 @@ export function TargetDesignPage({ search }: { search: StageSearch }) {
 											<th>vCPU / RAM</th>
 											<th>Source IP</th>
 											<th>Target IP</th>
+											<th>Subnet</th>
 											<th>Method</th>
 										</tr>
 									</thead>
@@ -801,6 +1009,9 @@ export function TargetDesignPage({ search }: { search: StageSearch }) {
 													<td className="mono">
 														{m.target_ip || wl?.target_ip || "—"}
 													</td>
+													<td className="mono">
+														{m.subnet_id || wl?.subnet_id || "—"}
+													</td>
 													<td className="mono">{m.method || "—"}</td>
 												</tr>
 											);
@@ -810,6 +1021,89 @@ export function TargetDesignPage({ search }: { search: StageSearch }) {
 							</div>
 						</section>
 					</div>
+					<section className="card" style={{ margin: "0 20px 14px" }}>
+						<h3 style={{ margin: "0 0 8px", fontSize: 15 }}>
+							Subnets, placement, security groups, and NACLs
+						</h3>
+						<p className="muted">
+							Option {active || "—"} · {optionSubnets.length || 1} subnet(s) ·{" "}
+							{optionSecurityGroups.length || 1} security group(s)
+						</p>
+						{optionSubnets.length === 0 ? (
+							<p className="muted">
+								Subnet {selectedOption?.subnet_cidr || vpc?.subnet_cidr || "—"}
+								{selectedOption?.network_acl
+									? ` · NACL ${selectedOption.network_acl}`
+									: ""}
+							</p>
+						) : (
+							<div style={{ display: "grid", gap: 12 }}>
+								{optionSubnets.map((s) => (
+									<div key={s.id || s.cidr}>
+										<h4 style={{ margin: "0 0 4px" }}>
+											{s.name || s.id} · {s.cidr}
+											{s.zone ? ` · ${s.zone}` : ""}
+										</h4>
+										<div className="mono">
+											NACL {s.network_acl || "—"}
+											{s.default_acl_action
+												? ` · default ${s.default_acl_action}`
+												: ""}
+											{` · ${s.acl_rule_count ?? (s.acl_rules || []).length} ACL rules`}
+										</div>
+										<div className="mono">
+											VMs: {(s.workloads || []).join(", ") || "—"}
+											{(s.source_vlan_ids || []).length
+												? ` · source VLANs ${(s.source_vlan_ids || []).join(", ")}`
+												: ""}
+										</div>
+										{(s.acl_rules || []).length > 0 ? (
+											<div style={{ overflow: "auto", marginTop: 6 }}>
+												<table className="inv">
+													<thead>
+														<tr>
+															<th>Rule</th>
+															<th>Action</th>
+															<th>Direction</th>
+															<th>Protocol</th>
+															<th>Source</th>
+															<th>Destination</th>
+														</tr>
+													</thead>
+													<tbody>
+														{(s.acl_rules || []).map((r, i) => (
+															<tr key={r.id || i}>
+																<td className="mono">{r.id || "—"}</td>
+																<td className="mono">{r.action || "—"}</td>
+																<td className="mono">{r.direction || "—"}</td>
+																<td className="mono">{r.protocol || "—"}</td>
+																<td className="mono">{r.source || "—"}</td>
+																<td className="mono">
+																	{r.destination || "—"}
+																</td>
+															</tr>
+														))}
+													</tbody>
+												</table>
+											</div>
+										) : null}
+									</div>
+								))}
+							</div>
+						)}
+						{optionSecurityGroups.length > 0 ? (
+							<>
+								<h4>Security groups</h4>
+								<ul>
+									{optionSecurityGroups.map((g) => (
+										<li key={g.id || g.name} className="mono">
+											{g.name || g.id}: {(g.workloads || []).join(", ") || "—"}
+										</li>
+									))}
+								</ul>
+							</>
+						) : null}
+					</section>
 					<section className="card" style={{ margin: "0 20px 28px" }}>
 						<h3 style={{ margin: "0 0 8px", fontSize: 15 }}>
 							Security group policy

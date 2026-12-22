@@ -124,8 +124,13 @@ func (a StageAgent) Run(ctx context.Context, env stageagent.ExecutionEnvelope) (
 	selected := selectedResources(source.Topology.Resources, selectedKeys)
 	req := RequirementsFromInput(input.AccountID, selectedKeys, input.Requirements)
 
+	subnetCIDR := req.SubnetCIDR
+	if subnetCIDR == "" && len(req.Subnets) > 0 {
+		subnetCIDR = req.Subnets[0].CIDR
+	}
 	mapRaw, err := a.Gateway.InvokeFromEnvelope(ctx, env, profile, "targetdesign.map_ips", map[string]any{
-		"subnet_cidr": req.SubnetCIDR, "selected": selected, "selected_ids": selectedKeys, "overrides": req.IPOverrides,
+		"subnet_cidr": subnetCIDR, "selected": selected, "selected_ids": selectedKeys, "overrides": req.IPOverrides,
+		"requirements": req,
 	})
 	if err != nil {
 		return failEnv(base, "map_ips_failed"), err
@@ -267,7 +272,7 @@ func (a StageAgent) Run(ctx context.Context, env stageagent.ExecutionEnvelope) (
 }
 
 func missingRequirements(r stageagent.TargetDesignRequirements) bool {
-	return r.Name == "" || r.Access == "" || r.AddressPrefix == "" || r.SubnetCIDR == "" ||
+	return r.Name == "" || r.Access == "" || r.AddressPrefix == "" || (r.SubnetCIDR == "" && len(r.Subnets) == 0) ||
 		r.Placement.ClassicDatacenter == "" || r.Placement.Region == "" || r.Placement.Zone == "" || !r.RangesReviewed
 }
 

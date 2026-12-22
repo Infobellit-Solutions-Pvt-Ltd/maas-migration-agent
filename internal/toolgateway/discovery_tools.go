@@ -38,6 +38,9 @@ type DiscoveryDeps struct {
 	Analyzer  Analyzer
 	Resolve   CredentialResolver
 	AccountID int64 // optional project-scoped account for import checks
+	// ResolveVCenter maps account_ref to vCenter connection settings.
+	// Nil uses VCENTER_* environment variables.
+	ResolveVCenter VCenterResolver
 }
 
 // RegisterDiscoveryTools registers Discovery profile tools.
@@ -185,6 +188,8 @@ func RegisterDiscoveryTools(g *Gateway, deps DiscoveryDeps) {
 			return discovery.DeriveCommunication(args.Inputs, args.NoCommunicationConfirmed, args.Inventory, args.SelectedVMs), nil
 		},
 	})
+
+	registerVMwareTools(g, deps)
 }
 
 // FormatAccountID stringifies account id for discovery-output.

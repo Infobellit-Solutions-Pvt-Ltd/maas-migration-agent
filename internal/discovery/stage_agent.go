@@ -59,6 +59,10 @@ func (a StageAgent) Run(ctx context.Context, env stageagent.ExecutionEnvelope) (
 		return failEnv(base, "invalid_input"), nil
 	}
 
+	if input.Platform == stageagent.PlatformVMware {
+		return a.runVMware(ctx, env, base, input)
+	}
+
 	var (
 		accountID        int64
 		inventory        classic.Inventory

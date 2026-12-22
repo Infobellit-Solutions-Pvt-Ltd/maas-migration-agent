@@ -21,9 +21,15 @@ func validateOptions(ctx context.Context, work *designWork) (*designWork, error)
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+		expectedSubnet := req.SubnetCIDR
+		expectedACL := subnetACLID(req)
+		if len(req.Subnets) > 0 && len(option.Subnets) > 0 {
+			expectedSubnet = option.Subnets[0].CIDR
+			expectedACL = option.Subnets[0].NetworkACL
+		}
 		if option.Name != req.Name || len(option.Workloads) != len(work.selected) ||
-			option.SubnetCIDR != req.SubnetCIDR || option.Placement != req.Placement ||
-			option.AddressPrefix != req.AddressPrefix || option.NetworkACL != subnetACLID(req) {
+			option.SubnetCIDR != expectedSubnet || option.Placement != req.Placement ||
+			option.AddressPrefix != req.AddressPrefix || option.NetworkACL != expectedACL {
 			return nil, ErrGeneration
 		}
 		if option.ID != optionID(option.Access, option.Controls) || seen[option.ID] {
@@ -46,7 +52,7 @@ func validateOptions(ctx context.Context, work *designWork) (*designWork, error)
 			expectedFIP := option.Access == AccessInboundOutbound && slices.Contains(req.PublicWorkloads, vm.SourceKey)
 			if wSeen[vm.SourceKey] || !slices.Contains(req.Selected, vm.SourceKey) ||
 				vm.FloatingIP != expectedFIP || vm.ID != plannedID(vm.SourceKey) ||
-				vm.NIC != vm.ID+"-nic" || vm.SecurityGroup != vm.ID+"-sg" {
+				vm.NIC != vm.ID+"-nic" || vm.SecurityGroup != expectedSecurityGroup(req, vm) {
 				return nil, ErrGeneration
 			}
 			profile, vcpus, ram := resolveProfile(work, vm.SourceKey)
@@ -63,6 +69,13 @@ func validateOptions(ctx context.Context, work *designWork) (*designWork, error)
 	}
 	buildOptionComparison(work)
 	return work, nil
+}
+
+func expectedSecurityGroup(req Requirements, vm Workload) string {
+	if len(req.Subnets) == 0 && len(req.SecurityGroups) == 0 {
+		return vm.ID + "-sg"
+	}
+	return securityGroupFor(req, vm.SourceKey, vm.SubnetID, len(req.Subnets) > 1)
 }
 
 func recommend(ctx context.Context, work *designWork) (*designWork, error) {

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/failurerouter"
@@ -49,13 +50,31 @@ func (o *Orchestrator) now() time.Time {
 // collectionPreference is optional LIVE|IMPORT for the first discovery-input; empty keeps LIVE.
 // LIVE does not require an API key at create time — Resolve fails at run if IBM_API_KEY is missing (import still works).
 func (o *Orchestrator) BootstrapProject(ctx context.Context, tenantID, projectID, name, mode, accountRef string, accountID int64, sourceVMIDs []string, createdBy, collectionPreference string) error {
-	if len(sourceVMIDs) != 2 {
+	return o.BootstrapProjectWithPlatform(ctx, tenantID, projectID, name, mode, accountRef, accountID, sourceVMIDs, createdBy, collectionPreference, "")
+}
+
+// BootstrapProjectWithPlatform creates a project for a source platform.
+// Classic projects require exactly two source VMs. VMware projects accept any
+// number of source VMs; none means every discovered VM.
+func (o *Orchestrator) BootstrapProjectWithPlatform(ctx context.Context, tenantID, projectID, name, mode, accountRef string, accountID int64, sourceVMIDs []string, createdBy, collectionPreference, platform string) error {
+	platform = strings.ToLower(strings.TrimSpace(platform))
+	switch platform {
+	case "", stageagent.PlatformClassic:
+		if len(sourceVMIDs) != 2 {
+			return store.ErrInvalid
+		}
+		platform = ""
+	case stageagent.PlatformVMware:
+	default:
 		return store.ErrInvalid
+	}
+	if sourceVMIDs == nil {
+		sourceVMIDs = []string{}
 	}
 	if mode != stageagent.ModeGuided && mode != stageagent.ModeAutonomous {
 		return store.ErrInvalid
 	}
-	vms := make([]store.ProjectVM, 0, 2)
+	vms := make([]store.ProjectVM, 0, len(sourceVMIDs))
 	for _, id := range sourceVMIDs {
 		vms = append(vms, store.ProjectVM{
 			ID: uuid.NewString(), TenantID: tenantID, ProjectID: projectID,
@@ -79,6 +98,7 @@ func (o *Orchestrator) BootstrapProject(ctx context.Context, tenantID, projectID
 		return err
 	}
 	input := stageagent.NewDiscoveryInput(projectID, accountRef, sourceVMIDs, mode)
+	input.Platform = platform
 	if collectionPreference == stageagent.CollectionIMPORT {
 		input.CollectionMode = stageagent.CollectionIMPORT
 	}
@@ -400,7 +420,7 @@ func (o *Orchestrator) pauseMissingInfo(ctx context.Context, tenantID, projectID
 			AnswerSchema: store.MustJSON(map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"communication_inputs": map[string]any{"type": "array"},
+					"communication_inputs":       map[string]any{"type": "array"},
 					"no_communication_confirmed": map[string]any{"type": "boolean"},
 				},
 			}),
@@ -423,7 +443,7 @@ func (o *Orchestrator) pauseException(ctx context.Context, tenantID, projectID s
 		AnswerSchema: store.MustJSON(map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"action": map[string]any{"enum": []string{"RETRY", "ESCALATE", "IMPORT"}},
+				"action":             map[string]any{"enum": []string{"RETRY", "ESCALATE", "IMPORT"}},
 				"import_artifact_id": map[string]any{"type": "string"},
 			},
 		}),

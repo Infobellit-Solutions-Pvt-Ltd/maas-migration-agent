@@ -428,6 +428,14 @@ func (o *Orchestrator) ApproveTargetDesign(ctx context.Context, tenantID, projec
 	if selectedOption == "" {
 		source = "DEFAULT"
 	}
+	if selectedOption != "" {
+		_, _ = o.CreateRevision(ctx, tenantID, projectID, approverID, RevisionRequest{
+			Stage: stageagent.StageTargetDesign, ChangeType: "alternative_selection",
+			Reason: "selected target design alternative " + selectedOption,
+			EntityIDs: []string{selectedOption}, DependencyKeys: []string{"target:alternative"},
+			ArtifactID: art.ID, ArtifactSHA256: art.SHA256,
+		})
+	}
 	_, err = o.completeTargetDesign(ctx, tenantID, projectID, st, exec, art, approval.ID, selectedOption, source, approverID, false)
 	return approval, err
 }
@@ -463,6 +471,17 @@ func (o *Orchestrator) EditTargetDesignInput(ctx context.Context, tenantID, proj
 		return store.Artifact{}, err
 	}
 	_ = o.audit(ctx, tenantID, projectID, actorID, "INPUT_EDITED", map[string]any{"reason": reason, "version": art.Version, "stage": stageagent.StageTargetDesign})
+	if reason == "" {
+		reason = "target design requirements changed"
+	}
+	keys := []string{"network:target-design"}
+	for _, s := range input.Requirements.Subnets {
+		keys = append(keys, "network:subnet:"+s.Name)
+	}
+	_, _ = o.CreateRevision(ctx, tenantID, projectID, actorID, RevisionRequest{
+		Stage: stageagent.StageTargetDesign, ChangeType: "requirements", Reason: reason,
+		DependencyKeys: keys, ArtifactID: art.ID, ArtifactSHA256: art.SHA256,
+	})
 	st, _ = o.Store.GetStage(ctx, tenantID, projectID, stageagent.StageTargetDesign)
 	if st.State == store.StageAwaitingInput {
 		st.State = store.StageReady

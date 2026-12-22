@@ -29,27 +29,27 @@ const (
 
 // Report is stage-validation-report.v1.
 type Report struct {
-	SchemaVersion   string      `json:"schema_version"`
-	ValidationID    string      `json:"validation_id"`
-	ExecutionID     string      `json:"execution_id"`
-	Stage           string      `json:"stage"`
-	ArtifactID      string      `json:"artifact_id"`
-	ArtifactVersion int         `json:"artifact_version"`
-	ArtifactSHA256  string      `json:"artifact_sha256"`
-	ValidatorVersion string     `json:"validator_version"`
-	PolicyVersion   string      `json:"policy_version"`
-	ExecutionMode   string      `json:"execution_mode"`
-	Levels          []Level     `json:"levels"`
-	Verdict         string      `json:"verdict"`
-	Acceptance      string      `json:"acceptance"`
-	CreatedAt       time.Time   `json:"created_at"`
+	SchemaVersion    string    `json:"schema_version"`
+	ValidationID     string    `json:"validation_id"`
+	ExecutionID      string    `json:"execution_id"`
+	Stage            string    `json:"stage"`
+	ArtifactID       string    `json:"artifact_id"`
+	ArtifactVersion  int       `json:"artifact_version"`
+	ArtifactSHA256   string    `json:"artifact_sha256"`
+	ValidatorVersion string    `json:"validator_version"`
+	PolicyVersion    string    `json:"policy_version"`
+	ExecutionMode    string    `json:"execution_mode"`
+	Levels           []Level   `json:"levels"`
+	Verdict          string    `json:"verdict"`
+	Acceptance       string    `json:"acceptance"`
+	CreatedAt        time.Time `json:"created_at"`
 }
 
 // Level is one validation pipeline level.
 type Level struct {
-	Level   string  `json:"level"`
-	Status  string  `json:"status"`
-	Checks  []Check `json:"checks,omitempty"`
+	Level  string  `json:"level"`
+	Status string  `json:"status"`
+	Checks []Check `json:"checks,omitempty"`
 }
 
 // Check is one invariant check.
@@ -61,14 +61,14 @@ type Check struct {
 
 // DiscoveryInput holds facts the validator recomputes against.
 type DiscoveryInput struct {
-	SourceVMIDs    []string
-	AccountID      int64
-	ExecutionMode  string
-	ArtifactID     string
+	SourceVMIDs     []string
+	AccountID       int64
+	ExecutionMode   string
+	ArtifactID      string
 	ArtifactVersion int
-	ArtifactSHA256 string
-	ExecutionID    string
-	Payload        []byte
+	ArtifactSHA256  string
+	ExecutionID     string
+	Payload         []byte
 }
 
 // ValidateDiscovery runs SCHEMA → INTEGRITY → INVARIANTS → POLICY for Discovery.
@@ -120,7 +120,13 @@ func ValidateDiscovery(ctx context.Context, in DiscoveryInput) (Report, error) {
 	rep.Levels = append(rep.Levels, Level{Level: "INTEGRITY", Status: LevelPass})
 
 	// INVARIANTS
-	checks, verdict := discoveryInvariants(out, in.SourceVMIDs)
+	var checks []Check
+	var verdict string
+	if out.Platform == stageagent.PlatformVMware {
+		checks, verdict = vmwareDiscoveryInvariants(out, in.SourceVMIDs)
+	} else {
+		checks, verdict = discoveryInvariants(out, in.SourceVMIDs)
+	}
 	status := LevelPass
 	for _, c := range checks {
 		if c.Status == LevelFail {

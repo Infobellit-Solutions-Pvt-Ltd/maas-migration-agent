@@ -77,6 +77,10 @@ func (a StageAgent) Run(ctx context.Context, env stageagent.ExecutionEnvelope) (
 		}), nil
 	}
 
+	if discovery.Platform == stageagent.PlatformVMware || (discovery.CanonicalInventory != nil && discovery.CanonicalInventory.Platform == "vmware") {
+		return a.runVMware(ctx, env, base, profile, input, discovery)
+	}
+
 	ovRaw, err := a.Gateway.InvokeFromEnvelope(ctx, env, profile, "sourcedesign.apply_overlay", map[string]any{
 		"inventory": discovery.Inventory, "overlay": input.Overlay, "selected_vm_ids": input.SelectedVMIDs,
 	})

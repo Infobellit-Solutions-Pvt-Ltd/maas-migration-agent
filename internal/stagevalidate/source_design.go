@@ -168,7 +168,20 @@ func sourceDesignInvariants(out stageagent.SourceDesignOutput, in SourceDesignIn
 		pass("sd.selected_vms")
 	}
 
-	if !selectedVMTopologyOK(out) {
+	if out.Platform == "vmware" || out.Topology.Platform == "vmware" {
+		if !vmwareRelationshipsOK(out) {
+			fail("sd.vmware.relationships", "vmware_relationship_invalid")
+		} else {
+			pass("sd.vmware.relationships")
+		}
+		if !vmwareDiagramCoverageOK(out) {
+			fail("sd.vmware.diagram_coverage", "diagram_coverage_incomplete")
+		} else {
+			pass("sd.vmware.diagram_coverage")
+		}
+	}
+
+	if out.Platform != "vmware" && out.Topology.Platform != "vmware" && !selectedVMTopologyOK(out) {
 		fail("sd.vm_membership", "vm_membership_incomplete")
 	} else {
 		pass("sd.vm_membership")
@@ -198,6 +211,103 @@ func sourceDesignInvariants(out stageagent.SourceDesignOutput, in SourceDesignIn
 		}
 	}
 	return checks, stageagent.VerdictAccepted
+}
+
+func vmwareRelationshipsOK(out stageagent.SourceDesignOutput) bool {
+	if len(out.Topology.RelationshipValidation) > 0 {
+		var v struct {
+			Valid bool `json:"valid"`
+		}
+		if json.Unmarshal(out.Topology.RelationshipValidation, &v) == nil && !v.Valid {
+			return false
+		}
+	}
+	known := map[string]bool{}
+	vms := map[string]bool{}
+	for _, r := range out.Topology.Resources {
+		known[r.Kind+":"+r.ID] = true
+		if r.Kind == "vm" {
+			vms[r.ID] = true
+			vms[r.Name] = true
+		}
+	}
+	if len(out.Topology.VMwareEntities) > 0 {
+		var entities []struct {
+			ID      string   `json:"id"`
+			Kind    string   `json:"kind"`
+			Name    string   `json:"name"`
+			Aliases []string `json:"aliases"`
+		}
+		if json.Unmarshal(out.Topology.VMwareEntities, &entities) == nil {
+			for _, e := range entities {
+				if e.Kind != "vm" {
+					continue
+				}
+				vms[e.ID] = true
+				vms[e.Name] = true
+				for _, a := range e.Aliases {
+					vms[a] = true
+				}
+			}
+		}
+	}
+	for _, id := range out.SelectedVMIDs {
+		want := strings.TrimPrefix(strings.TrimPrefix(id, "vm:"), "virtual_guest:")
+		if !vms[want] {
+			return false
+		}
+	}
+	return relationshipsUnique(out.Topology.Relationships)
+}
+
+func vmwareDiagramCoverageOK(out stageagent.SourceDesignOutput) bool {
+	if out.DiagramSHA256 == "" {
+		return false
+	}
+	covered := map[string]bool{}
+	for _, key := range out.DiagramCoverage {
+		covered[key] = true
+		covered[strings.TrimPrefix(key, "vm:")] = true
+	}
+	for _, id := range out.SelectedVMIDs {
+		want := strings.TrimPrefix(strings.TrimPrefix(id, "vm:"), "virtual_guest:")
+		if covered[want] || covered["vm:"+want] {
+			continue
+		}
+		found := false
+		for _, r := range out.Topology.Resources {
+			if r.Kind == "vm" && (r.ID == want || r.Name == want) && (covered["vm:"+r.ID] || covered[r.ID]) {
+				found = true
+			}
+		}
+		if len(out.Topology.VMwareEntities) > 0 {
+			var entities []struct {
+				ID      string   `json:"id"`
+				Kind    string   `json:"kind"`
+				Name    string   `json:"name"`
+				Aliases []string `json:"aliases"`
+			}
+			if json.Unmarshal(out.Topology.VMwareEntities, &entities) == nil {
+				for _, e := range entities {
+					if e.Kind != "vm" || !(covered["vm:"+e.ID] || covered[e.ID]) {
+						continue
+					}
+					if e.ID == want || e.Name == want {
+						found = true
+					}
+					for _, a := range e.Aliases {
+						if a == want {
+							found = true
+						}
+					}
+				}
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
 }
 
 func hasSourceDesignBlockers(out stageagent.SourceDesignOutput) bool {

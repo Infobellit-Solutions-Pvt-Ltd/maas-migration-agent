@@ -8,9 +8,19 @@ import {
 	getStage,
 	getStageResult,
 	listExecutions,
+	listRevisions,
 	listStageArtifacts,
+	listStageTools,
 	replaceSourceDesignDiagram,
 } from "../../lib/api";
+import {
+	buildOverlayPayload,
+	groupVMwareEntities,
+	type OverlayComponentInput,
+	type OverlayCorrectionInput,
+	parseOverlayJSON,
+	type VMwareEntity,
+} from "../../lib/overlay";
 import { resolveStageContext, type StageSearch } from "../../lib/stageNav";
 import { stageResultAvailable } from "../../lib/stages";
 import { useConsole } from "../../lib/useConsole";
@@ -30,16 +40,68 @@ type Topology = {
 		kind?: string;
 		origin?: string;
 	}>;
-	findings?: Array<{ code?: string; message?: string; resource_key?: string }>;
+	findings?: Array<{
+		code?: string;
+		message?: string;
+		resource_key?: string;
+		severity?: string;
+	}>;
 };
 
 type SourceDesignOutput = {
 	schema_version?: string;
-	topology?: Topology;
-	overlay_applied?: unknown[];
+	platform?: string;
+	source_kind?: string;
+	topology?: Topology & {
+		platform?: string;
+		vmware_entities?: VMwareEntity[];
+		relationship_validation?: {
+			valid?: boolean;
+			checked_relationships?: number;
+			findings?: Array<{ code?: string; message?: string; severity?: string }>;
+		};
+	};
+	overlay_applied?: Array<{
+		resource_key?: string;
+		field?: string;
+		kind?: string;
+		reason?: string;
+		action?: string;
+		dependency_keys?: string[];
+	}>;
 	review?: { status?: string };
 	diagram_ref?: { artifact_id?: string; sha256?: string; version?: number };
+	dependency_keys?: string[];
 };
+
+function vmwareDetails(e: VMwareEntity) {
+	const parts: string[] = [];
+	if (e.cpu) parts.push(`${e.cpu} CPU`);
+	if (e.memory_mib) parts.push(`${e.memory_mib} MiB`);
+	if (e.guest_os) parts.push(e.guest_os);
+	if (e.firmware) parts.push(`firmware ${e.firmware}`);
+	if (e.power_state) parts.push(e.power_state);
+	if (e.host) parts.push(`host ${e.host}`);
+	if (e.cluster) parts.push(`cluster ${e.cluster}`);
+	if (e.capacity_gb) parts.push(`${e.capacity_gb} GB`);
+	if (e.datastore) parts.push(`datastore ${e.datastore}`);
+	if (e.switch_type) parts.push(e.switch_type);
+	if (e.network) parts.push(`network ${e.network}`);
+	if (e.vlan_id) parts.push(`VLAN ${e.vlan_id}`);
+	if (e.parent_vm) parts.push(`VM ${e.parent_vm}`);
+	for (const d of e.disks || []) {
+		parts.push(
+			`disk ${d.label || d.id} ${d.capacity_gb ?? ""} GB${d.datastore ? ` on ${d.datastore}` : ""}`,
+		);
+	}
+	for (const n of e.nics || []) {
+		parts.push(
+			`NIC ${n.label || n.id} → ${n.network || "unassigned"}${n.vlan_id ? ` VLAN ${n.vlan_id}` : ""}${(n.addresses || []).length ? ` ${n.addresses?.join(", ")}` : ""}`,
+		);
+	}
+	if (e.notes) parts.push(e.notes);
+	return parts.join(" · ") || "—";
+}
 
 export function SourceDesignPage({ search }: { search: StageSearch }) {
 	const c = useConsole();
@@ -47,8 +109,13 @@ export function SourceDesignPage({ search }: { search: StageSearch }) {
 	const { projectId, executionId } = resolveStageContext(c.session, search);
 	const [execOverride, setExecOverride] = useState(executionId);
 	const [overlayJson, setOverlayJson] = useState(
-		'{\n  "additions": [],\n  "corrections": []\n}',
+		'{\n  "added_components": [],\n  "corrections": []\n}',
 	);
+	const [corrections, setCorrections] = useState<OverlayCorrectionInput[]>([
+		{ resourceKey: "", field: "name", value: "", reason: "" },
+	]);
+	const [components, setComponents] = useState<OverlayComponentInput[]>([]);
+	const [showJSON, setShowJSON] = useState(false);
 	const [msg, setMsg] = useState<string | null>(null);
 	const [editMode, setEditMode] = useState(false);
 	const [localXml, setLocalXml] = useState<string | null>(null);
@@ -96,7 +163,10 @@ export function SourceDesignPage({ search }: { search: StageSearch }) {
 	const overlayMutation = useMutation({
 		mutationFn: async () => {
 			if (!projectId || !stageQuery.data) throw new Error("no stage");
-			const overlay = JSON.parse(overlayJson) as Record<string, unknown>;
+			const formOverlay = buildOverlayPayload(corrections, components);
+			const overlay = showJSON
+				? parseOverlayJSON(overlayJson)
+				: (formOverlay as unknown as Record<string, unknown>);
 			const arts = await listStageArtifacts(c.session, projectId, "source_design");
 			const base =
 				arts
@@ -176,7 +246,57 @@ export function SourceDesignPage({ search }: { search: StageSearch }) {
 		[saveDiagram],
 	);
 
+	const toolsQuery = useQuery({
+		queryKey: ["source-design-tools", c.session.tenantId, projectId, eid],
+		enabled: Boolean(projectId && eid && open),
+		queryFn: () => listStageTools(c.session, projectId, "source_design", eid),
+		retry: false,
+	});
+
+	const revisionsQuery = useQuery({
+		queryKey: ["revisions", c.session.tenantId, projectId],
+		enabled: Boolean(projectId),
+		queryFn: () => listRevisions(c.session, projectId),
+		retry: false,
+	});
+
 	const review = artifact?.review?.status || "";
+	const isVMware =
+		artifact?.platform === "vmware" || topology?.platform === "vmware";
+	const vmwareEntities = topology?.vmware_entities || [];
+	const reapproval = (revisionsQuery.data?.revisions || []).some((r) =>
+		(r.approval_impacts || []).some(
+			(i) =>
+				i.stage === "SOURCE_DESIGN" &&
+				(i.status === "REAPPROVAL_REQUIRED" || i.status === "INVALIDATED"),
+		),
+	);
+	const revisionMentionsSource = (revisionsQuery.data?.revisions || []).some(
+		(r) =>
+			r.changed_stage === "SOURCE_DESIGN" ||
+			(r.impacted_stages || []).includes("SOURCE_DESIGN"),
+	);
+	const stageState = stageRow?.state || "";
+	const correctionFields = isVMware
+		? [
+				"name",
+				"notes",
+				"cpu",
+				"memory_mib",
+				"guest_os",
+				"disk_capacity",
+				"port_group",
+				"vlan_id",
+			]
+		: [
+				"os_name",
+				"os_version",
+				"public_ip",
+				"private_ip",
+				"disk_capacity",
+				"vlan_ids",
+				"subnet_ids",
+			];
 
 	return (
 		<StageChrome
@@ -316,35 +436,72 @@ export function SourceDesignPage({ search }: { search: StageSearch }) {
 						}}
 					>
 						<section className="card">
-							<div className="kicker">Topology</div>
-							<h2 className="panel-title" style={{ marginTop: 6 }}>
-								Resources
-							</h2>
-							<div
-								className="table-wrap"
-								style={{ maxHeight: 280, overflow: "auto" }}
-							>
-								<table className="inv">
-									<thead>
-										<tr>
-											<th>ID</th>
-											<th>Kind</th>
-											<th>Name</th>
-											<th>Origin</th>
-										</tr>
-									</thead>
-									<tbody>
-										{(topology?.resources || []).map((r) => (
-											<tr key={r.id}>
-												<td className="mono">{r.id}</td>
-												<td className="mono">{r.kind}</td>
-												<td className="mono">{r.name || "—"}</td>
-												<td className="mono">{r.origin || "—"}</td>
-											</tr>
-										))}
-									</tbody>
-								</table>
+							<div className="kicker">
+								{isVMware ? "VMware topology" : "Topology"}
 							</div>
+							<h2 className="panel-title" style={{ marginTop: 6 }}>
+								{isVMware ? "Source inventory design" : "Resources"}
+							</h2>
+							{isVMware ? (
+								<div style={{ maxHeight: 420, overflow: "auto" }}>
+									{groupVMwareEntities(vmwareEntities).map((group) => (
+										<div key={group.kind} style={{ marginBottom: 12 }}>
+											<strong>{group.label}</strong>
+											<div className="table-wrap">
+												<table className="inv">
+													<thead>
+														<tr>
+															<th>ID</th>
+															<th>Name</th>
+															<th>Details</th>
+															<th>Origin</th>
+														</tr>
+													</thead>
+													<tbody>
+														{group.items.map((e) => (
+															<tr key={e.id}>
+																<td className="mono">{e.id}</td>
+																<td className="mono">{e.name || "—"}</td>
+																<td className="mono">
+																	{vmwareDetails(e)}
+																</td>
+																<td className="mono">{e.origin || "—"}</td>
+															</tr>
+														))}
+													</tbody>
+												</table>
+											</div>
+										</div>
+									))}
+								</div>
+							) : (
+								<div
+									className="table-wrap"
+									style={{ maxHeight: 280, overflow: "auto" }}
+								>
+									<table className="inv">
+										<thead>
+											<tr>
+												<th>ID</th>
+												<th>Kind</th>
+												<th>Name</th>
+												<th>Origin</th>
+											</tr>
+										</thead>
+										<tbody>
+											{(topology?.resources || []).map((r) => (
+												<tr key={r.id}>
+													<td className="mono">{r.id}</td>
+													<td className="mono">{r.kind}</td>
+													<td className="mono">{r.name || "—"}</td>
+													<td className="mono">{r.origin || "—"}</td>
+												</tr>
+											))}
+										</tbody>
+									</table>
+								</div>
+							)}
+							<h3 style={{ marginTop: 12 }}>Relationships</h3>
 							<div className="rels" style={{ marginTop: 10 }}>
 								{(topology?.relationships || []).map((rel, i) => (
 									<span
@@ -355,26 +512,310 @@ export function SourceDesignPage({ search }: { search: StageSearch }) {
 									</span>
 								))}
 							</div>
+							{(topology?.findings || []).length > 0 ? (
+								<>
+									<h3 style={{ marginTop: 12 }}>Findings</h3>
+									<ul>
+										{(topology?.findings || []).map((f, i) => (
+											<li key={i}>
+												<span className="mono">{f.severity}</span> {f.code}:{" "}
+												{f.message}
+											</li>
+										))}
+									</ul>
+								</>
+							) : null}
+							{topology?.relationship_validation ? (
+								<>
+									<h3 style={{ marginTop: 12 }}>Relationship validation</h3>
+									<p>
+										{topology.relationship_validation.valid
+											? "Valid"
+											: "Blocked"}{" "}
+										· checked{" "}
+										{topology.relationship_validation.checked_relationships ??
+											0}
+									</p>
+									<ul>
+										{(topology.relationship_validation.findings || []).map(
+											(f, i) => (
+												<li key={i}>
+													<span className="mono">{f.severity}</span> {f.code}:{" "}
+													{f.message}
+												</li>
+											),
+										)}
+									</ul>
+								</>
+							) : null}
 						</section>
 						<section className="card">
 							<div className="kicker">Overlay</div>
 							<h2 className="panel-title" style={{ marginTop: 6 }}>
 								Fact corrections
 							</h2>
+							{reapproval ||
+							(stageState === "AWAITING_APPROVAL" && revisionMentionsSource) ? (
+								<p className="err">
+									A revision changed Source Design. Submit the current design for
+									approval again.
+								</p>
+							) : null}
 							<p className="muted">
-								PUT …/source_design/input with patch.overlay + then_rerun.
+								Correct details or add missing components. Every change needs a
+								reason. Discovery artifacts stay unchanged.
 							</p>
-							<textarea
-								className="field"
-								style={{
-									minHeight: 160,
-									width: "100%",
-									fontFamily: "var(--mono)",
-									fontSize: 12,
-								}}
-								value={overlayJson}
-								onChange={(e) => setOverlayJson(e.target.value)}
-							/>
+							{corrections.map((row, i) => (
+								<div
+									key={`corr-${i}`}
+									className="row"
+									style={{ gap: 6, marginBottom: 6, flexWrap: "wrap" }}
+								>
+									<input
+										className="field"
+										aria-label="Resource ID"
+										placeholder="Resource ID"
+										value={row.resourceKey}
+										list="overlay-resources"
+										onChange={(e) =>
+											setCorrections((rows) =>
+												rows.map((r, j) =>
+													j === i ? { ...r, resourceKey: e.target.value } : r,
+												),
+											)
+										}
+									/>
+									<select
+										className="field"
+										aria-label="Field"
+										value={row.field}
+										onChange={(e) =>
+											setCorrections((rows) =>
+												rows.map((r, j) =>
+													j === i ? { ...r, field: e.target.value } : r,
+												),
+											)
+										}
+									>
+										{correctionFields.map((f) => (
+											<option key={f} value={f}>
+												{f}
+											</option>
+										))}
+									</select>
+									<input
+										className="field"
+										aria-label="New value"
+										placeholder="New value"
+										value={row.value}
+										onChange={(e) =>
+											setCorrections((rows) =>
+												rows.map((r, j) =>
+													j === i ? { ...r, value: e.target.value } : r,
+												),
+											)
+										}
+									/>
+									<input
+										className="field"
+										aria-label="Reason"
+										placeholder="Reason"
+										value={row.reason}
+										onChange={(e) =>
+											setCorrections((rows) =>
+												rows.map((r, j) =>
+													j === i ? { ...r, reason: e.target.value } : r,
+												),
+											)
+										}
+									/>
+									<button
+										className="btn"
+										type="button"
+										onClick={() =>
+											setCorrections((rows) => rows.filter((_, j) => j !== i))
+										}
+									>
+										Remove
+									</button>
+								</div>
+							))}
+							<datalist id="overlay-resources">
+								{isVMware
+									? vmwareEntities.map((e) => (
+											<option key={e.id} value={e.id}>
+												{e.kind}: {e.name}
+											</option>
+										))
+									: (topology?.resources || []).map((r) => (
+											<option key={r.id} value={r.id}>
+												{r.kind}: {r.name}
+											</option>
+										))}
+							</datalist>
+							<button
+								className="btn"
+								type="button"
+								onClick={() =>
+									setCorrections((rows) => [
+										...rows,
+										{ resourceKey: "", field: correctionFields[0], value: "", reason: "" },
+									])
+								}
+							>
+								Add correction
+							</button>
+
+							<h3 style={{ marginTop: 14 }}>Missing components</h3>
+							{components.map((row, i) => (
+								<div
+									key={`comp-${i}`}
+									className="row"
+									style={{ gap: 6, marginBottom: 6, flexWrap: "wrap" }}
+								>
+									<input
+										className="field"
+										aria-label="Component ID"
+										placeholder="ID"
+										value={row.id}
+										onChange={(e) =>
+											setComponents((rows) =>
+												rows.map((r, j) =>
+													j === i ? { ...r, id: e.target.value } : r,
+												),
+											)
+										}
+									/>
+									<select
+										className="field"
+										aria-label="Component kind"
+										value={row.kind}
+										onChange={(e) =>
+											setComponents((rows) =>
+												rows.map((r, j) =>
+													j === i ? { ...r, kind: e.target.value } : r,
+												),
+											)
+										}
+									>
+										{(isVMware
+											? ["switch", "port_group", "datastore"]
+											: [
+													"server",
+													"vlan",
+													"subnet",
+													"security_group",
+													"gateway",
+													"load_balancer",
+												]
+										).map((k) => (
+											<option key={k} value={k}>
+												{k}
+											</option>
+										))}
+									</select>
+									<input
+										className="field"
+										aria-label="Component name"
+										placeholder="Name"
+										value={row.name}
+										onChange={(e) =>
+											setComponents((rows) =>
+												rows.map((r, j) =>
+													j === i ? { ...r, name: e.target.value } : r,
+												),
+											)
+										}
+									/>
+									<input
+										className="field"
+										aria-label="Related entity"
+										placeholder="Related entity ID"
+										value={row.relationTarget || ""}
+										onChange={(e) =>
+											setComponents((rows) =>
+												rows.map((r, j) =>
+													j === i ? { ...r, relationTarget: e.target.value } : r,
+												),
+											)
+										}
+									/>
+									<input
+										className="field"
+										aria-label="VLAN"
+										placeholder="VLAN"
+										value={row.vlanId || ""}
+										onChange={(e) =>
+											setComponents((rows) =>
+												rows.map((r, j) =>
+													j === i ? { ...r, vlanId: e.target.value } : r,
+												),
+											)
+										}
+									/>
+									<input
+										className="field"
+										aria-label="Component reason"
+										placeholder="Reason"
+										value={row.reason}
+										onChange={(e) =>
+											setComponents((rows) =>
+												rows.map((r, j) =>
+													j === i ? { ...r, reason: e.target.value } : r,
+												),
+											)
+										}
+									/>
+									<button
+										className="btn"
+										type="button"
+										onClick={() =>
+											setComponents((rows) => rows.filter((_, j) => j !== i))
+										}
+									>
+										Remove
+									</button>
+								</div>
+							))}
+							<button
+								className="btn"
+								type="button"
+								onClick={() =>
+									setComponents((rows) => [
+										...rows,
+										{
+											id: "",
+											kind: isVMware ? "switch" : "server",
+											name: "",
+											reason: "",
+										},
+									])
+								}
+							>
+								Add missing component
+							</button>
+
+							<label className="row" style={{ gap: 6, marginTop: 10 }}>
+								<input
+									type="checkbox"
+									checked={showJSON}
+									onChange={(e) => setShowJSON(e.target.checked)}
+								/>
+								Advanced JSON overlay
+							</label>
+							{showJSON ? (
+								<textarea
+									className="field"
+									style={{
+										minHeight: 160,
+										width: "100%",
+										fontFamily: "var(--mono)",
+										fontSize: 12,
+									}}
+									value={overlayJson}
+									onChange={(e) => setOverlayJson(e.target.value)}
+								/>
+							) : null}
 							<button
 								className="btn primary"
 								type="button"
@@ -384,6 +825,39 @@ export function SourceDesignPage({ search }: { search: StageSearch }) {
 							>
 								Save overlay + regenerate
 							</button>
+
+							{(artifact?.overlay_applied || []).length > 0 ? (
+								<>
+									<h3 style={{ marginTop: 14 }}>Applied overlay changes</h3>
+									<ul>
+										{(artifact?.overlay_applied || []).map((a, i) => (
+											<li key={i}>
+												<span className="mono">
+													{a.kind} {a.resource_key} {a.field}
+												</span>
+												{a.reason ? ` — ${a.reason}` : ""}
+												{(a.dependency_keys || []).length
+													? ` (${(a.dependency_keys || []).join(", ")})`
+													: ""}
+											</li>
+										))}
+									</ul>
+								</>
+							) : null}
+
+							<h3 style={{ marginTop: 14 }}>Invoked tools</h3>
+							<ul>
+								{(toolsQuery.data || []).map((t, i) => (
+									<li key={t.ID || i} className="mono">
+										{t.ToolName} · {t.Status}
+										{t.Profile ? ` · ${t.Profile}` : ""}
+										{t.ErrorCode ? ` · ${t.ErrorCode}` : ""}
+									</li>
+								))}
+								{toolsQuery.data && toolsQuery.data.length === 0 ? (
+									<li className="muted">No tool invocations recorded.</li>
+								) : null}
+							</ul>
 						</section>
 					</div>
 				</>

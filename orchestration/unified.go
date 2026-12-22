@@ -153,6 +153,10 @@ func routeToAgentAPI(r *http.Request) bool {
 	path := r.URL.Path
 	if path == "/v1/tenants" || strings.Contains(path, "/decisions") ||
 		strings.HasSuffix(path, "/import") || strings.HasSuffix(path, "/import-file") ||
+		strings.Contains(path, "/discovery/rvtools") ||
+		strings.Contains(path, "/revisions") ||
+		strings.Contains(path, "/failures") ||
+		(strings.Contains(path, "/approvals/") && strings.HasSuffix(path, "/invalidate")) ||
 		strings.HasSuffix(path, "/input") || strings.HasSuffix(path, "/diagram") ||
 		strings.HasSuffix(path, "/run") || strings.HasSuffix(path, "/rerun") ||
 		strings.HasSuffix(path, "/view") || strings.HasSuffix(path, "/result") ||

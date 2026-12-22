@@ -1,6 +1,35 @@
 package targetdesign
 
-import "github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
+import (
+	"encoding/json"
+
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
+)
+
+func subnetsFromInput(in []stageagent.TargetDesignSubnetRequirement) []SubnetRequirement {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]SubnetRequirement, 0, len(in))
+	for _, s := range in {
+		out = append(out, SubnetRequirement{
+			ID: s.ID, Name: s.Name, CIDR: s.CIDR, Zone: s.Zone,
+			SourceVLANIDs: append([]string(nil), s.SourceVLANIDs...), Workloads: append([]string(nil), s.Workloads...),
+		})
+	}
+	return out
+}
+
+func groupsFromInput(in []stageagent.TargetDesignSecurityGroupRequirement) []SecurityGroupRequirement {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]SecurityGroupRequirement, 0, len(in))
+	for _, g := range in {
+		out = append(out, SecurityGroupRequirement{Name: g.Name, Workloads: append([]string(nil), g.Workloads...)})
+	}
+	return out
+}
 
 // BuildStageOutput assembles target-design-output.v1 from Generate result + companion refs.
 func BuildStageOutput(input stageagent.TargetDesignInput, result Result, sgRef *stageagent.ArtifactRef, diagramRefs, drawioRefs map[string]stageagent.ArtifactRef) stageagent.TargetDesignOutput {
@@ -11,7 +40,21 @@ func BuildStageOutput(input stageagent.TargetDesignInput, result Result, sgRef *
 			wls = append(wls, stageagent.TargetDesignWorkloadDTO{
 				SourceKey: w.SourceKey, ID: w.ID, NIC: w.NIC, SecurityGroup: w.SecurityGroup,
 				Profile: w.Profile, VCPUs: w.VCPUs, RAMGB: w.RAMGB, TargetIP: w.TargetIP, FloatingIP: w.FloatingIP,
+				SubnetID: w.SubnetID,
 			})
+		}
+		subnets := make([]stageagent.TargetDesignSubnetDTO, 0, len(o.Subnets))
+		for _, s := range o.Subnets {
+			acl, _ := json.Marshal(s.ACL)
+			subnets = append(subnets, stageagent.TargetDesignSubnetDTO{
+				ID: s.ID, Name: s.Name, CIDR: s.CIDR, Zone: s.Zone, NetworkACL: s.NetworkACL,
+				DefaultACLAction: s.DefaultACLAction, ACLRules: acl, ACLRuleCount: len(s.ACL),
+				Workloads: append([]string(nil), s.Workloads...), SourceVLANIDs: append([]string(nil), s.SourceVLANIDs...),
+			})
+		}
+		groups := make([]stageagent.TargetDesignSecurityGroupDTO, 0, len(o.SecurityGroupSet))
+		for _, g := range o.SecurityGroupSet {
+			groups = append(groups, stageagent.TargetDesignSecurityGroupDTO{ID: g.ID, Name: g.Name, Workloads: append([]string(nil), g.Workloads...)})
 		}
 		dto := stageagent.TargetDesignOptionDTO{
 			ID: o.ID, Access: o.Access, Controls: o.Controls, Name: o.Name,
@@ -22,6 +65,7 @@ func BuildStageOutput(input stageagent.TargetDesignInput, result Result, sgRef *
 			NetworkACL: o.NetworkACL, SecurityPolicyStatus: o.SecurityPolicyStatus,
 			DefaultACLAction: o.DefaultACLAction, DefaultSGAction: o.DefaultSGAction,
 			Workloads: wls, DiagramSHA256: o.DiagramHash, ACLRuleCount: len(o.ACL),
+			Subnets: subnets, SecurityGroups: groups,
 		}
 		if ref, ok := diagramRefs[o.ID]; ok {
 			cp := ref
@@ -46,7 +90,7 @@ func BuildStageOutput(input stageagent.TargetDesignInput, result Result, sgRef *
 	for _, m := range result.IPMappings {
 		ips = append(ips, stageagent.TargetDesignIPMappingDTO{
 			SourceResourceID: m.SourceResourceID, SourceIP: m.SourceIP, VLANID: m.VLANID,
-			TargetWorkloadID: m.TargetWorkloadID, TargetIP: m.TargetIP, Method: m.Method,
+			TargetWorkloadID: m.TargetWorkloadID, TargetIP: m.TargetIP, Method: m.Method, SubnetID: m.SubnetID,
 		})
 	}
 	rules := make([]stageagent.TargetDesignRuleDTO, 0, len(result.Rules))
@@ -91,6 +135,7 @@ func RequirementsFromInput(accountID int64, selected []string, in stageagent.Tar
 		Access: in.Access, Controls: in.Controls,
 		Placement: Placement{ClassicDatacenter: in.Placement.ClassicDatacenter, Region: in.Placement.Region, Zone: in.Placement.Zone},
 		AddressPrefix: in.AddressPrefix, SubnetCIDR: in.SubnetCIDR,
+		Subnets: subnetsFromInput(in.Subnets), SecurityGroups: groupsFromInput(in.SecurityGroups),
 		ClassicCIDRs: append([]string(nil), in.ClassicCIDRs...), OnPremCIDRs: append([]string(nil), in.OnPremCIDRs...),
 		RangesReviewed: in.RangesReviewed, PublicWorkloads: append([]string(nil), in.PublicWorkloads...),
 		IPOverrides: overrides, AcceptedUntranslated: append([]string(nil), in.AcceptedUntranslated...),

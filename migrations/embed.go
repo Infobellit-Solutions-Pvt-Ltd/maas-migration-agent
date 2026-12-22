@@ -37,3 +37,8 @@ var SQLNotificationOutbox string
 //
 //go:embed 007_unified_agent_workflow.sql
 var SQLUnifiedAgentWorkflow string
+
+// SQLPlanRevisions stores immutable plan revisions and approval impacts.
+//
+//go:embed 008_plan_revisions.sql
+var SQLPlanRevisions string

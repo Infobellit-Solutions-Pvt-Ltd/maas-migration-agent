@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/integrations/classic"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/inventory"
+	sdvmware "github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/sourcedesign/vmware"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/sourcedesign"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/sourcedesign/drawio"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
@@ -36,9 +38,26 @@ func RegisterSourceDesignTools(g *Gateway, deps SourceDesignDeps) {
 				Inventory     classic.Inventory   `json:"inventory"`
 				Overlay       stageagent.Overlay  `json:"overlay"`
 				SelectedVMIDs []string            `json:"selected_vm_ids"`
+				Platform      string              `json:"platform"`
+				Canonical     *inventory.CanonicalInventory `json:"canonical_inventory"`
 			}
 			if json.Unmarshal(req.Arguments, &args) != nil {
 				return nil, ErrInvalidArgs
+			}
+			if args.Platform == sdvmware.Platform || args.Canonical != nil {
+				if args.Canonical == nil {
+					return nil, ErrInvalidArgs
+				}
+				res := sdvmware.ApplyOverlay(*args.Canonical, args.Overlay)
+				return map[string]any{
+					"inventory":        res.Inventory,
+					"overlay_applied":  res.OverlayApplied,
+					"overlay_hash":     res.OverlayHash,
+					"blockers":         res.Blockers,
+					"findings":         res.Findings,
+					"dependency_keys":  res.DependencyKeys,
+					"platform":         sdvmware.Platform,
+				}, nil
 			}
 			res, err := sourcedesign.ApplyOverlay(ctx, args.Inventory, args.Overlay, args.SelectedVMIDs)
 			if err != nil {
@@ -62,9 +81,18 @@ func RegisterSourceDesignTools(g *Gateway, deps SourceDesignDeps) {
 				Inventory     classic.Inventory `json:"inventory"`
 				SelectedVMIDs []string          `json:"selected_vm_ids"`
 				ExtraFindings []sourcedesign.Finding `json:"extra_findings"`
+				Platform      string            `json:"platform"`
+				Canonical     *inventory.CanonicalInventory `json:"canonical_inventory"`
+				VMwareFindings []sdvmware.Finding `json:"vmware_findings"`
 			}
 			if json.Unmarshal(req.Arguments, &args) != nil {
 				return nil, ErrInvalidArgs
+			}
+			if args.Platform == sdvmware.Platform || args.Canonical != nil {
+				if args.Canonical == nil {
+					return nil, ErrInvalidArgs
+				}
+				return sdvmware.BuildTopology(*args.Canonical, args.SelectedVMIDs, args.VMwareFindings), nil
 			}
 			topology, err := deps.Builder.Build(ctx, args.Inventory)
 			if err != nil {
@@ -83,6 +111,31 @@ func RegisterSourceDesignTools(g *Gateway, deps SourceDesignDeps) {
 		Name: "sourcedesign.render_diagram", SideEffect: SideEffectReadOnly,
 		Profiles: ro, Agents: agents, MaxRuntime: 30 * time.Second, MaxOutputBytes: 64 << 20,
 		Handler: func(ctx context.Context, req Request) (any, error) {
+			var probe struct {
+				Platform string `json:"platform"`
+				Profile  string `json:"profile"`
+				Topology struct {
+					Platform string `json:"platform"`
+				} `json:"topology"`
+			}
+			_ = json.Unmarshal(req.Arguments, &probe)
+			if probe.Platform == sdvmware.Platform || probe.Profile == sdvmware.Platform || probe.Topology.Platform == sdvmware.Platform {
+				var args struct {
+					Topology    sdvmware.Topology `json:"topology"`
+					MaxXMLBytes int               `json:"max_xml_bytes"`
+				}
+				if json.Unmarshal(req.Arguments, &args) != nil {
+					return nil, ErrInvalidArgs
+				}
+				text, sha, rules, version, err := drawio.RenderVMware(ctx, args.Topology)
+				if err != nil {
+					return nil, err
+				}
+				if args.MaxXMLBytes > 0 && len(text) > args.MaxXMLBytes {
+					return nil, sourcedesign.ErrLimit
+				}
+				return sourcedesign.Artifact{XML: text, SHA256: sha, RulesSHA256: rules, RendererVersion: version}, nil
+			}
 			var args struct {
 				Topology     sourcedesign.Topology `json:"topology"`
 				MaxXMLBytes  int                   `json:"max_xml_bytes"`
@@ -102,6 +155,24 @@ func RegisterSourceDesignTools(g *Gateway, deps SourceDesignDeps) {
 				return nil, sourcedesign.ErrLimit
 			}
 			return art, nil
+		},
+	})
+
+	g.Register(ToolSpec{
+		Name: "sourcedesign.validate_relationships", SideEffect: SideEffectReadOnly,
+		Profiles: ro, Agents: agents, MaxRuntime: 30 * time.Second, MaxOutputBytes: 64 << 20,
+		Handler: func(ctx context.Context, req Request) (any, error) {
+			var args struct {
+				Platform string            `json:"platform"`
+				Topology sdvmware.Topology `json:"topology"`
+			}
+			if json.Unmarshal(req.Arguments, &args) != nil {
+				return nil, ErrInvalidArgs
+			}
+			if args.Platform != "" && args.Platform != sdvmware.Platform {
+				return nil, ErrInvalidArgs
+			}
+			return sdvmware.ValidateRelationships(args.Topology), nil
 		},
 	})
 }

@@ -40,9 +40,20 @@ func RegisterTargetDesignTools(g *Gateway, deps TargetDesignDeps) {
 				Selected    []classic.Resource      `json:"selected"`
 				SelectedIDs []string                `json:"selected_ids"`
 				Overrides   []targetdesign.IPOverride `json:"overrides"`
+				Requirements *targetdesign.Requirements `json:"requirements"`
 			}
 			if json.Unmarshal(req.Arguments, &args) != nil {
 				return nil, ErrInvalidArgs
+			}
+			if args.Requirements != nil && len(args.Requirements.Subnets) > 0 {
+				reqs := *args.Requirements
+				if len(reqs.Selected) == 0 {
+					reqs.Selected = args.SelectedIDs
+				}
+				if len(reqs.IPOverrides) == 0 {
+					reqs.IPOverrides = args.Overrides
+				}
+				return targetdesign.MapIPsMultiSubnet(reqs, args.Selected), nil
 			}
 			return targetdesign.MapIPs(targetdesign.MapIPsArgs{
 				SubnetCIDR: args.SubnetCIDR, Selected: args.Selected,

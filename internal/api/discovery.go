@@ -9,8 +9,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/inventoryfile"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/agentsorch"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/discovery/rvtools"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/inventoryfile"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/store"
 	"github.com/google/uuid"
@@ -53,6 +54,8 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("POST /v1/projects/{id}/stages/discovery/approve", s.approve)
 	s.Mux.HandleFunc("POST /v1/projects/{id}/stages/discovery/import", s.importInventory)
 	s.Mux.HandleFunc("POST /v1/projects/{id}/stages/discovery/import-file", s.importInventoryFile)
+	s.Mux.HandleFunc("POST /v1/projects/{id}/discovery/rvtools", s.uploadRVTools)
+	s.Mux.HandleFunc("GET /v1/projects/{id}/discovery/rvtools/{artifact_id}/report", s.rvtoolsReport)
 	s.Mux.HandleFunc("GET /v1/projects/{id}/decisions", s.listDecisions)
 	s.Mux.HandleFunc("POST /v1/projects/{id}/decisions/{decision_id}/answer", s.answerDecision)
 	s.Mux.HandleFunc("GET /v1/projects/{id}/history", s.history)
@@ -61,6 +64,7 @@ func (s *Server) routes() {
 	s.registerProfileMappingRoutes()
 	s.registerTargetDesignRoutes()
 	s.registerEscalationAndResumeRoutes()
+	s.registerRevisionRoutes()
 }
 
 func (s *Server) auth(r *http.Request) (tenantID, userID, role string, err error) {
@@ -128,9 +132,19 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 		AccountID            int64    `json:"account_id"`
 		SourceVMIDs          []string `json:"source_vm_ids"`
 		CollectionPreference string   `json:"collection_preference"` // LIVE|IMPORT — UI default only; LIVE still needs IBM_API_KEY at run
+		Platform             string   `json:"platform"`              // classic (default) or vmware
 	}
-	if decode(r, &body) != nil || body.Name == "" || body.AccountRef == "" || len(body.SourceVMIDs) != 2 {
-		writeErr(w, http.StatusBadRequest, "validation_failed", "need name, account_ref, exactly 2 source_vm_ids")
+	if decode(r, &body) != nil {
+		writeErr(w, http.StatusBadRequest, "validation_failed", "invalid body")
+		return
+	}
+	vmwareProject := strings.EqualFold(strings.TrimSpace(body.Platform), stageagent.PlatformVMware)
+	if body.Name == "" || body.AccountRef == "" || (!vmwareProject && len(body.SourceVMIDs) != 2) {
+		writeErr(w, http.StatusBadRequest, "validation_failed", "need name, account_ref, exactly 2 source_vm_ids (VMware projects may list any number)")
+		return
+	}
+	if body.Platform != "" && !vmwareProject && !strings.EqualFold(body.Platform, stageagent.PlatformClassic) {
+		writeErr(w, http.StatusBadRequest, "validation_failed", "platform must be classic or vmware")
 		return
 	}
 	if body.ID == "" {
@@ -144,7 +158,7 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "validation_failed", "collection_preference must be LIVE or IMPORT")
 		return
 	}
-	if err := s.Orch.BootstrapProject(r.Context(), tenantID, body.ID, body.Name, body.Mode, body.AccountRef, body.AccountID, body.SourceVMIDs, userID, pref); err != nil {
+	if err := s.Orch.BootstrapProjectWithPlatform(r.Context(), tenantID, body.ID, body.Name, body.Mode, body.AccountRef, body.AccountID, body.SourceVMIDs, userID, pref, body.Platform); err != nil {
 		writeErr(w, http.StatusConflict, "conflict", err.Error())
 		return
 	}
@@ -188,11 +202,11 @@ func (s *Server) getDiscoveryStage(w http.ResponseWriter, r *http.Request) {
 	decisions, _ := s.Store.ListDecisions(r.Context(), tenantID, id, store.DecisionOpen)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"stage_type": st.StageType, "state": st.State, "state_version": st.StateVersion,
-		"current_execution_id": st.CurrentExecutionID,
+		"current_execution_id":        st.CurrentExecutionID,
 		"accepted_output_artifact_id": st.AcceptedOutputArtifactID,
-		"latest_input_artifact_id": st.LatestInputArtifactID,
-		"pause_reason": st.PauseReason,
-		"open_decisions": decisions,
+		"latest_input_artifact_id":    st.LatestInputArtifactID,
+		"pause_reason":                st.PauseReason,
+		"open_decisions":              decisions,
 	})
 }
 
@@ -344,8 +358,8 @@ func (s *Server) rerun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		ExpectedStageVersion int `json:"expected_stage_version"`
-		InputArtifactVersion int `json:"input_artifact_version"`
+		ExpectedStageVersion int    `json:"expected_stage_version"`
+		InputArtifactVersion int    `json:"input_artifact_version"`
 		Reason               string `json:"reason"`
 	}
 	_ = decode(r, &body)
@@ -455,6 +469,10 @@ func (s *Server) importInventoryFile(w http.ResponseWriter, r *http.Request) {
 	data, err := io.ReadAll(io.LimitReader(file, 64<<20))
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "validation_failed", "cannot read file")
+		return
+	}
+	if rvtools.IsRVTools(data) {
+		s.storeRVTools(w, r, tenantID, userID, hdr.Filename, data)
 		return
 	}
 	var accountID int64

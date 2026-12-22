@@ -75,6 +75,7 @@ func buildOption(work *designWork, access, controls string, aclRules []ACLRule) 
 		})
 	}
 	_ = fipCount
+	attachMultiSubnet(work, &option, aclRules)
 	return option
 }
 

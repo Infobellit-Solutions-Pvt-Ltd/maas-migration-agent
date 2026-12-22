@@ -72,6 +72,8 @@ type Requirements struct {
 	Placement            Placement    `json:"placement"`
 	AddressPrefix        string       `json:"address_prefix"`
 	SubnetCIDR           string       `json:"subnet_cidr"`
+	Subnets              []SubnetRequirement `json:"subnets,omitempty"`
+	SecurityGroups       []SecurityGroupRequirement `json:"security_groups,omitempty"`
 	ClassicCIDRs         []string     `json:"classic_cidrs"`
 	OnPremCIDRs          []string     `json:"on_prem_cidrs"`
 	RangesReviewed       bool         `json:"ranges_reviewed"`
@@ -82,6 +84,43 @@ type Requirements struct {
 	Ingress       []Flow         `json:"ingress,omitempty"`
 	Egress        []Flow         `json:"egress,omitempty"`
 	InternalFlows []InternalFlow `json:"internal_flows,omitempty"`
+}
+
+// SubnetRequirement is one requested VPC subnet.
+type SubnetRequirement struct {
+	ID            string   `json:"id,omitempty"`
+	Name          string   `json:"name"`
+	CIDR          string   `json:"cidr"`
+	Zone          string   `json:"zone,omitempty"`
+	SourceVLANIDs []string `json:"source_vlan_ids,omitempty"`
+	Workloads     []string `json:"workloads,omitempty"`
+}
+
+// SecurityGroupRequirement groups workloads into one security group.
+type SecurityGroupRequirement struct {
+	Name      string   `json:"name"`
+	Workloads []string `json:"workloads"`
+}
+
+// SubnetDesign is one planned subnet and its Network ACL.
+type SubnetDesign struct {
+	ID               string    `json:"id"`
+	Name             string    `json:"name"`
+	CIDR             string    `json:"cidr"`
+	Zone             string    `json:"zone,omitempty"`
+	NetworkACL       string    `json:"network_acl"`
+	DefaultACLAction string    `json:"default_acl_action,omitempty"`
+	ACL              []ACLRule `json:"acl_rules,omitempty"`
+	Workloads        []string  `json:"workloads"`
+	SourceVLANIDs    []string  `json:"source_vlan_ids,omitempty"`
+}
+
+// SecurityGroupDesign is a planned security group and attached workloads.
+type SecurityGroupDesign struct {
+	ID        string       `json:"id"`
+	Name      string       `json:"name"`
+	Workloads []string     `json:"workloads"`
+	Rules     []PolicyRule `json:"rules,omitempty"`
 }
 
 // Placement is a supplied mapping; no account-relative physical-zone claim is made.
@@ -133,6 +172,7 @@ type Workload struct {
 	RAMGB         int    `json:"ram_gb"`
 	TargetIP      string `json:"target_ip,omitempty"`
 	FloatingIP    bool   `json:"floating_ip_planned"`
+	SubnetID      string `json:"subnet_id,omitempty"`
 }
 
 // ACLRule is a subnet ACL allow or deny entry.
@@ -196,6 +236,7 @@ type IPMapping struct {
 	TargetWorkloadID string `json:"target_workload_id"`
 	TargetIP         string `json:"target_ip"`
 	Method           string `json:"method"`
+	SubnetID         string `json:"subnet_id,omitempty"`
 }
 
 // OptionComparison summarizes one access × controls design for approval.
@@ -235,6 +276,8 @@ type DesignSpec struct {
 	DiagramRef           *stageagent.ArtifactRef `json:"diagram_ref,omitempty"`
 	Drawio               string       `json:"-"`
 	DrawioHash           string       `json:"drawio_sha256,omitempty"`
+	Subnets              []SubnetDesign        `json:"subnets,omitempty"`
+	SecurityGroupSet     []SecurityGroupDesign `json:"security_groups,omitempty"`
 }
 
 // Result records provenance and diagnostics. RequiresReview is always true.

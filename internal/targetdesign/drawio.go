@@ -149,6 +149,22 @@ func renderDrawio(ctx context.Context, option DesignSpec, icons map[string][]byt
 		writeVertex("inbound-note", "Public IPs on selected workloads", "text;html=1;strokeColor=none;fillColor=none;fontSize=11;fontStyle=1;fontColor=#0f62fe;", "vpc", 40, 28, 280, 18)
 	}
 
+	for i, s := range option.Subnets {
+		label := "Subnet: " + html.EscapeString(s.Name) + " · " + html.EscapeString(s.CIDR)
+		if option.Controls == ControlsSGAndACL {
+			label += "&#xa;Network ACL: " + html.EscapeString(s.NetworkACL) + fmt.Sprintf(" (%d rules)", len(s.ACL))
+		}
+		label += "&#xa;Workloads: " + html.EscapeString(strings.Join(s.Workloads, ", "))
+		writeVertex(fmt.Sprintf("subnet-detail-%d", i), label,
+			"rounded=0;html=1;whiteSpace=wrap;strokeColor=#24a148;fillColor=#defbe6;align=left;spacingLeft=8;fontSize=10;",
+			"1", 200+i*260, pageH-110, 250, 70)
+	}
+	for i, g := range option.SecurityGroupSet {
+		writeVertex(fmt.Sprintf("sg-detail-%d", i), "Security group: "+html.EscapeString(g.Name)+"&#xa;"+html.EscapeString(strings.Join(g.Workloads, ", ")),
+			"rounded=0;html=1;whiteSpace=wrap;dashed=1;strokeColor=#da1e28;fillColor=#ffffff;align=left;spacingLeft=8;fontSize=10;",
+			"1", 20, 60+i*50, 170, 44)
+	}
+
 	writeVertex("footer", "Proposed architecture — resources not yet created.", "text;html=1;strokeColor=none;fillColor=none;align=left;fontSize=11;fontColor=#525252;", "1", 20, pageH-28, 700, 18)
 
 	b.WriteString(`</root></mxGraphModel></diagram></mxfile>`)

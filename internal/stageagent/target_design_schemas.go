@@ -1,5 +1,7 @@
 package stageagent
 
+import "encoding/json"
+
 // Target Design schema / artifact kind constants.
 const (
 	SchemaTargetDesignInput     = "target-design-input.v1"
@@ -36,12 +38,51 @@ type TargetDesignRequirements struct {
 	Placement            TargetDesignPlacement    `json:"placement"`
 	AddressPrefix        string                   `json:"address_prefix"`
 	SubnetCIDR           string                   `json:"subnet_cidr"`
+	Subnets              []TargetDesignSubnetRequirement `json:"subnets,omitempty"`
+	SecurityGroups       []TargetDesignSecurityGroupRequirement `json:"security_groups,omitempty"`
 	ClassicCIDRs         []string                 `json:"classic_cidrs"`
 	OnPremCIDRs          []string                 `json:"on_prem_cidrs"`
 	RangesReviewed       bool                     `json:"ranges_reviewed"`
 	PublicWorkloads      []string                 `json:"public_workloads"`
 	IPOverrides          []TargetDesignIPOverride `json:"ip_overrides,omitempty"`
 	AcceptedUntranslated []string                 `json:"accepted_untranslated,omitempty"`
+}
+
+// TargetDesignSubnetRequirement is one requested VPC subnet.
+type TargetDesignSubnetRequirement struct {
+	ID            string   `json:"id,omitempty"`
+	Name          string   `json:"name"`
+	CIDR          string   `json:"cidr"`
+	Zone          string   `json:"zone,omitempty"`
+	SourceVLANIDs []string `json:"source_vlan_ids,omitempty"`
+	Workloads     []string `json:"workloads,omitempty"`
+}
+
+// TargetDesignSecurityGroupRequirement groups workloads into one security group.
+type TargetDesignSecurityGroupRequirement struct {
+	Name      string   `json:"name"`
+	Workloads []string `json:"workloads"`
+}
+
+// TargetDesignSubnetDTO is one planned subnet with its Network ACL.
+type TargetDesignSubnetDTO struct {
+	ID               string          `json:"id"`
+	Name             string          `json:"name"`
+	CIDR             string          `json:"cidr"`
+	Zone             string          `json:"zone,omitempty"`
+	NetworkACL       string          `json:"network_acl"`
+	DefaultACLAction string          `json:"default_acl_action,omitempty"`
+	ACLRules         json.RawMessage `json:"acl_rules,omitempty"`
+	ACLRuleCount     int             `json:"acl_rule_count"`
+	Workloads        []string        `json:"workloads"`
+	SourceVLANIDs    []string        `json:"source_vlan_ids,omitempty"`
+}
+
+// TargetDesignSecurityGroupDTO is a planned security group.
+type TargetDesignSecurityGroupDTO struct {
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	Workloads []string `json:"workloads"`
 }
 
 // TargetDesignInput is target-design-input.v1.
@@ -63,6 +104,7 @@ type TargetDesignIPMappingDTO struct {
 	TargetWorkloadID string `json:"target_workload_id"`
 	TargetIP         string `json:"target_ip"`
 	Method           string `json:"method"`
+	SubnetID         string `json:"subnet_id,omitempty"`
 }
 
 // TargetDesignOptionComparisonDTO summarizes one design option.
@@ -90,6 +132,7 @@ type TargetDesignWorkloadDTO struct {
 	RAMGB         int    `json:"ram_gb"`
 	TargetIP      string `json:"target_ip,omitempty"`
 	FloatingIP    bool   `json:"floating_ip_planned"`
+	SubnetID      string `json:"subnet_id,omitempty"`
 }
 
 // TargetDesignOptionDTO is one access×controls design.
@@ -111,6 +154,8 @@ type TargetDesignOptionDTO struct {
 	DiagramRef           *ArtifactRef              `json:"diagram_ref,omitempty"`
 	DrawioRef            *ArtifactRef              `json:"drawio_ref,omitempty"`
 	ACLRuleCount         int                       `json:"acl_rule_count,omitempty"`
+	Subnets              []TargetDesignSubnetDTO   `json:"subnets,omitempty"`
+	SecurityGroups       []TargetDesignSecurityGroupDTO `json:"security_groups,omitempty"`
 }
 
 // TargetDesignRuleDTO is a design rule result.

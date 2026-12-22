@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 	files := []string{
 		"migrations/001_stage_orchestration.sql",
 		"migrations/002_membership_roles.sql",
+		"migrations/003_plan_revisions.sql",
 	}
 	const legacy001 = "migrations/001_discovery_orchestration.sql"
 	for _, name := range files {

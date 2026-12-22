@@ -138,6 +138,13 @@ func renderSVG(ctx context.Context, option DesignSpec, icons map[string][]byte, 
 			return "", ErrLimit
 		}
 	}
+	for i, sn := range option.Subnets {
+		label := "Subnet: " + sn.Name + " · " + sn.CIDR
+		if option.Controls == ControlsSGAndACL {
+			label += " · Network ACL " + sn.NetworkACL
+		}
+		s.textSmall(180+i*260, height-40, label, "#198038")
+	}
 	s.text(24, height-18, "Proposed architecture — resources not yet created.")
 	s.WriteString("</svg>\n")
 	if s.Len() > limit {

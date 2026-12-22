@@ -15,6 +15,9 @@ func authorSecurity(ctx context.Context, work *designWork) (*designWork, error) 
 		Overrides:   work.result.Requirements.IPOverrides,
 		SelectedIDs: work.result.Requirements.Selected,
 	})
+	if len(work.result.Requirements.Subnets) > 0 {
+		mapped = MapIPsMultiSubnet(work.result.Requirements, work.selected)
+	}
 	if len(mapped.Blockers) > 0 {
 		work.issue("D3", "NEEDS_INPUT", "Selected workloads could not be mapped to subnet IPs.")
 		work.result.Blockers = append(work.result.Blockers, mapped.Blockers...)

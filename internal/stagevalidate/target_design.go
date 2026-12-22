@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"net/netip"
 	"time"
 
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
@@ -177,6 +178,11 @@ func targetDesignInvariants(out stageagent.TargetDesignOutput, in TargetDesignIn
 			break
 		}
 	}
+	if !multiSubnetOutputOK(out) {
+		fail("multi_subnet", "multi_subnet_invalid", stageagent.VerdictRejected)
+	} else {
+		pass("multi_subnet")
+	}
 	if out.SGPolicyHash == "" && out.SecurityGroupPolicyRef == nil {
 		fail("sg_policy", "sg_policy", stageagent.VerdictRejected)
 	} else {
@@ -187,6 +193,57 @@ func targetDesignInvariants(out stageagent.TargetDesignOutput, in TargetDesignIn
 	}
 	_ = targetdesign.ControlsSGOnly
 	return checks, verdict
+}
+
+func multiSubnetOutputOK(out stageagent.TargetDesignOutput) bool {
+	if len(out.Requirements.Subnets) == 0 {
+		return true
+	}
+	parent, err := netip.ParsePrefix(out.Requirements.AddressPrefix)
+	if err != nil {
+		return false
+	}
+	prefixes := []netip.Prefix{}
+	for _, s := range out.Requirements.Subnets {
+		p, err := netip.ParsePrefix(s.CIDR)
+		if err != nil || p != p.Masked() || !parent.Contains(p.Addr()) || parent.Bits() > p.Bits() {
+			return false
+		}
+		for _, prev := range prefixes {
+			if prev.Overlaps(p) {
+				return false
+			}
+		}
+		prefixes = append(prefixes, p)
+	}
+	for _, o := range out.Options {
+		if len(o.Subnets) != len(out.Requirements.Subnets) {
+			return false
+		}
+		assigned := map[string]bool{}
+		for _, s := range o.Subnets {
+			if s.NetworkACL == "" {
+				return false
+			}
+			if o.Controls == targetdesign.ControlsSGAndACL && s.ACLRuleCount == 0 {
+				return false
+			}
+			for _, w := range s.Workloads {
+				assigned[w] = true
+			}
+		}
+		for _, w := range o.Workloads {
+			if w.SubnetID == "" || !assigned[w.SourceKey] {
+				return false
+			}
+		}
+	}
+	for _, m := range out.IPMappings {
+		if m.SubnetID == "" {
+			return false
+		}
+	}
+	return true
 }
 
 func precedence(v string) int {

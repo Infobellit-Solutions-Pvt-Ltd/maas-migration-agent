@@ -616,6 +616,114 @@ function normalizeAudit(raw: RawExecution): AuditView {
 	};
 }
 
+export type ToolInvocationRow = {
+	ID?: string;
+	ToolName?: string;
+	Profile?: string;
+	Status?: string;
+	ErrorCode?: string;
+	DurationMS?: number;
+	StartedAt?: string;
+};
+
+export function listStageTools(
+	session: SessionHeaders,
+	projectId: string,
+	stagePath: AgentStagePath,
+	executionId: string,
+) {
+	return apiFetch<ToolInvocationRow[]>(
+		session,
+		`/v1/projects/${projectId}/stages/${stagePath}/executions/${executionId}/tools`,
+	);
+}
+
+export type PlanRevision = {
+	revision_id: string;
+	number: number;
+	parent_revision_id?: string;
+	changed_stage: string;
+	change_type?: string;
+	reason: string;
+	changed_entity_ids?: string[];
+	dependency_keys?: string[];
+	impacted_stages?: string[];
+	preserved_stages?: string[];
+	approval_status?: string;
+	approval_impacts?: Array<{ stage: string; status: string }>;
+	actor?: string;
+	created_at?: string;
+};
+
+export type FailureRoute = {
+	id: string;
+	failure_id: string;
+	source_stage?: string;
+	responsible_stage: string;
+	affected_entity_ids?: string[];
+	finding_category?: string;
+	required_correction?: string;
+	suggested_action?: string;
+	human_input_required?: boolean;
+	escalate?: boolean;
+};
+
+export async function listRevisions(session: SessionHeaders, projectId: string) {
+	const raw = await apiFetch<{
+		revisions?: PlanRevision[];
+		failure_routes?: FailureRoute[];
+	}>(session, `/v1/projects/${projectId}/revisions`);
+	return {
+		revisions: raw?.revisions ?? [],
+		failure_routes: raw?.failure_routes ?? [],
+	};
+}
+
+export function compareRevisions(
+	session: SessionHeaders,
+	projectId: string,
+	from: string,
+	to: string,
+) {
+	return apiFetch<{
+		from: string;
+		to: string;
+		changed_stages?: string[];
+		changed_entities?: string[];
+		impacted_stages?: string[];
+		invalidated_approval_stages?: string[];
+	}>(
+		session,
+		`/v1/projects/${projectId}/revisions/${encodeURIComponent(from)}/compare/${encodeURIComponent(to)}`,
+	);
+}
+
+export function routeFailure(
+	session: SessionHeaders,
+	projectId: string,
+	failureId: string,
+	body: {
+		source_stage?: string;
+		codes?: string[];
+		category?: string;
+		affected_entity_ids?: string[];
+		message?: string;
+	},
+) {
+	return apiFetch<FailureRoute>(
+		session,
+		`/v1/projects/${projectId}/failures/${encodeURIComponent(failureId)}/route`,
+		{ method: "POST", body: JSON.stringify(body) },
+	);
+}
+
+export function resumeProject(session: SessionHeaders, projectId: string) {
+	return apiFetch<unknown>(session, `/v1/projects/${projectId}/resume`, {
+		method: "POST",
+		body: "{}",
+	});
+}
+
 export async function listAudit(session: SessionHeaders, projectId: string) {
 	const raw = await apiFetch<RawExecution[]>(
 		session,
