@@ -27,6 +27,9 @@ func Handler(o *Orchestrator) http.Handler {
 	mux.HandleFunc("POST /v1/projects", o.handleCreate)
 	mux.HandleFunc("GET /v1/projects/{id}", o.handleGetProject)
 	mux.HandleFunc("GET /v1/projects/{id}/vms", o.handleVMs)
+	mux.HandleFunc("POST /v1/projects/{id}/vms/select", o.handleSelectVMs)
+	mux.HandleFunc("POST /v1/projects/{id}/vms/{vm}/starwind/precheck", o.handleStarWindPrecheck)
+	mux.HandleFunc("GET /v1/projects/{id}/vms/{vm}/recovery-outcome", o.handleRecoveryOutcome)
 	mux.HandleFunc("POST /v1/projects/{id}/vms/{vm}/rsync/prepare", o.handleRsyncPrepare)
 	mux.HandleFunc("POST /v1/projects/{id}/vms/{vm}/rsync/poll", o.handleRsyncPoll)
 	mux.HandleFunc("POST /v1/projects/{id}/vms/{vm}/readiness", o.handleVMReadiness)
@@ -295,6 +298,38 @@ func (o *Orchestrator) handleRsyncPoll(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, view)
 }
 
+func (o *Orchestrator) handleSelectVMs(w http.ResponseWriter, r *http.Request) {
+	var req SelectVMsRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, requestID(r), errValidation("request body must be strict JSON"))
+		return
+	}
+	view, err := o.SelectVMs(r.Context(), actorFrom(r), r.PathValue("id"), req)
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handleStarWindPrecheck(w http.ResponseWriter, r *http.Request) {
+	view, err := o.RunStarWindPrecheck(r.Context(), actorFrom(r), r.PathValue("id"), r.PathValue("vm"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handleRecoveryOutcome(w http.ResponseWriter, r *http.Request) {
+	view, err := o.GetVMRecoveryOutcome(r.Context(), actorFrom(r), r.PathValue("id"), r.PathValue("vm"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
 func (o *Orchestrator) handleVMReadiness(w http.ResponseWriter, r *http.Request) {
 	view, err := o.RunVMReadiness(r.Context(), actorFrom(r), r.PathValue("id"), r.PathValue("vm"))
 	if err != nil {
@@ -340,7 +375,24 @@ func (o *Orchestrator) handleActionExecute(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		writeJSON(w, http.StatusOK, view)
+	case gateway.ActionStarWindMigrate:
+		view, err := o.ExecuteStarWindMigrate(r.Context(), actorFrom(r), r.PathValue("id"), req)
+		if err != nil {
+			writeError(w, requestID(r), err)
+			return
+		}
+		writeJSON(w, http.StatusOK, view)
 	case gateway.ActionRetry:
+		p, err := o.GetProject(r.Context(), actorFrom(r), r.PathValue("id"))
+		if err == nil && p.MigrationPath == pathVMwareToHyperV {
+			view, err := o.ExecuteStarWindRetry(r.Context(), actorFrom(r), r.PathValue("id"), req)
+			if err != nil {
+				writeError(w, requestID(r), err)
+				return
+			}
+			writeJSON(w, http.StatusOK, view)
+			return
+		}
 		view, err := o.ExecuteRsyncRetry(r.Context(), actorFrom(r), r.PathValue("id"), req)
 		if err != nil {
 			writeError(w, requestID(r), err)

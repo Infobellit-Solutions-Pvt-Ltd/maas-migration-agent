@@ -143,8 +143,12 @@ frontend/
 | `GET` | `/v1/projects/{id}/artifacts` | Artifact index (kind/id/version/sha256) |
 | `GET` | `/v1/projects/{id}/stages/{stage}/validation` | Latest `stage_validations` report |
 | `GET` | `/v1/projects/{id}/handoffs` · `/history` · `/escalations` · `/vms` | Audit / visibility |
+| `POST` | `/v1/projects/{id}/vms/select` | Select in-scope VM(s) after accepted Discovery (Phase 2) |
+| `POST` | `/v1/projects/{id}/vms/{vm}/starwind/precheck` | Non-mutating StarWind V2V precheck (`VMWARE_TO_HYPERV`) |
+| `POST` | `/v1/projects/{id}/actions/starwind_migrate/approve` + `/execute` | ACTION-gated StarWind V2V migrate for one Hyper-V pilot VM |
+| `GET` | `/v1/projects/{id}/vms/{vm}/recovery-outcome` | Latest immutable `recovery-outcome.v1` artifact |
 
-Env: `MAAS_RSYNC_MODE=mock|live` (default mock without `ECHO_BASE_URL`), optional `ECHO_BASE_URL` / `ECHO_BEARER_TOKEN`.
+Env: `MAAS_RSYNC_MODE=mock|live` (default mock without `ECHO_BASE_URL`), optional `ECHO_BASE_URL` / `ECHO_BEARER_TOKEN`. `MAAS_STARWIND_MODE=mock|live` (default mock without vCenter+Hyper-V credentials; live fails closed).
 
 ## Merge / conflict guidance (summary)
 

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	mearsync "github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/mea/rsync"
+	meastarwind "github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/mea/starwind"
 	meatf "github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/mea/terraform"
 	meaval "github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/mea/validation"
 )
@@ -27,13 +28,19 @@ const (
 	ActionRsyncInitialSync = "rsync_initial_sync"
 	ActionRsyncDeltaSync   = "rsync_delta_sync"
 	ActionRsyncFinalDelta  = "rsync_final_delta"
+	ActionStarWindMigrate  = "starwind_migrate"
 	ActionRetry            = "retry"
 
-	ToolValidationBoot         = "validation.boot"
-	ToolValidationConnectivity = "validation.connectivity"
-	ToolValidationService      = "validation.service"
-	ToolValidationApplication  = "validation.application"
-	ToolValidationEvaluate     = "validation.evaluate"
+	ToolStarWindPrecheck = "starwind.precheck"
+	ToolStarWindMigrate  = "starwind.migrate"
+
+	ToolValidationBoot           = "validation.boot"
+	ToolValidationDisk           = "validation.disk"
+	ToolValidationConnectivity   = "validation.connectivity"
+	ToolValidationService        = "validation.service"
+	ToolValidationApplication    = "validation.application"
+	ToolValidationEvaluate       = "validation.evaluate"
+	ToolValidationHyperVEvaluate = "validation.hyperv.evaluate"
 )
 
 // ToolRequest is the design ToolRequest surface (no credentials).
@@ -78,6 +85,7 @@ type Approvals interface {
 type Gateway struct {
 	engine     *meatf.Engine
 	rsync      *mearsync.Engine
+	starwind   *meastarwind.Engine
 	validation *meaval.Runner
 	approvals  Approvals
 }
@@ -87,7 +95,7 @@ func New(engine *meatf.Engine, approvals Approvals) *Gateway {
 	return NewWithRsync(engine, mearsync.NewEngine(mearsync.Config{}), meaval.New(), approvals)
 }
 
-// NewWithRsync constructs a full MEA gateway.
+// NewWithRsync constructs a full MEA gateway (including StarWind V2V).
 func NewWithRsync(engine *meatf.Engine, rsyncEng *mearsync.Engine, val *meaval.Runner, approvals Approvals) *Gateway {
 	if rsyncEng == nil {
 		rsyncEng = mearsync.NewEngine(mearsync.Config{})
@@ -95,7 +103,21 @@ func NewWithRsync(engine *meatf.Engine, rsyncEng *mearsync.Engine, val *meaval.R
 	if val == nil {
 		val = meaval.New()
 	}
-	return &Gateway{engine: engine, rsync: rsyncEng, validation: val, approvals: approvals}
+	return &Gateway{
+		engine:     engine,
+		rsync:      rsyncEng,
+		starwind:   meastarwind.NewEngine(meastarwind.Config{}),
+		validation: val,
+		approvals:  approvals,
+	}
+}
+
+// StarWindEngine exposes the StarWind engine for orchestrator helpers/tests.
+func (g *Gateway) StarWindEngine() *meastarwind.Engine {
+	if g == nil {
+		return nil
+	}
+	return g.starwind
 }
 
 // RsyncEngine exposes the rsync engine for orchestrator helpers/tests.
@@ -128,8 +150,14 @@ func (g *Gateway) Invoke(ctx context.Context, req ToolRequest) (ToolResult, erro
 		return g.rsyncEvents(ctx, req)
 	case ToolRsyncAction:
 		return g.rsyncAction(ctx, req)
+	case ToolStarWindPrecheck:
+		return g.starwindPrecheck(ctx, req)
+	case ToolStarWindMigrate:
+		return g.starwindMigrate(ctx, req)
 	case ToolValidationBoot, ToolValidationConnectivity, ToolValidationService, ToolValidationApplication, ToolValidationEvaluate:
 		return g.validationEvaluate(ctx, req)
+	case ToolValidationDisk, ToolValidationHyperVEvaluate:
+		return g.validationHyperVEvaluate(ctx, req)
 	default:
 		return ToolResult{Status: "FAILED", ErrorCode: "unknown_tool"}, errors.New("unknown tool")
 	}
@@ -381,6 +409,77 @@ func (g *Gateway) validationEvaluate(ctx context.Context, req ToolRequest) (Tool
 		SourceVMID: args.SourceVMID, TargetVSIID: args.TargetVSIID,
 		RsyncStage: args.RsyncStage, RsyncStatus: args.RsyncStatus,
 		ForceFailChecks: args.ForceFailChecks, ForceInconcl: args.ForceInconcl,
+	})
+	if err != nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "validation_failed"}, err
+	}
+	detail, _ := json.Marshal(rep)
+	return ToolResult{Status: "SUCCEEDED", Detail: detail}, nil
+}
+
+func (g *Gateway) starwindPrecheck(ctx context.Context, req ToolRequest) (ToolResult, error) {
+	if g.starwind == nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "gateway_unavailable"}, errors.New("starwind engine unavailable")
+	}
+	var args meastarwind.MigrateRequest
+	if err := json.Unmarshal(req.Arguments, &args); err != nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "invalid_arguments"}, err
+	}
+	res, err := g.starwind.Precheck(ctx, args)
+	if err != nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "starwind_precheck_failed"}, err
+	}
+	detail, _ := json.Marshal(res)
+	return ToolResult{Status: "SUCCEEDED", Detail: detail}, nil
+}
+
+func (g *Gateway) starwindMigrate(ctx context.Context, req ToolRequest) (ToolResult, error) {
+	if g.starwind == nil || g.approvals == nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "gateway_unavailable"}, errors.New("starwind gateway unavailable")
+	}
+	var args meastarwind.MigrateRequest
+	if err := json.Unmarshal(req.Arguments, &args); err != nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "invalid_arguments"}, err
+	}
+	approval, err := g.approvals.FindGrantedAction(ctx, req.TenantID, req.ProjectID, ActionStarWindMigrate, req.PayloadRef, req.PayloadSHA256)
+	if err != nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "approval_required"}, errors.New("granted starwind_migrate ACTION approval is required")
+	}
+	if !scopeCovers(approval.ResourceScope, req.ResourceIDs) {
+		return ToolResult{Status: "FAILED", ErrorCode: "scope_mismatch"}, errors.New("resource scope does not match approval")
+	}
+	res, err := g.starwind.Migrate(ctx, args)
+	if err != nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "starwind_migrate_failed"}, err
+	}
+	if err := g.approvals.ConsumeAction(ctx, req.TenantID, approval.ID); err != nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "consume_failed"}, err
+	}
+	detail, _ := json.Marshal(res)
+	return ToolResult{InvocationID: approval.ID, Status: "SUCCEEDED", Detail: detail}, nil
+}
+
+type hyperVValidationArgs struct {
+	SourceVMID       string   `json:"source_vm_id"`
+	TargetHyperVVMID string   `json:"target_hyperv_vm_id"`
+	MigrateStatus    string   `json:"migrate_status"`
+	ConvertedDisks   []string `json:"converted_disks"`
+	HasAppEvidence   bool     `json:"has_app_evidence"`
+	ForceFailChecks  []string `json:"force_fail_checks"`
+	ForceInconcl     []string `json:"force_inconclusive_checks"`
+}
+
+func (g *Gateway) validationHyperVEvaluate(ctx context.Context, req ToolRequest) (ToolResult, error) {
+	var args hyperVValidationArgs
+	_ = json.Unmarshal(req.Arguments, &args)
+	if args.SourceVMID == "" && len(req.ResourceIDs) > 0 {
+		args.SourceVMID = req.ResourceIDs[0]
+	}
+	rep, err := g.validation.EvaluateHyperV(ctx, meaval.HyperVInput{
+		SourceVMID: args.SourceVMID, TargetHyperVVMID: args.TargetHyperVVMID,
+		MigrateStatus: args.MigrateStatus, ConvertedDisks: args.ConvertedDisks,
+		HasAppEvidence: args.HasAppEvidence, ForceFailChecks: args.ForceFailChecks,
+		ForceInconcl: args.ForceInconcl,
 	})
 	if err != nil {
 		return ToolResult{Status: "FAILED", ErrorCode: "validation_failed"}, err

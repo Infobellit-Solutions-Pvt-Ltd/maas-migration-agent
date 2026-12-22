@@ -22,11 +22,13 @@ type ExecutionEnvelope struct {
 	ExecutionID        string    `json:"execution_id"`
 	ProjectID          string    `json:"project_id"`
 	TenantID           string    `json:"tenant_id"`
+	MigrationPath      string    `json:"migration_path,omitempty"`
 	Stage              string    `json:"stage"`
 	AgentID            string    `json:"agent_id"`
 	WorkflowType       string    `json:"workflow_type"`
 	Attempt            int       `json:"attempt"`
 	ExecutionMode      string    `json:"execution_mode"`
+	SourceVMIDs        []string  `json:"source_vm_ids,omitempty"`
 	InputArtifactRefs  []string  `json:"input_artifact_refs"`
 	ContextRef         string    `json:"context_ref"`
 	AllowedToolProfile string    `json:"allowed_tool_profile"`

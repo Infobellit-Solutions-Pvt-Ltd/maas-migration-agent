@@ -20,8 +20,8 @@ func (o *Orchestrator) requireStartEligible(ctx context.Context, actor Actor, pr
 	if project.TenantID != actor.TenantID {
 		return errUnauthorized()
 	}
-	if len(project.SourceVMIDs) != 2 {
-		return errOutOfScope("project VM scope is invalid")
+	if err := validateProjectVMScope(project, stageType); err != nil {
+		return err
 	}
 	if project.Status == statusBlockedEscalation {
 		return errConflict("project is blocked on engineering escalation", ErrorDetail{Field: "status", Issue: statusBlockedEscalation})
@@ -145,6 +145,22 @@ func verifyEnvelope(actor Actor, project store.Project, stageType string, agent 
 	}
 	if env.ContextRef == "" || len(env.InputArtifactRefs) == 0 {
 		return errOutOfScope("execution envelope is missing scoped inputs")
+	}
+	if err := validateProjectVMScope(project, stageType); err != nil {
+		return err
+	}
+	return nil
+}
+
+func validateProjectVMScope(project store.Project, stageType string) error {
+	if project.MigrationPath == pathVMwareToHyperV {
+		if stageType == stageDiscovery {
+			return nil
+		}
+		if len(project.SourceVMIDs) < 1 {
+			return errOutOfScope("operator must select at least one VM after Discovery")
+		}
+		return nil
 	}
 	if len(project.SourceVMIDs) != 2 {
 		return errOutOfScope("project VM scope is invalid")

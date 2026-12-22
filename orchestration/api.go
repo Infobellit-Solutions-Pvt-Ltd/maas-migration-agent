@@ -47,10 +47,16 @@ type (
 	ArtifactIndexItem         = orchestrator.ArtifactIndexItem
 	StageValidationView       = orchestrator.StageValidationView
 	StageAgent                = contract.StageAgent
-	ExecutionEnvelope         = contract.ExecutionEnvelope
-	ResultEnvelope            = contract.ResultEnvelope
-	Error                     = orchestrator.Error
-	RealAgentDeps             = realagents.Deps
+	ExecutionEnvelope            = contract.ExecutionEnvelope
+	ResultEnvelope               = contract.ResultEnvelope
+	Error                        = orchestrator.Error
+	RealAgentDeps                = realagents.Deps
+	CreateProjectTarget          = orchestrator.CreateProjectTarget
+	SelectVMsRequest             = orchestrator.SelectVMsRequest
+	StarWindPrecheckResult       = orchestrator.StarWindPrecheckResult
+	StarWindMigrateExecuteResult = orchestrator.StarWindMigrateExecuteResult
+	RecoveryOutcomeView          = orchestrator.RecoveryOutcomeView
+	HyperVReadinessOptions       = orchestrator.HyperVReadinessOptions
 )
 
 // Runtime is one Orchestrator process bound to PostgreSQL.
@@ -254,6 +260,30 @@ func (r *Runtime) LatestStageValidation(ctx context.Context, actor Actor, projec
 func (r *Runtime) RsyncFailNext(workloadID, stage string) {
 	if r != nil && r.orch != nil {
 		r.orch.RsyncFailNext(workloadID, stage)
+	}
+}
+
+func (r *Runtime) SelectVMs(ctx context.Context, actor Actor, projectID string, req SelectVMsRequest) (ProjectView, error) {
+	return r.orch.SelectVMs(ctx, actor, projectID, req)
+}
+func (r *Runtime) RunStarWindPrecheck(ctx context.Context, actor Actor, projectID, sourceVMID string) (StarWindPrecheckResult, error) {
+	return r.orch.RunStarWindPrecheck(ctx, actor, projectID, sourceVMID)
+}
+func (r *Runtime) ExecuteStarWindMigrate(ctx context.Context, actor Actor, projectID string, req ActionApproveRequest) (StarWindMigrateExecuteResult, error) {
+	return r.orch.ExecuteStarWindMigrate(ctx, actor, projectID, req)
+}
+func (r *Runtime) ExecuteStarWindRetry(ctx context.Context, actor Actor, projectID string, req ActionApproveRequest) (StarWindMigrateExecuteResult, error) {
+	return r.orch.ExecuteStarWindRetry(ctx, actor, projectID, req)
+}
+func (r *Runtime) RunHyperVVMReadiness(ctx context.Context, actor Actor, projectID, sourceVMID string, opts HyperVReadinessOptions) (ReadinessExecuteResult, error) {
+	return r.orch.RunHyperVVMReadiness(ctx, actor, projectID, sourceVMID, opts)
+}
+func (r *Runtime) GetVMRecoveryOutcome(ctx context.Context, actor Actor, projectID, sourceVMID string) (RecoveryOutcomeView, error) {
+	return r.orch.GetVMRecoveryOutcome(ctx, actor, projectID, sourceVMID)
+}
+func (r *Runtime) StarWindFailNext(sourceVMID string) {
+	if r != nil && r.orch != nil {
+		r.orch.StarWindFailNext(sourceVMID)
 	}
 }
 

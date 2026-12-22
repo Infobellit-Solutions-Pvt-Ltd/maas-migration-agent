@@ -136,7 +136,7 @@ func sensitivityFor(kind string) string {
 	}
 }
 
-// CreateProject stores two-VM context and the five stages.
+// CreateProject stores project context (Phase 1 two-VM Classic or Phase 2 dual-path) and the five stages.
 func (o *Orchestrator) CreateProject(ctx context.Context, actor Actor, req CreateProjectRequest) (ProjectView, error) {
 	actor, err := bindActor(actor)
 	if err != nil {
@@ -146,17 +146,42 @@ func (o *Orchestrator) CreateProject(ctx context.Context, actor Actor, req Creat
 		return ProjectView{}, err
 	}
 	req.Name = strings.TrimSpace(req.Name)
+	req.MigrationPath = strings.ToUpper(strings.TrimSpace(req.MigrationPath))
+	if req.MigrationPath == "" {
+		req.MigrationPath = pathClassicToVPC
+	}
+	if req.MigrationPath != pathClassicToVPC && req.MigrationPath != pathVMwareToHyperV {
+		return ProjectView{}, errValidation("migration_path must be CLASSIC_TO_VPC or VMWARE_TO_HYPERV", ErrorDetail{Field: "migration_path", Issue: "unsupported"})
+	}
+	req.CollectionMode = strings.ToUpper(strings.TrimSpace(req.CollectionMode))
+	if req.CollectionMode == "" {
+		req.CollectionMode = collectionLive
+	}
+	if req.CollectionMode != collectionLive && req.CollectionMode != collectionImport && req.CollectionMode != collectionFixture {
+		return ProjectView{}, errValidation("collection_mode must be LIVE, IMPORT, or FIXTURE", ErrorDetail{Field: "collection_mode", Issue: "unsupported"})
+	}
+	if req.Target != nil {
+		if req.TargetRegion == "" {
+			req.TargetRegion = req.Target.Region
+		}
+		if req.TargetZone == "" {
+			req.TargetZone = req.Target.Zone
+		}
+	}
 	req.TargetRegion = strings.TrimSpace(req.TargetRegion)
 	req.TargetZone = strings.TrimSpace(req.TargetZone)
+	hypervRef := ""
+	if req.Target != nil {
+		hypervRef = strings.TrimSpace(req.Target.HyperVInventoryRef)
+	}
 	if req.Name == "" {
 		return ProjectView{}, errValidation("name is required", ErrorDetail{Field: "name", Issue: "required"})
 	}
 	if req.ExecutionMode != modeGuided && req.ExecutionMode != modeAutonomous {
 		return ProjectView{}, errValidation("execution_mode must be GUIDED or AUTONOMOUS", ErrorDetail{Field: "execution_mode", Issue: "unsupported"})
 	}
-	if len(req.SourceVMIDs) != 2 {
-		return ProjectView{}, errValidation("exactly two source VMs are required", ErrorDetail{Field: "source_vm_ids", Issue: "must contain exactly two ids"})
-	}
+
+	cleanedVMs := make([]string, 0, len(req.SourceVMIDs))
 	seen := map[string]struct{}{}
 	for _, id := range req.SourceVMIDs {
 		id = strings.TrimSpace(id)
@@ -167,9 +192,16 @@ func (o *Orchestrator) CreateProject(ctx context.Context, actor Actor, req Creat
 			return ProjectView{}, errValidation("source VM ids must be unique", ErrorDetail{Field: "source_vm_ids", Issue: "duplicate id"})
 		}
 		seen[id] = struct{}{}
+		cleanedVMs = append(cleanedVMs, id)
 	}
-	if req.TargetRegion == "" || req.TargetZone == "" {
-		return ProjectView{}, errValidation("target region and zone are required")
+
+	if req.MigrationPath == pathClassicToVPC {
+		if len(cleanedVMs) != 2 {
+			return ProjectView{}, errValidation("exactly two source VMs are required", ErrorDetail{Field: "source_vm_ids", Issue: "must contain exactly two ids"})
+		}
+		if req.TargetRegion == "" || req.TargetZone == "" {
+			return ProjectView{}, errValidation("target region and zone are required")
+		}
 	}
 
 	var view ProjectView
@@ -181,21 +213,28 @@ func (o *Orchestrator) CreateProject(ctx context.Context, actor Actor, req Creat
 			return err
 		}
 		project := store.Project{
-			ID:             uuid.NewString(),
-			TenantID:       actor.TenantID,
-			Name:           req.Name,
-			Status:         statusCreated,
-			ExecutionMode:  req.ExecutionMode,
-			ProjectVersion: 1,
-			SourceVMIDs:    []string{strings.TrimSpace(req.SourceVMIDs[0]), strings.TrimSpace(req.SourceVMIDs[1])},
-			TargetRegion:   req.TargetRegion,
-			TargetZone:     req.TargetZone,
-			AccountRef:     uuid.NewString(),
-			CreatedBy:      actor.UserID,
+			ID:                 uuid.NewString(),
+			TenantID:           actor.TenantID,
+			Name:               req.Name,
+			Status:             statusCreated,
+			ExecutionMode:      req.ExecutionMode,
+			MigrationPath:      req.MigrationPath,
+			CollectionMode:     req.CollectionMode,
+			ProjectVersion:     1,
+			SourceVMIDs:        cleanedVMs,
+			SelectedVMIDs:      cleanedVMs,
+			TargetRegion:       req.TargetRegion,
+			TargetZone:         req.TargetZone,
+			HyperVInventoryRef: hypervRef,
+			AccountRef:         uuid.NewString(),
+			CreatedBy:          actor.UserID,
 		}
-		vms := []store.VM{
-			{ID: uuid.NewString(), TenantID: actor.TenantID, ProjectID: project.ID, SourceVMID: project.SourceVMIDs[0], LifecycleState: "SELECTED"},
-			{ID: uuid.NewString(), TenantID: actor.TenantID, ProjectID: project.ID, SourceVMID: project.SourceVMIDs[1], LifecycleState: "SELECTED"},
+		vms := make([]store.VM, 0, len(cleanedVMs))
+		for _, id := range cleanedVMs {
+			vms = append(vms, store.VM{
+				ID: uuid.NewString(), TenantID: actor.TenantID, ProjectID: project.ID,
+				SourceVMID: id, LifecycleState: "SELECTED", Selected: true,
+			})
 		}
 		stages := make([]store.Stage, 0, len(stageOrder))
 		for i, stageType := range stageOrder {
@@ -226,17 +265,124 @@ func (o *Orchestrator) CreateProject(ctx context.Context, actor Actor, req Creat
 	return view, err
 }
 
+// SelectVMs persists the operator-selected in-scope VM set after Discovery is accepted.
+func (o *Orchestrator) SelectVMs(ctx context.Context, actor Actor, projectID string, req SelectVMsRequest) (ProjectView, error) {
+	actor, err := bindActor(actor)
+	if err != nil {
+		return ProjectView{}, err
+	}
+	if err := requireOperate(actor); err != nil {
+		return ProjectView{}, err
+	}
+	if err := o.requireMutable(ctx, o.store, actor); err != nil {
+		return ProjectView{}, err
+	}
+	if len(req.SourceVMIDs) == 0 {
+		return ProjectView{}, errValidation("at least one source_vm_id is required", ErrorDetail{Field: "source_vm_ids", Issue: "required"})
+	}
+	cleaned := make([]string, 0, len(req.SourceVMIDs))
+	seen := map[string]struct{}{}
+	for _, id := range req.SourceVMIDs {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			return ProjectView{}, errValidation("source VM ids must be non-empty", ErrorDetail{Field: "source_vm_ids", Issue: "empty id"})
+		}
+		if _, ok := seen[id]; ok {
+			return ProjectView{}, errValidation("source VM ids must be unique", ErrorDetail{Field: "source_vm_ids", Issue: "duplicate id"})
+		}
+		seen[id] = struct{}{}
+		cleaned = append(cleaned, id)
+	}
+
+	project, _, stages, err := o.loadContext(ctx, actor, projectID)
+	if err != nil {
+		return ProjectView{}, err
+	}
+	disc := stageByType(stages, stageDiscovery)
+	if disc.AcceptedOutputArtifactID == nil || *disc.AcceptedOutputArtifactID == "" {
+		return ProjectView{}, errConflict("discovery must be accepted before selecting VMs", ErrorDetail{Field: "stage", Issue: "discovery_not_accepted"})
+	}
+	discArt, err := o.store.GetArtifact(ctx, actor.TenantID, project.ID, *disc.AcceptedOutputArtifactID)
+	if err != nil {
+		return ProjectView{}, wrapStore(err)
+	}
+	discovered := discoveredVMSet(discArt.PayloadBytes)
+	if len(discovered) > 0 {
+		for _, id := range cleaned {
+			if _, ok := discovered[id]; !ok {
+				return ProjectView{}, errValidation("selected VM is not in accepted discovery snapshot", ErrorDetail{Field: "source_vm_ids", Issue: "vm_not_in_scope"})
+			}
+		}
+	}
+
+	var view ProjectView
+	err = o.store.InTx(ctx, func(tx *store.Store) error {
+		vms, err := tx.SelectProjectVMs(ctx, actor.TenantID, project.ID, cleaned)
+		if err != nil {
+			return wrapStore(err)
+		}
+		project.SourceVMIDs = cleaned
+		project.SelectedVMIDs = cleaned
+		if _, err := o.writeContextSnapshot(ctx, tx, actor, project, vms, nil); err != nil {
+			return err
+		}
+		if err := o.audit(ctx, tx, actor, project.ID, "VMS_SELECTED", project.ID, strings.Join(cleaned, ","), nil); err != nil {
+			return err
+		}
+		view = projectView(project, vms, currentStage(stages))
+		return nil
+	})
+	return view, err
+}
+
+func discoveredVMSet(raw []byte) map[string]struct{} {
+	out := map[string]struct{}{}
+	var obj map[string]any
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return out
+	}
+	addSlice := func(v any) {
+		arr, ok := v.([]any)
+		if !ok {
+			return
+		}
+		for _, item := range arr {
+			if s, ok := item.(string); ok && s != "" {
+				out[s] = struct{}{}
+			}
+			if m, ok := item.(map[string]any); ok {
+				if id, ok := m["id"].(string); ok && id != "" {
+					out[id] = struct{}{}
+				}
+				if id, ok := m["source_vm_id"].(string); ok && id != "" {
+					out[id] = struct{}{}
+				}
+			}
+		}
+	}
+	addSlice(obj["discovered_vms"])
+	addSlice(obj["selected_vms"])
+	if inv, ok := obj["inventory"].(map[string]any); ok {
+		addSlice(inv["vms"])
+		addSlice(inv["selected_vms"])
+	}
+	return out
+}
+
 func (o *Orchestrator) writeContextSnapshot(ctx context.Context, st *store.Store, actor Actor, project store.Project, vms []store.VM, executionID *string) (store.Artifact, error) {
 	payload, err := json.Marshal(map[string]any{
-		"schema_version": "context-snapshot.v1",
-		"project_id":     project.ID,
-		"tenant_id":      project.TenantID,
-		"execution_mode": project.ExecutionMode,
-		"source_vm_ids":  project.SourceVMIDs,
-		"target_region":  project.TargetRegion,
-		"target_zone":    project.TargetZone,
-		"account_ref":    project.AccountRef,
-		"vms":            vms,
+		"schema_version":       "context-snapshot.v1",
+		"project_id":           project.ID,
+		"tenant_id":            project.TenantID,
+		"execution_mode":       project.ExecutionMode,
+		"migration_path":       project.MigrationPath,
+		"collection_mode":      project.CollectionMode,
+		"source_vm_ids":        project.SourceVMIDs,
+		"target_region":        project.TargetRegion,
+		"target_zone":          project.TargetZone,
+		"hyperv_inventory_ref": project.HyperVInventoryRef,
+		"account_ref":          project.AccountRef,
+		"vms":                  vms,
 	})
 	if err != nil {
 		return store.Artifact{}, err
@@ -503,8 +649,9 @@ func (o *Orchestrator) startStage(ctx context.Context, actor Actor, projectID, s
 	o.obs.StageStarted(ctx, actor.TenantID, project.ID, stageType, executionID, traceID, reqID, attempt)
 	env := ExecutionEnvelope{
 		SchemaVersion: schemaExecution, ExecutionID: executionID, ProjectID: project.ID, TenantID: actor.TenantID,
-		Stage: stageType, AgentID: agent.AgentID(), WorkflowType: "STAGE", Attempt: attempt,
-		ExecutionMode: project.ExecutionMode, InputArtifactRefs: inputRefs, ContextRef: contextRef,
+		MigrationPath: project.MigrationPath, Stage: stageType, AgentID: agent.AgentID(), WorkflowType: "STAGE",
+		Attempt: attempt, ExecutionMode: project.ExecutionMode, SourceVMIDs: project.SourceVMIDs,
+		InputArtifactRefs: inputRefs, ContextRef: contextRef,
 		AllowedToolProfile: agent.ToolProfile(), Deadline: now.Add(stageDeadline(stageType)), TraceID: traceID,
 		Trigger: trigger, FencingToken: fencing,
 	}
@@ -646,6 +793,10 @@ func (o *Orchestrator) finishExecution(ctx context.Context, actor Actor, project
 		return StartResult{}, err
 	}
 	if allowAdvance {
+		if stageType == stageDiscovery && project.MigrationPath == pathVMwareToHyperV && len(project.SourceVMIDs) == 0 {
+			// Pause Autonomous chain after Discovery until operator selects in-scope VMs.
+			return StartResult{ExecutionID: exec.ID, AttemptNo: exec.AttemptNo, Stage: stageType, State: stateCompleted}, nil
+		}
 		if next := nextStage[stageType]; next != "" {
 			if err := o.advanceIfReady(ctx, actor, project.ID, next); err != nil {
 				return StartResult{}, err
@@ -984,6 +1135,7 @@ func stageDeadline(stage string) time.Duration {
 func projectView(p store.Project, vms []store.VM, current string) ProjectView {
 	view := ProjectView{
 		ID: p.ID, TenantID: p.TenantID, Name: p.Name, Status: p.Status, ExecutionMode: p.ExecutionMode,
+		MigrationPath: p.MigrationPath, CollectionMode: p.CollectionMode,
 		ProjectVersion: p.ProjectVersion, CurrentStage: current,
 	}
 	for _, vm := range vms {
@@ -992,11 +1144,13 @@ func projectView(p store.Project, vms []store.VM, current string) ProjectView {
 	return view
 }
 
-// vmView maps a stored project VM including Rsync / readiness denorm fields.
+// vmView maps a stored project VM including Rsync / Hyper-V / readiness denorm fields.
 func vmView(vm store.VM) VMView {
 	mig := "NOT_STARTED"
 	if vm.RsyncStatus != "" {
 		mig = vm.RsyncStatus
+	} else if vm.TargetHyperVVMID != "" {
+		mig = vm.LifecycleState
 	} else if vm.TargetVSIID != nil && *vm.TargetVSIID != "" {
 		mig = "PROVISIONED"
 	}
@@ -1009,11 +1163,13 @@ func vmView(vm store.VM) VMView {
 		ready = "NOT_STARTED"
 	}
 	return VMView{
-		ID: vm.ID, SourceVMID: vm.SourceVMID, TargetVSIID: vm.TargetVSIID, State: vm.LifecycleState,
+		ID: vm.ID, SourceVMID: vm.SourceVMID, TargetVSIID: vm.TargetVSIID, TargetHyperVVMID: vm.TargetHyperVVMID,
+		State: vm.LifecycleState,
 		MigrationStatus: mig, MonitoringStatus: mon, Readiness: ready,
 		RsyncWorkloadID: vm.RsyncWorkloadID, RsyncStage: vm.RsyncStage,
 		RsyncCutoverConfirmed: vm.RsyncCutoverConfirmed,
 		LastDiagnosisRef: vm.LastDiagnosisRef, ReadinessReportRef: vm.ReadinessReportRef,
+		RecoveryOutcomeRef: vm.RecoveryOutcomeRef,
 	}
 }
 

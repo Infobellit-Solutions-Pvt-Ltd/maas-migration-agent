@@ -17,6 +17,9 @@ func runDiscovery(ctx context.Context, env contract.ExecutionEnvelope, access Ac
 	if err != nil {
 		return contract.ResultEnvelope{}, err
 	}
+	if isHyperVPath(env, snap) {
+		return runHyperVDiscovery(ctx, env, access, snap, started)
+	}
 	input, _ := findSchema(arts, "discovery-input.v1")
 	vms := selectedVMs(snap, input.Payload)
 	sum := sha256.Sum256([]byte(fmt.Sprintf("%s|%s", vms[0], vms[1])))
@@ -47,6 +50,9 @@ func runSourceDesign(ctx context.Context, env contract.ExecutionEnvelope, access
 	if !ok {
 		return contract.ResultEnvelope{}, fmt.Errorf("accepted discovery output is required")
 	}
+	if isHyperVPath(env, snap) {
+		return runHyperVSourceDesign(ctx, env, access, discovery, snap, started)
+	}
 	vms := selectedVMs(snap, discovery.Payload)
 	payload := map[string]any{
 		"schema_version":  "source-design-output.v1",
@@ -69,6 +75,9 @@ func runProfileMapping(ctx context.Context, env contract.ExecutionEnvelope, acce
 	source, ok := findSchema(arts, "source-design-output.v1")
 	if !ok {
 		return contract.ResultEnvelope{}, fmt.Errorf("accepted source design output is required")
+	}
+	if isHyperVPath(env, snap) {
+		return runHyperVProfileMapping(ctx, env, access, source, snap, started)
 	}
 	vms := selectedVMs(snap, source.Payload)
 	mappings := make([]map[string]any, 0, len(vms))
@@ -103,6 +112,9 @@ func runTargetDesign(ctx context.Context, env contract.ExecutionEnvelope, access
 	mapping, okM := findSchema(arts, "profile-mapping-output.v1")
 	if !okD || !okS || !okM {
 		return contract.ResultEnvelope{}, fmt.Errorf("target design requires accepted discovery, source design, and profile mapping outputs")
+	}
+	if isHyperVPath(env, snap) {
+		return runHyperVTargetDesign(ctx, env, access, discovery, source, mapping, snap, started)
 	}
 	vms := selectedVMs(snap, source.Payload)
 	ipMappings := []map[string]any{
@@ -155,6 +167,9 @@ func runMigrationExecution(ctx context.Context, env contract.ExecutionEnvelope, 
 	target, ok := findSchema(arts, "target-design-output.v1")
 	if !ok {
 		return contract.ResultEnvelope{}, fmt.Errorf("accepted target design output is required")
+	}
+	if isHyperVPath(env, snap) {
+		return runHyperVMigrationExecution(ctx, env, access, target, snap, started)
 	}
 	vms := selectedVMs(snap, target.Payload)
 	region, _ := snap["target_region"].(string)

@@ -147,6 +147,7 @@ func (s *Store) migrateOnce(ctx context.Context) error {
 		{"003_rsync_mea", migrations.SQLRsync},
 		{"004_reports", migrations.SQLReports},
 		{"005_reports_created_by_text", migrations.SQLReportsCreatedByText},
+		{"006_phase2_hyperv_pilot", migrations.SQLPhase2HyperVPilot},
 	} {
 		if ready {
 			var applied bool
@@ -206,42 +207,50 @@ type Tenant struct {
 	PolicyVersion string
 }
 
-// Project is durable two-VM migration context.
+// Project is durable migration project context (Phase 1 two-VM Classic or Phase 2 dual-path).
 type Project struct {
-	ID             string
-	TenantID       string
-	Name           string
-	Status         string
-	ExecutionMode  string
-	ProjectVersion int
-	SourceVMIDs    []string
-	TargetRegion   string
-	TargetZone     string
-	AccountRef     string
-	CreatedBy      string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	ID                 string
+	TenantID           string
+	Name               string
+	Status             string
+	ExecutionMode      string
+	MigrationPath      string
+	CollectionMode     string
+	ProjectVersion     int
+	SourceVMIDs        []string
+	SelectedVMIDs      []string
+	TargetRegion       string
+	TargetZone         string
+	HyperVInventoryRef string
+	AccountRef         string
+	CreatedBy          string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 // VM is one selected migration VM.
 type VM struct {
-	ID                     string
-	TenantID               string
-	ProjectID              string
-	SourceVMID             string
-	TargetVSIID            *string
-	LifecycleState         string
-	RsyncWorkloadID        string
-	RsyncStage             string
-	RsyncStatus            string
-	RsyncCutoverConfirmed  bool
-	MonitoringStatus       string
-	Readiness              string
-	LastDiagnosisRef       string
-	ReadinessReportRef     string
+	ID                    string
+	TenantID              string
+	ProjectID             string
+	SourceVMID            string
+	TargetVSIID           *string
+	LifecycleState        string
+	Selected              bool
+	MappingReadiness      string
+	TargetHyperVVMID      string
+	RecoveryOutcomeRef    string
+	RsyncWorkloadID       string
+	RsyncStage            string
+	RsyncStatus           string
+	RsyncCutoverConfirmed bool
+	MonitoringStatus      string
+	Readiness             string
+	LastDiagnosisRef      string
+	ReadinessReportRef    string
 }
 
-// MigrationRecord is the durable per-VM Rsync logical migration.
+// MigrationRecord is the durable per-VM logical migration (Rsync or StarWind).
 type MigrationRecord struct {
 	ID                    string
 	TenantID              string
@@ -249,11 +258,25 @@ type MigrationRecord struct {
 	SourceVMID            string
 	TargetVSIID           string
 	RsyncWorkloadID       string
+	StarWindJobID         string
+	MigrationPath         string
 	CurrentStage          string
 	Status                string
 	RsyncCutoverConfirmed bool
 	MonitoringStatus      string
 	Readiness             string
+}
+
+// RecoveryOutcome is one immutable per-VM recovery-outcome record.
+type RecoveryOutcome struct {
+	ID          string
+	TenantID    string
+	ProjectID   string
+	ProjectVMID string
+	SourceVMID  string
+	ArtifactID  string
+	FinalStatus string
+	CreatedAt   time.Time
 }
 
 // MigrationAttempt is one immutable stage attempt.
@@ -435,28 +458,53 @@ func (s *Store) EnsureTenant(ctx context.Context, tenantID string) error {
 
 // InsertProject writes project, VMs, and five stages.
 func (s *Store) InsertProject(ctx context.Context, p Project, vms []VM, stages []Stage) error {
+	if p.SourceVMIDs == nil {
+		p.SourceVMIDs = []string{}
+	}
 	source, err := json.Marshal(p.SourceVMIDs)
 	if err != nil {
 		return err
 	}
-	target, err := json.Marshal(map[string]string{"region": p.TargetRegion, "zone": p.TargetZone})
+	sel := p.SelectedVMIDs
+	if sel == nil {
+		sel = p.SourceVMIDs
+	}
+	selectedJSON, err := json.Marshal(sel)
+	if err != nil {
+		return err
+	}
+	path := p.MigrationPath
+	if path == "" {
+		path = "CLASSIC_TO_VPC"
+	}
+	coll := p.CollectionMode
+	if coll == "" {
+		coll = "LIVE"
+	}
+	targetMap := map[string]string{"region": p.TargetRegion, "zone": p.TargetZone}
+	if p.HyperVInventoryRef != "" {
+		targetMap["hyperv_inventory_ref"] = p.HyperVInventoryRef
+	}
+	target, err := json.Marshal(targetMap)
 	if err != nil {
 		return err
 	}
 	_, err = s.q.Exec(ctx, `
 		INSERT INTO projects (
 			id, tenant_id, name, status, execution_mode, project_version,
-			source_scope, target_scope, account_ref, created_by
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+			source_scope, target_scope, account_ref, created_by,
+			migration_path, collection_mode, selected_vm_ids
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
 		p.ID, p.TenantID, p.Name, p.Status, p.ExecutionMode, p.ProjectVersion,
-		source, target, p.AccountRef, p.CreatedBy)
+		source, target, p.AccountRef, p.CreatedBy,
+		path, coll, selectedJSON)
 	if err != nil {
 		return err
 	}
 	for _, vm := range vms {
 		_, err = s.q.Exec(ctx, `
-			INSERT INTO project_vms (id, tenant_id, project_id, source_vm_id, lifecycle_state)
-			VALUES ($1,$2,$3,$4,$5)`, vm.ID, vm.TenantID, vm.ProjectID, vm.SourceVMID, vm.LifecycleState)
+			INSERT INTO project_vms (id, tenant_id, project_id, source_vm_id, lifecycle_state, selected)
+			VALUES ($1,$2,$3,$4,$5,$6)`, vm.ID, vm.TenantID, vm.ProjectID, vm.SourceVMID, vm.LifecycleState, true)
 		if err != nil {
 			return err
 		}
@@ -475,13 +523,15 @@ func (s *Store) InsertProject(ctx context.Context, p Project, vms []VM, stages [
 // GetProject loads one tenant-scoped project.
 func (s *Store) GetProject(ctx context.Context, tenantID, projectID string) (Project, error) {
 	var p Project
-	var source, target []byte
+	var source, target, selected []byte
 	err := s.q.QueryRow(ctx, `
 		SELECT id, tenant_id, name, status, execution_mode, project_version,
-		       source_scope, target_scope, account_ref, created_by, created_at, updated_at
+		       source_scope, target_scope, account_ref, created_by, created_at, updated_at,
+		       COALESCE(migration_path,'CLASSIC_TO_VPC'), COALESCE(collection_mode,'LIVE'), COALESCE(selected_vm_ids,'[]'::jsonb)
 		FROM projects WHERE tenant_id = $1 AND id = $2`, tenantID, projectID).Scan(
 		&p.ID, &p.TenantID, &p.Name, &p.Status, &p.ExecutionMode, &p.ProjectVersion,
-		&source, &target, &p.AccountRef, &p.CreatedBy, &p.CreatedAt, &p.UpdatedAt)
+		&source, &target, &p.AccountRef, &p.CreatedBy, &p.CreatedAt, &p.UpdatedAt,
+		&p.MigrationPath, &p.CollectionMode, &selected)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Project{}, ErrNotFound
 	}
@@ -491,14 +541,18 @@ func (s *Store) GetProject(ctx context.Context, tenantID, projectID string) (Pro
 	if err := json.Unmarshal(source, &p.SourceVMIDs); err != nil {
 		return Project{}, err
 	}
+	if len(selected) > 0 {
+		_ = json.Unmarshal(selected, &p.SelectedVMIDs)
+	}
 	var scope struct {
-		Region string `json:"region"`
-		Zone   string `json:"zone"`
+		Region             string `json:"region"`
+		Zone               string `json:"zone"`
+		HyperVInventoryRef string `json:"hyperv_inventory_ref"`
 	}
 	if err := json.Unmarshal(target, &scope); err != nil {
 		return Project{}, err
 	}
-	p.TargetRegion, p.TargetZone = scope.Region, scope.Zone
+	p.TargetRegion, p.TargetZone, p.HyperVInventoryRef = scope.Region, scope.Zone, scope.HyperVInventoryRef
 	return p, nil
 }
 
@@ -520,6 +574,8 @@ func (s *Store) UpdateProjectStatus(ctx context.Context, tenantID, projectID, st
 func (s *Store) ListVMs(ctx context.Context, tenantID, projectID string) ([]VM, error) {
 	rows, err := s.q.Query(ctx, `
 		SELECT id, tenant_id, project_id, source_vm_id, target_vsi_id, lifecycle_state,
+		       COALESCE(selected,true), COALESCE(mapping_readiness,''),
+		       COALESCE(target_hyperv_vm_id,''), COALESCE(recovery_outcome_ref,''),
 		       COALESCE(rsync_workload_id,''), COALESCE(rsync_stage,''), COALESCE(rsync_status,''),
 		       COALESCE(rsync_cutover_confirmed,false), COALESCE(monitoring_status,'UNKNOWN'),
 		       COALESCE(readiness,'NOT_STARTED'), COALESCE(last_diagnosis_ref,''), COALESCE(readiness_report_ref,'')
@@ -534,6 +590,7 @@ func (s *Store) ListVMs(ctx context.Context, tenantID, projectID string) ([]VM, 
 		var vm VM
 		if err := rows.Scan(
 			&vm.ID, &vm.TenantID, &vm.ProjectID, &vm.SourceVMID, &vm.TargetVSIID, &vm.LifecycleState,
+			&vm.Selected, &vm.MappingReadiness, &vm.TargetHyperVVMID, &vm.RecoveryOutcomeRef,
 			&vm.RsyncWorkloadID, &vm.RsyncStage, &vm.RsyncStatus, &vm.RsyncCutoverConfirmed,
 			&vm.MonitoringStatus, &vm.Readiness, &vm.LastDiagnosisRef, &vm.ReadinessReportRef,
 		); err != nil {
@@ -980,14 +1037,20 @@ func (s *Store) UpsertMigrationRecord(ctx context.Context, rec MigrationRecord) 
 	if rec.ID == "" {
 		rec.ID = uuid.NewString()
 	}
+	if rec.MigrationPath == "" {
+		rec.MigrationPath = "CLASSIC_TO_VPC"
+	}
 	_, err := s.q.Exec(ctx, `
 		INSERT INTO migration_records (
 			id, tenant_id, project_id, source_vm_id, target_vsi_id, rsync_workload_id,
+			starwind_job_id, migration_path,
 			current_stage, status, rsync_cutover_confirmed, monitoring_status, readiness
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
 		ON CONFLICT (project_id, source_vm_id) DO UPDATE SET
 			target_vsi_id = EXCLUDED.target_vsi_id,
 			rsync_workload_id = EXCLUDED.rsync_workload_id,
+			starwind_job_id = EXCLUDED.starwind_job_id,
+			migration_path = EXCLUDED.migration_path,
 			current_stage = EXCLUDED.current_stage,
 			status = EXCLUDED.status,
 			rsync_cutover_confirmed = EXCLUDED.rsync_cutover_confirmed,
@@ -995,6 +1058,7 @@ func (s *Store) UpsertMigrationRecord(ctx context.Context, rec MigrationRecord) 
 			readiness = EXCLUDED.readiness,
 			updated_at = now()`,
 		rec.ID, rec.TenantID, rec.ProjectID, rec.SourceVMID, rec.TargetVSIID, rec.RsyncWorkloadID,
+		rec.StarWindJobID, rec.MigrationPath,
 		rec.CurrentStage, rec.Status, rec.RsyncCutoverConfirmed, rec.MonitoringStatus, rec.Readiness)
 	return err
 }
@@ -1004,17 +1068,139 @@ func (s *Store) GetMigrationRecord(ctx context.Context, tenantID, projectID, sou
 	var rec MigrationRecord
 	err := s.q.QueryRow(ctx, `
 		SELECT id, tenant_id, project_id, source_vm_id, target_vsi_id, rsync_workload_id,
+		       COALESCE(starwind_job_id,''), COALESCE(migration_path,'CLASSIC_TO_VPC'),
 		       current_stage, status, rsync_cutover_confirmed, monitoring_status, readiness
 		FROM migration_records
 		WHERE tenant_id = $1 AND project_id = $2 AND source_vm_id = $3`,
 		tenantID, projectID, sourceVMID).Scan(
 		&rec.ID, &rec.TenantID, &rec.ProjectID, &rec.SourceVMID, &rec.TargetVSIID, &rec.RsyncWorkloadID,
+		&rec.StarWindJobID, &rec.MigrationPath,
 		&rec.CurrentStage, &rec.Status, &rec.RsyncCutoverConfirmed, &rec.MonitoringStatus, &rec.Readiness,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return MigrationRecord{}, ErrNotFound
 	}
 	return rec, err
+}
+
+// SelectProjectVMs persists the operator-selected in-scope VM set for a project.
+func (s *Store) SelectProjectVMs(ctx context.Context, tenantID, projectID string, sourceVMIDs []string) ([]VM, error) {
+	raw, err := json.Marshal(sourceVMIDs)
+	if err != nil {
+		return nil, err
+	}
+	tag, err := s.q.Exec(ctx, `
+		UPDATE projects
+		SET source_scope = $3, selected_vm_ids = $3, project_version = project_version + 1, updated_at = now()
+		WHERE tenant_id = $1 AND id = $2`, tenantID, projectID, raw)
+	if err != nil {
+		return nil, err
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, ErrNotFound
+	}
+	for _, id := range sourceVMIDs {
+		_, err := s.q.Exec(ctx, `
+			INSERT INTO project_vms (id, tenant_id, project_id, source_vm_id, lifecycle_state, selected)
+			VALUES ($1,$2,$3,$4,'SELECTED',true)
+			ON CONFLICT (project_id, source_vm_id) DO UPDATE SET selected = true`,
+			uuid.NewString(), tenantID, projectID, id)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return s.ListVMs(ctx, tenantID, projectID)
+}
+
+// UpdateVMHyperV updates Hyper-V migration fields on project_vms.
+func (s *Store) UpdateVMHyperV(ctx context.Context, tenantID, projectID, sourceVMID, targetHyperVVMID, lifecycle, monitoring string) error {
+	tag, err := s.q.Exec(ctx, `
+		UPDATE project_vms
+		SET target_hyperv_vm_id = CASE WHEN $4 = '' THEN target_hyperv_vm_id ELSE $4 END,
+		    lifecycle_state = CASE WHEN $5 = '' THEN lifecycle_state ELSE $5 END,
+		    monitoring_status = CASE WHEN $6 = '' THEN monitoring_status ELSE $6 END
+		WHERE tenant_id = $1 AND project_id = $2 AND source_vm_id = $3`,
+		tenantID, projectID, sourceVMID, targetHyperVVMID, lifecycle, monitoring)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// UpdateVMRecoveryOutcome sets recovery_outcome_ref on project_vms.
+func (s *Store) UpdateVMRecoveryOutcome(ctx context.Context, tenantID, projectID, sourceVMID, artifactID string) error {
+	tag, err := s.q.Exec(ctx, `
+		UPDATE project_vms
+		SET recovery_outcome_ref = $4
+		WHERE tenant_id = $1 AND project_id = $2 AND source_vm_id = $3`,
+		tenantID, projectID, sourceVMID, artifactID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// InsertRecoveryOutcome records one immutable per-VM recovery outcome row.
+func (s *Store) InsertRecoveryOutcome(ctx context.Context, r RecoveryOutcome) (RecoveryOutcome, error) {
+	if r.ID == "" {
+		r.ID = uuid.NewString()
+	}
+	err := s.q.QueryRow(ctx, `
+		INSERT INTO recovery_outcomes (id, tenant_id, project_id, project_vm_id, source_vm_id, artifact_id, final_status)
+		VALUES ($1,$2,$3,$4,$5,$6,$7)
+		RETURNING created_at`,
+		r.ID, r.TenantID, r.ProjectID, r.ProjectVMID, r.SourceVMID, r.ArtifactID, r.FinalStatus).Scan(&r.CreatedAt)
+	return r, err
+}
+
+// LatestRecoveryOutcome returns the most recent recovery outcome for a VM.
+func (s *Store) LatestRecoveryOutcome(ctx context.Context, tenantID, projectID, sourceVMID string) (RecoveryOutcome, error) {
+	var r RecoveryOutcome
+	err := s.q.QueryRow(ctx, `
+		SELECT id, tenant_id, project_id, project_vm_id, source_vm_id, artifact_id, final_status, created_at
+		FROM recovery_outcomes
+		WHERE tenant_id = $1 AND project_id = $2 AND source_vm_id = $3
+		ORDER BY created_at DESC LIMIT 1`,
+		tenantID, projectID, sourceVMID).Scan(
+		&r.ID, &r.TenantID, &r.ProjectID, &r.ProjectVMID, &r.SourceVMID, &r.ArtifactID, &r.FinalStatus, &r.CreatedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return RecoveryOutcome{}, ErrNotFound
+	}
+	return r, err
+}
+
+// ListMigrationAttempts returns attempts for one migration record in order.
+func (s *Store) ListMigrationAttempts(ctx context.Context, tenantID, projectID, recordID string) ([]MigrationAttempt, error) {
+	rows, err := s.q.Query(ctx, `
+		SELECT id, tenant_id, project_id, migration_record_id, attempt_no, stage, action, status,
+		       payload_sha256, COALESCE(request_artifact_id::text,''), COALESCE(result_artifact_id::text,''),
+		       COALESCE(diagnosis_artifact_id::text,''), error_message
+		FROM migration_attempts
+		WHERE tenant_id = $1 AND project_id = $2 AND migration_record_id = $3
+		ORDER BY created_at ASC`, tenantID, projectID, recordID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []MigrationAttempt
+	for rows.Next() {
+		var a MigrationAttempt
+		if err := rows.Scan(
+			&a.ID, &a.TenantID, &a.ProjectID, &a.MigrationRecordID, &a.AttemptNo, &a.Stage, &a.Action, &a.Status,
+			&a.PayloadSHA256, &a.RequestArtifactID, &a.ResultArtifactID, &a.DiagnosisArtifactID, &a.ErrorMessage,
+		); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
 }
 
 // NextMigrationAttemptNo returns the next attempt number for a record+stage.

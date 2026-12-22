@@ -120,7 +120,7 @@ func findSchema(arts []artifact, schema string) (artifact, bool) {
 }
 
 func selectedVMs(ctxPayload map[string]any, fallback map[string]any) []string {
-	if ids := stringList(ctxPayload["source_vm_ids"]); len(ids) == 2 {
+	if ids := stringList(ctxPayload["source_vm_ids"]); len(ids) > 0 {
 		return ids
 	}
 	if ids := stringList(fallback["source_vm_ids"]); len(ids) > 0 {

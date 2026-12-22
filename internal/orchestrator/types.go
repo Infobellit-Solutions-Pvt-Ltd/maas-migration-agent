@@ -18,6 +18,13 @@ const (
 	modeGuided     = "GUIDED"
 	modeAutonomous = "AUTONOMOUS"
 
+	pathClassicToVPC   = "CLASSIC_TO_VPC"
+	pathVMwareToHyperV = "VMWARE_TO_HYPERV"
+
+	collectionLive    = "LIVE"
+	collectionImport  = "IMPORT"
+	collectionFixture = "FIXTURE"
+
 	statusCreated           = "CREATED"
 	statusInProgress        = "IN_PROGRESS"
 	statusFailed            = "FAILED"
@@ -177,13 +184,29 @@ type EscalationDecisionRequest struct {
 	Resolution string `json:"resolution,omitempty"`
 }
 
+// CreateProjectTarget is path-specific target metadata on POST /v1/projects.
+type CreateProjectTarget struct {
+	Region             string `json:"region,omitempty"`
+	Zone               string `json:"zone,omitempty"`
+	HyperVInventoryRef string `json:"hyperv_inventory_ref,omitempty"`
+}
+
 // CreateProjectRequest is POST /v1/projects.
 type CreateProjectRequest struct {
-	Name          string   `json:"name"`
-	ExecutionMode string   `json:"execution_mode"`
-	SourceVMIDs   []string `json:"source_vm_ids"`
-	TargetRegion  string   `json:"target_region"`
-	TargetZone    string   `json:"target_zone"`
+	Name           string               `json:"name"`
+	ExecutionMode  string               `json:"execution_mode"`
+	MigrationPath  string               `json:"migration_path,omitempty"`
+	CollectionMode string               `json:"collection_mode,omitempty"`
+	SourceVMIDs    []string             `json:"source_vm_ids,omitempty"`
+	TargetRegion   string               `json:"target_region,omitempty"`
+	TargetZone     string               `json:"target_zone,omitempty"`
+	Target         *CreateProjectTarget `json:"target,omitempty"`
+}
+
+// SelectVMsRequest is POST /v1/projects/{id}/vms/select.
+type SelectVMsRequest struct {
+	SourceVMIDs []string       `json:"source_vm_ids"`
+	Priority    map[string]int `json:"priority,omitempty"`
 }
 
 // VMView is one project VM in API responses.
@@ -191,6 +214,7 @@ type VMView struct {
 	ID                    string  `json:"id"`
 	SourceVMID            string  `json:"source_vm_id"`
 	TargetVSIID           *string `json:"target_vsi_id,omitempty"`
+	TargetHyperVVMID      string  `json:"target_hyperv_vm_id,omitempty"`
 	State                 string  `json:"state"`
 	MigrationStatus       string  `json:"migration_status,omitempty"`
 	MonitoringStatus      string  `json:"monitoring_status,omitempty"`
@@ -200,6 +224,7 @@ type VMView struct {
 	RsyncCutoverConfirmed bool    `json:"rsync_cutover_confirmed,omitempty"`
 	LastDiagnosisRef      string  `json:"last_diagnosis_ref,omitempty"`
 	ReadinessReportRef    string  `json:"readiness_report_ref,omitempty"`
+	RecoveryOutcomeRef    string  `json:"recovery_outcome_ref,omitempty"`
 }
 
 // ProjectView is GET /v1/projects/{id} and the create response.
@@ -209,6 +234,8 @@ type ProjectView struct {
 	Name           string   `json:"name,omitempty"`
 	Status         string   `json:"status"`
 	ExecutionMode  string   `json:"execution_mode"`
+	MigrationPath  string   `json:"migration_path,omitempty"`
+	CollectionMode string   `json:"collection_mode,omitempty"`
 	ProjectVersion int      `json:"project_version"`
 	CurrentStage   string   `json:"current_stage,omitempty"`
 	VMs            []VMView `json:"vms"`

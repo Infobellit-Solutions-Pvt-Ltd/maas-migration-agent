@@ -413,6 +413,9 @@ func (o *Orchestrator) RunVMReadiness(ctx context.Context, actor Actor, projectI
 	if err != nil {
 		return ReadinessExecuteResult{}, err
 	}
+	if project.MigrationPath == pathVMwareToHyperV {
+		return o.RunHyperVVMReadiness(ctx, actor, projectID, sourceVMID, HyperVReadinessOptions{})
+	}
 	vm, err := findVM(vms, sourceVMID)
 	if err != nil {
 		return ReadinessExecuteResult{}, err
@@ -546,11 +549,21 @@ func (o *Orchestrator) writeDiagnosis(ctx context.Context, actor Actor, projectI
 }
 
 func (o *Orchestrator) maybeCompleteProject(ctx context.Context, actor Actor, projectID string) error {
-	vms, err := o.store.ListVMs(ctx, actor.TenantID, projectID)
+	project, err := o.store.GetProject(ctx, actor.TenantID, projectID)
 	if err != nil {
 		return err
 	}
+	vms, err := o.store.ListVMs(ctx, actor.TenantID, projectID)
+	if err != nil || len(vms) == 0 {
+		return err
+	}
 	for _, vm := range vms {
+		if project.MigrationPath == pathVMwareToHyperV {
+			if vm.TargetHyperVVMID == "" || vm.Readiness != "READY" {
+				return nil
+			}
+			continue
+		}
 		if !vm.RsyncCutoverConfirmed || vm.Readiness != "READY" {
 			return nil
 		}

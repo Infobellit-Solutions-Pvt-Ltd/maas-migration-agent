@@ -177,6 +177,8 @@ func actionArtifactRules(action string) (kind string, scopeLen int, ok bool) {
 	switch action {
 	case gateway.ActionTerraformApply:
 		return "terraform-plan", 2, true
+	case gateway.ActionStarWindMigrate:
+		return "starwind-migrate-request", 1, true
 	case gateway.ActionRsyncInitialSync, gateway.ActionRsyncDeltaSync, gateway.ActionRsyncFinalDelta:
 		return "rsync-stage-request", 1, true
 	case gateway.ActionRetry:
