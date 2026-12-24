@@ -84,6 +84,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 	rt.SetJWTSecret(strings.TrimSpace(getenv("MAAS_JWT_SECRET")))
 	rt.SetTelemetry(tel)
 	rt.StartNotificationWorker(ctx)
+	rt.StartRsyncReconciler(ctx)
 	defer rt.StopNotificationWorker()
 	defer rt.Close()
 

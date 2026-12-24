@@ -379,7 +379,7 @@ func (s *Server) profileMapping(ctx context.Context, _ []byte) (any, error) {
 	s.run.mapping = &result
 	rows := []profilemapping.Mapping{}
 	for _, m := range result.Mappings {
-		if slices.Contains(s.run.selected, m.ResourceKind+":"+m.ResourceID) {
+		if slices.Contains(s.run.selected, m.ResourceKind()+":"+m.ResourceID()) {
 			rows = append(rows, m)
 		}
 	}

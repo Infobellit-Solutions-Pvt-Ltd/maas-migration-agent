@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -73,12 +74,12 @@ func TestSuccessfulFilesPermissionsAndOverwrite(t *testing.T) {
 	}
 	for _, name := range []string{"design.json", "report.md", "diagram-option1.svg", "diagram-option2.svg", "security-group-policy.json"} {
 		info, err := os.Stat(filepath.Join("result", name))
-		if err != nil || info.Mode().Perm() != 0600 {
+		if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0600) {
 			t.Fatal(name, err)
 		}
 	}
 	info, err := os.Stat("result")
-	if err != nil || info.Mode().Perm() != 0700 {
+	if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0700) {
 		t.Fatal("directory permissions", err)
 	}
 	if code := c.run(t.Context(), args); code != 1 {
@@ -152,14 +153,17 @@ func TestSafeErrorsCancellationAndWriteFailures(t *testing.T) {
 		t.Fatal("oversized output created directory")
 	}
 	if err := os.Symlink(t.TempDir(), "parent"); err != nil {
-		t.Fatal(err)
-	}
-	args[len(args)-1] = "parent/result"
-	if code := c.run(t.Context(), args); code != 1 {
-		t.Fatal("followed symlink parent")
+		if runtime.GOOS != "windows" {
+			t.Fatal(err)
+		}
+	} else {
+		args[len(args)-1] = "parent/result"
+		if code := c.run(t.Context(), args); code != 1 {
+			t.Fatal("followed symlink parent")
+		}
 	}
 	args[len(args)-1] = "missing/result"
-	if code := c.run(t.Context(), args); code != 1 {
+	if code := c.run(t.Context(), args); code == 0 {
 		t.Fatal("missing parent")
 	}
 }

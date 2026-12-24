@@ -151,6 +151,8 @@ func (s *Store) migrateOnce(ctx context.Context) error {
 		{"007_unified_agent_workflow", migrations.SQLUnifiedAgentWorkflow},
 		{"008_phase2_hyperv_pilot", migrations.SQLPhase2HyperVPilot},
 		{"009_phase2_waves", migrations.SQLPhase2Waves},
+		{"010_phase2_exceptions", migrations.SQLPhase2Exceptions},
+		{"011_rsync_echo_v12", migrations.SQLRsyncEchoV12},
 	} {
 		if ready {
 			var applied bool
@@ -272,6 +274,13 @@ type MigrationRecord struct {
 	RsyncCutoverConfirmed bool
 	MonitoringStatus      string
 	Readiness             string
+	RsyncSource           json.RawMessage
+	RsyncDestination      json.RawMessage
+	RsyncSyncOptions      json.RawMessage
+	RsyncRecoveryEnabled  bool
+	RsyncWarnings         json.RawMessage
+	RsyncFailureReason    string
+	RsyncProgressPercent  int
 }
 
 // RecoveryOutcome is one immutable per-VM recovery-outcome record.
@@ -1062,12 +1071,30 @@ func (s *Store) UpsertMigrationRecord(ctx context.Context, rec MigrationRecord) 
 	if rec.MigrationPath == "" {
 		rec.MigrationPath = "CLASSIC_TO_VPC"
 	}
+	src := rec.RsyncSource
+	if len(src) == 0 {
+		src = json.RawMessage(`{}`)
+	}
+	dst := rec.RsyncDestination
+	if len(dst) == 0 {
+		dst = json.RawMessage(`{}`)
+	}
+	opts := rec.RsyncSyncOptions
+	if len(opts) == 0 {
+		opts = json.RawMessage(`{}`)
+	}
+	warns := rec.RsyncWarnings
+	if len(warns) == 0 {
+		warns = json.RawMessage(`[]`)
+	}
 	_, err := s.q.Exec(ctx, `
 		INSERT INTO migration_records (
 			id, tenant_id, project_id, source_vm_id, target_vsi_id, rsync_workload_id,
 			starwind_job_id, migration_path,
-			current_stage, status, rsync_cutover_confirmed, monitoring_status, readiness
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+			current_stage, status, rsync_cutover_confirmed, monitoring_status, readiness,
+			rsync_source, rsync_destination, rsync_sync_options, rsync_recovery_enabled,
+			rsync_warnings, rsync_failure_reason, rsync_progress_percent
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
 		ON CONFLICT (project_id, source_vm_id) DO UPDATE SET
 			target_vsi_id = EXCLUDED.target_vsi_id,
 			rsync_workload_id = EXCLUDED.rsync_workload_id,
@@ -1078,30 +1105,49 @@ func (s *Store) UpsertMigrationRecord(ctx context.Context, rec MigrationRecord) 
 			rsync_cutover_confirmed = EXCLUDED.rsync_cutover_confirmed,
 			monitoring_status = EXCLUDED.monitoring_status,
 			readiness = EXCLUDED.readiness,
+			rsync_source = CASE WHEN EXCLUDED.rsync_source = '{}'::jsonb THEN migration_records.rsync_source ELSE EXCLUDED.rsync_source END,
+			rsync_destination = CASE WHEN EXCLUDED.rsync_destination = '{}'::jsonb THEN migration_records.rsync_destination ELSE EXCLUDED.rsync_destination END,
+			rsync_sync_options = CASE WHEN EXCLUDED.rsync_sync_options = '{}'::jsonb THEN migration_records.rsync_sync_options ELSE EXCLUDED.rsync_sync_options END,
+			rsync_recovery_enabled = EXCLUDED.rsync_recovery_enabled,
+			rsync_warnings = CASE WHEN EXCLUDED.rsync_warnings = '[]'::jsonb THEN migration_records.rsync_warnings ELSE EXCLUDED.rsync_warnings END,
+			rsync_failure_reason = EXCLUDED.rsync_failure_reason,
+			rsync_progress_percent = EXCLUDED.rsync_progress_percent,
 			updated_at = now()`,
 		rec.ID, rec.TenantID, rec.ProjectID, rec.SourceVMID, rec.TargetVSIID, rec.RsyncWorkloadID,
 		rec.StarWindJobID, rec.MigrationPath,
-		rec.CurrentStage, rec.Status, rec.RsyncCutoverConfirmed, rec.MonitoringStatus, rec.Readiness)
+		rec.CurrentStage, rec.Status, rec.RsyncCutoverConfirmed, rec.MonitoringStatus, rec.Readiness,
+		[]byte(src), []byte(dst), []byte(opts), rec.RsyncRecoveryEnabled,
+		[]byte(warns), rec.RsyncFailureReason, rec.RsyncProgressPercent)
 	return err
 }
 
 // GetMigrationRecord loads one logical migration by source VM.
 func (s *Store) GetMigrationRecord(ctx context.Context, tenantID, projectID, sourceVMID string) (MigrationRecord, error) {
 	var rec MigrationRecord
+	var src, dst, opts, warns []byte
 	err := s.q.QueryRow(ctx, `
 		SELECT id, tenant_id, project_id, source_vm_id, target_vsi_id, rsync_workload_id,
 		       COALESCE(starwind_job_id,''), COALESCE(migration_path,'CLASSIC_TO_VPC'),
-		       current_stage, status, rsync_cutover_confirmed, monitoring_status, readiness
+		       current_stage, status, rsync_cutover_confirmed, monitoring_status, readiness,
+		       COALESCE(rsync_source,'{}'::jsonb), COALESCE(rsync_destination,'{}'::jsonb),
+		       COALESCE(rsync_sync_options,'{}'::jsonb), COALESCE(rsync_recovery_enabled, true),
+		       COALESCE(rsync_warnings,'[]'::jsonb), COALESCE(rsync_failure_reason,''),
+		       COALESCE(rsync_progress_percent, 0)
 		FROM migration_records
 		WHERE tenant_id = $1 AND project_id = $2 AND source_vm_id = $3`,
 		tenantID, projectID, sourceVMID).Scan(
 		&rec.ID, &rec.TenantID, &rec.ProjectID, &rec.SourceVMID, &rec.TargetVSIID, &rec.RsyncWorkloadID,
 		&rec.StarWindJobID, &rec.MigrationPath,
 		&rec.CurrentStage, &rec.Status, &rec.RsyncCutoverConfirmed, &rec.MonitoringStatus, &rec.Readiness,
+		&src, &dst, &opts, &rec.RsyncRecoveryEnabled, &warns, &rec.RsyncFailureReason, &rec.RsyncProgressPercent,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return MigrationRecord{}, ErrNotFound
 	}
+	rec.RsyncSource = src
+	rec.RsyncDestination = dst
+	rec.RsyncSyncOptions = opts
+	rec.RsyncWarnings = warns
 	return rec, err
 }
 
@@ -1448,9 +1494,47 @@ func nullableJSON(raw json.RawMessage) any {
 func (s *Store) ListMigrationRecords(ctx context.Context, tenantID, projectID string) ([]MigrationRecord, error) {
 	rows, err := s.q.Query(ctx, `
 		SELECT id, tenant_id, project_id, source_vm_id, target_vsi_id, rsync_workload_id,
-		       current_stage, status, rsync_cutover_confirmed, monitoring_status, readiness
+		       current_stage, status, rsync_cutover_confirmed, monitoring_status, readiness,
+		       COALESCE(rsync_source,'{}'::jsonb), COALESCE(rsync_destination,'{}'::jsonb),
+		       COALESCE(rsync_sync_options,'{}'::jsonb), COALESCE(rsync_recovery_enabled, true),
+		       COALESCE(rsync_warnings,'[]'::jsonb), COALESCE(rsync_failure_reason,''),
+		       COALESCE(rsync_progress_percent, 0)
 		FROM migration_records WHERE tenant_id = $1 AND project_id = $2
 		ORDER BY source_vm_id`, tenantID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []MigrationRecord
+	for rows.Next() {
+		var rec MigrationRecord
+		var src, dst, opts, warns []byte
+		if err := rows.Scan(
+			&rec.ID, &rec.TenantID, &rec.ProjectID, &rec.SourceVMID, &rec.TargetVSIID, &rec.RsyncWorkloadID,
+			&rec.CurrentStage, &rec.Status, &rec.RsyncCutoverConfirmed, &rec.MonitoringStatus, &rec.Readiness,
+			&src, &dst, &opts, &rec.RsyncRecoveryEnabled, &warns, &rec.RsyncFailureReason, &rec.RsyncProgressPercent,
+		); err != nil {
+			return nil, err
+		}
+		rec.RsyncSource = src
+		rec.RsyncDestination = dst
+		rec.RsyncSyncOptions = opts
+		rec.RsyncWarnings = warns
+		out = append(out, rec)
+	}
+	return out, rows.Err()
+}
+
+// ListOpenRsyncMigrationRecords returns all in-flight Rsync migration records
+// across projects for background reconciliation.
+func (s *Store) ListOpenRsyncMigrationRecords(ctx context.Context) ([]MigrationRecord, error) {
+	rows, err := s.q.Query(ctx, `
+		SELECT id, tenant_id, project_id, source_vm_id, target_vsi_id, rsync_workload_id,
+		       current_stage, status, rsync_cutover_confirmed, monitoring_status, readiness
+		FROM migration_records
+		WHERE rsync_workload_id <> ''
+		  AND UPPER(status) IN ('PENDING', 'RUNNING', 'ACCEPTED', 'IN_PROGRESS', 'PAUSED', 'UNKNOWN')
+		ORDER BY updated_at ASC`)
 	if err != nil {
 		return nil, err
 	}

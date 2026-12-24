@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as StagesDiscoveryRouteImport } from './routes/stages/discovery'
+import { Route as StagesMigrationExecutionRouteImport } from './routes/stages/migration-execution'
 import { Route as StagesProfileMappingRouteImport } from './routes/stages/profile-mapping'
 import { Route as StagesSourceDesignRouteImport } from './routes/stages/source-design'
 import { Route as StagesTargetDesignRouteImport } from './routes/stages/target-design'
@@ -25,6 +26,12 @@ const StagesDiscoveryRoute = StagesDiscoveryRouteImport.update({
   path: '/stages/discovery',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StagesMigrationExecutionRoute =
+  StagesMigrationExecutionRouteImport.update({
+    id: '/stages/migration-execution',
+    path: '/stages/migration-execution',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const StagesProfileMappingRoute = StagesProfileMappingRouteImport.update({
   id: '/stages/profile-mapping',
   path: '/stages/profile-mapping',
@@ -44,6 +51,7 @@ const StagesTargetDesignRoute = StagesTargetDesignRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/stages/discovery': typeof StagesDiscoveryRoute
+  '/stages/migration-execution': typeof StagesMigrationExecutionRoute
   '/stages/profile-mapping': typeof StagesProfileMappingRoute
   '/stages/source-design': typeof StagesSourceDesignRoute
   '/stages/target-design': typeof StagesTargetDesignRoute
@@ -51,6 +59,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/stages/discovery': typeof StagesDiscoveryRoute
+  '/stages/migration-execution': typeof StagesMigrationExecutionRoute
   '/stages/profile-mapping': typeof StagesProfileMappingRoute
   '/stages/source-design': typeof StagesSourceDesignRoute
   '/stages/target-design': typeof StagesTargetDesignRoute
@@ -59,6 +68,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/stages/discovery': typeof StagesDiscoveryRoute
+  '/stages/migration-execution': typeof StagesMigrationExecutionRoute
   '/stages/profile-mapping': typeof StagesProfileMappingRoute
   '/stages/source-design': typeof StagesSourceDesignRoute
   '/stages/target-design': typeof StagesTargetDesignRoute
@@ -68,6 +78,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/stages/discovery'
+    | '/stages/migration-execution'
     | '/stages/profile-mapping'
     | '/stages/source-design'
     | '/stages/target-design'
@@ -75,6 +86,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/stages/discovery'
+    | '/stages/migration-execution'
     | '/stages/profile-mapping'
     | '/stages/source-design'
     | '/stages/target-design'
@@ -82,6 +94,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/stages/discovery'
+    | '/stages/migration-execution'
     | '/stages/profile-mapping'
     | '/stages/source-design'
     | '/stages/target-design'
@@ -90,6 +103,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   StagesDiscoveryRoute: typeof StagesDiscoveryRoute
+  StagesMigrationExecutionRoute: typeof StagesMigrationExecutionRoute
   StagesProfileMappingRoute: typeof StagesProfileMappingRoute
   StagesSourceDesignRoute: typeof StagesSourceDesignRoute
   StagesTargetDesignRoute: typeof StagesTargetDesignRoute
@@ -109,6 +123,13 @@ declare module '@tanstack/react-router' {
       path: '/stages/discovery'
       fullPath: '/stages/discovery'
       preLoaderRoute: typeof StagesDiscoveryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/stages/migration-execution': {
+      id: '/stages/migration-execution'
+      path: '/stages/migration-execution'
+      fullPath: '/stages/migration-execution'
+      preLoaderRoute: typeof StagesMigrationExecutionRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/stages/profile-mapping': {
@@ -138,6 +159,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   StagesDiscoveryRoute: StagesDiscoveryRoute,
+  StagesMigrationExecutionRoute: StagesMigrationExecutionRoute,
   StagesProfileMappingRoute: StagesProfileMappingRoute,
   StagesSourceDesignRoute: StagesSourceDesignRoute,
   StagesTargetDesignRoute: StagesTargetDesignRoute,

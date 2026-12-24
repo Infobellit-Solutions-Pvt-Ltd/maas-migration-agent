@@ -14,20 +14,27 @@ import (
 )
 
 const (
-	ToolTerraformPlan  = "terraform.plan"
-	ToolTerraformApply = "terraform.apply"
-	ActionTerraformApply = "terraform_apply"
+	ToolTerraformPlan               = "terraform.plan"
+	ToolTerraformApply              = "terraform.apply"
+	ActionTerraformApply            = "terraform_apply"
+	ActionTerraformApplyLandingZone = "terraform_apply_landing_zone"
+	ActionTerraformApplyWaveVSIs    = "terraform_apply_wave_vsis"
 
 	ToolRsyncHealth        = "rsync.health"
 	ToolRsyncStartWorkload = "rsync.start_workload"
 	ToolRsyncStartStage    = "rsync.start_stage"
 	ToolRsyncStatus        = "rsync.status"
 	ToolRsyncEvents        = "rsync.events"
+	ToolRsyncStageReport   = "rsync.stage_report"
+	ToolRsyncLocks         = "rsync.locks"
+	ToolRsyncReleaseLock   = "rsync.release_lock"
+	ToolRsyncConnectivity  = "rsync.connectivity"
 	ToolRsyncAction        = "rsync.action"
 
 	ActionRsyncInitialSync = "rsync_initial_sync"
 	ActionRsyncDeltaSync   = "rsync_delta_sync"
 	ActionRsyncFinalDelta  = "rsync_final_delta"
+	ActionRsyncReleaseLock = "rsync_release_lock"
 	ActionStarWindMigrate  = "starwind_migrate"
 	ActionRetry            = "retry"
 
@@ -148,6 +155,14 @@ func (g *Gateway) Invoke(ctx context.Context, req ToolRequest) (ToolResult, erro
 		return g.rsyncStatus(ctx, req)
 	case ToolRsyncEvents:
 		return g.rsyncEvents(ctx, req)
+	case ToolRsyncStageReport:
+		return g.rsyncStageReport(ctx, req)
+	case ToolRsyncLocks:
+		return g.rsyncLocks(ctx)
+	case ToolRsyncReleaseLock:
+		return g.rsyncReleaseLock(ctx, req)
+	case ToolRsyncConnectivity:
+		return g.rsyncConnectivity(ctx, req)
 	case ToolRsyncAction:
 		return g.rsyncAction(ctx, req)
 	case ToolStarWindPrecheck:
@@ -167,6 +182,7 @@ type planArgs struct {
 	Region      string   `json:"region"`
 	Zone        string   `json:"zone"`
 	Prefix      string   `json:"prefix"`
+	Scope       string   `json:"scope,omitempty"`
 	SourceVMIDs []string `json:"source_vm_ids"`
 }
 
@@ -180,12 +196,12 @@ func (g *Gateway) plan(ctx context.Context, req ToolRequest) (ToolResult, error)
 			return ToolResult{Status: "FAILED", ErrorCode: "invalid_arguments"}, err
 		}
 	}
-	if len(args.SourceVMIDs) == 0 {
+	if len(args.SourceVMIDs) == 0 && args.Scope != "landing_zone" {
 		args.SourceVMIDs = req.ResourceIDs
 	}
 	result, err := g.engine.Plan(ctx, meatf.PlanInput{
 		TenantID: req.TenantID, ProjectID: req.ProjectID, ExecutionID: req.ExecutionID,
-		Region: args.Region, Zone: args.Zone, Prefix: args.Prefix, SourceVMIDs: args.SourceVMIDs,
+		Region: args.Region, Zone: args.Zone, Prefix: args.Prefix, Scope: args.Scope, SourceVMIDs: args.SourceVMIDs,
 	})
 	if err != nil {
 		return ToolResult{Status: "FAILED", ErrorCode: "plan_failed"}, err
@@ -193,13 +209,15 @@ func (g *Gateway) plan(ctx context.Context, req ToolRequest) (ToolResult, error)
 	detail, _ := json.Marshal(map[string]any{
 		"plan_sha256": result.PlanSHA256, "work_dir": result.WorkDir,
 		"summary": result.Summary, "resource_list": result.ResourceList, "mode": result.Mode,
-		"tfvars": result.TfvarsContent,
+		"tfvars": result.TfvarsContent, "scope": args.Scope,
 	})
 	return ToolResult{Status: "SUCCEEDED", Detail: detail}, nil
 }
 
 type applyArgs struct {
 	WorkDir     string   `json:"work_dir"`
+	Action      string   `json:"action,omitempty"`
+	Scope       string   `json:"scope,omitempty"`
 	SourceVMIDs []string `json:"source_vm_ids"`
 }
 
@@ -213,24 +231,28 @@ func (g *Gateway) apply(ctx context.Context, req ToolRequest) (ToolResult, error
 	if strings.TrimSpace(req.PayloadRef) == "" || strings.TrimSpace(req.PayloadSHA256) == "" {
 		return ToolResult{Status: "FAILED", ErrorCode: "approval_required"}, errors.New("payload pin required")
 	}
-	approval, err := g.approvals.FindGrantedAction(ctx, req.TenantID, req.ProjectID, ActionTerraformApply, req.PayloadRef, req.PayloadSHA256)
-	if err != nil {
-		return ToolResult{Status: "FAILED", ErrorCode: "approval_required"}, err
-	}
-	if !scopeCovers(approval.ResourceScope, req.ResourceIDs) {
-		return ToolResult{Status: "FAILED", ErrorCode: "scope_mismatch"}, errors.New("resource scope mismatch")
-	}
 	var args applyArgs
 	if len(req.Arguments) > 0 {
 		if err := json.Unmarshal(req.Arguments, &args); err != nil {
 			return ToolResult{Status: "FAILED", ErrorCode: "invalid_arguments"}, err
 		}
 	}
+	action := strings.ToLower(strings.TrimSpace(args.Action))
+	if action == "" {
+		action = ActionTerraformApply
+	}
+	approval, err := g.approvals.FindGrantedAction(ctx, req.TenantID, req.ProjectID, action, req.PayloadRef, req.PayloadSHA256)
+	if err != nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "approval_required"}, err
+	}
+	if action != ActionTerraformApplyLandingZone && !scopeCovers(approval.ResourceScope, req.ResourceIDs) {
+		return ToolResult{Status: "FAILED", ErrorCode: "scope_mismatch"}, errors.New("resource scope mismatch")
+	}
 	vms := args.SourceVMIDs
-	if len(vms) == 0 {
+	if len(vms) == 0 && args.Scope != "landing_zone" {
 		vms = req.ResourceIDs
 	}
-	applied, err := g.engine.Apply(ctx, args.WorkDir, vms)
+	applied, err := g.engine.ApplyScoped(ctx, args.WorkDir, args.Scope, vms)
 	if err != nil {
 		return ToolResult{Status: "FAILED", ErrorCode: "apply_failed"}, err
 	}
@@ -275,11 +297,15 @@ func (g *Gateway) rsyncStartWorkload(ctx context.Context, req ToolRequest) (Tool
 }
 
 type startStageArgs struct {
-	WorkloadID         string `json:"workload_id"`
-	Stage              string `json:"stage"`
-	ApplicationStopped bool   `json:"application_stopped"`
-	FinalDelta         bool   `json:"final_delta"`
-	Action             string `json:"action"` // expected ACTION name for mutating stages
+	WorkloadID         string                `json:"workload_id"`
+	Stage              string                `json:"stage"`
+	ApplicationStopped bool                  `json:"application_stopped"`
+	FinalDelta         bool                  `json:"final_delta"`
+	Action             string                `json:"action"` // expected ACTION name for mutating stages
+	Source             mearsync.HostEndpoint `json:"source,omitempty"`
+	Destination        mearsync.HostEndpoint `json:"destination,omitempty"`
+	RecoveryEnabled    *bool                 `json:"recovery_enabled,omitempty"`
+	SyncOptions        *mearsync.SyncOptions `json:"sync_options,omitempty"`
 }
 
 func (g *Gateway) rsyncStartStage(ctx context.Context, req ToolRequest) (ToolResult, error) {
@@ -314,6 +340,8 @@ func (g *Gateway) rsyncStartStage(ctx context.Context, req ToolRequest) (ToolRes
 	res, err := g.rsync.StartStage(ctx, mearsync.StartStageInput{
 		WorkloadID: args.WorkloadID, Stage: args.Stage,
 		ApplicationStopped: args.ApplicationStopped, FinalDelta: args.FinalDelta,
+		Source: args.Source, Destination: args.Destination,
+		RecoveryEnabled: args.RecoveryEnabled, SyncOptions: args.SyncOptions,
 	})
 	if err != nil {
 		return ToolResult{Status: "FAILED", ErrorCode: "rsync_start_stage_failed"}, err
@@ -342,9 +370,24 @@ func (g *Gateway) rsyncStatus(ctx context.Context, req ToolRequest) (ToolResult,
 	return ToolResult{Status: "SUCCEEDED", Detail: detail}, nil
 }
 
+type stageEventsArgs struct {
+	WorkloadID string `json:"workload_id"`
+	Stage      string `json:"stage"`
+	Since      int64  `json:"since"`
+	Limit      int    `json:"limit"`
+}
+
 func (g *Gateway) rsyncEvents(ctx context.Context, req ToolRequest) (ToolResult, error) {
-	var args statusArgs
+	var args stageEventsArgs
 	_ = json.Unmarshal(req.Arguments, &args)
+	if strings.TrimSpace(args.Stage) != "" {
+		ev, err := g.rsync.StageEvents(ctx, args.WorkloadID, args.Stage, args.Since, args.Limit)
+		if err != nil {
+			return ToolResult{Status: "FAILED", ErrorCode: "rsync_events_failed"}, err
+		}
+		detail, _ := json.Marshal(ev)
+		return ToolResult{Status: "SUCCEEDED", Detail: detail}, nil
+	}
 	ev, err := g.rsync.Events(ctx, args.WorkloadID)
 	if err != nil {
 		return ToolResult{Status: "FAILED", ErrorCode: "rsync_events_failed"}, err
@@ -353,15 +396,105 @@ func (g *Gateway) rsyncEvents(ctx context.Context, req ToolRequest) (ToolResult,
 	return ToolResult{Status: "SUCCEEDED", Detail: detail}, nil
 }
 
-type actionArgs struct {
+type stageReportArgs struct {
 	WorkloadID string `json:"workload_id"`
-	Action     string `json:"action"`
+	Stage      string `json:"stage"`
+}
+
+func (g *Gateway) rsyncStageReport(ctx context.Context, req ToolRequest) (ToolResult, error) {
+	var args stageReportArgs
+	if err := json.Unmarshal(req.Arguments, &args); err != nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "invalid_arguments"}, err
+	}
+	report, err := g.rsync.StageReport(ctx, args.WorkloadID, args.Stage)
+	if err != nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "rsync_stage_report_failed"}, err
+	}
+	detail, _ := json.Marshal(map[string]any{
+		"workload_id": args.WorkloadID,
+		"stage":       args.Stage,
+		"report":      report,
+	})
+	return ToolResult{Status: "SUCCEEDED", Detail: detail}, nil
+}
+
+func (g *Gateway) rsyncLocks(ctx context.Context) (ToolResult, error) {
+	locks, err := g.rsync.Locks(ctx)
+	if err != nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "rsync_locks_failed"}, err
+	}
+	detail, _ := json.Marshal(map[string]any{"locks": locks})
+	return ToolResult{Status: "SUCCEEDED", Detail: detail}, nil
+}
+
+type releaseLockArgs struct {
+	WorkloadID string `json:"workload_id"`
+	DestHost   string `json:"dest_host"`
+	Confirm    string `json:"confirm"`
+}
+
+func (g *Gateway) rsyncReleaseLock(ctx context.Context, req ToolRequest) (ToolResult, error) {
+	var args releaseLockArgs
+	if err := json.Unmarshal(req.Arguments, &args); err != nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "invalid_arguments"}, err
+	}
+	if strings.TrimSpace(args.Confirm) != mearsync.RemoteWritersStopped {
+		return ToolResult{Status: "FAILED", ErrorCode: "confirm_required"}, errors.New("confirm must be " + mearsync.RemoteWritersStopped)
+	}
+	if g.approvals == nil || strings.TrimSpace(req.PayloadRef) == "" || strings.TrimSpace(req.PayloadSHA256) == "" {
+		return ToolResult{Status: "FAILED", ErrorCode: "approval_required"}, errors.New("approval required for rsync.release_lock")
+	}
+	approval, err := g.approvals.FindGrantedAction(ctx, req.TenantID, req.ProjectID, ActionRsyncReleaseLock, req.PayloadRef, req.PayloadSHA256)
+	if err != nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "approval_required"}, err
+	}
+	if !scopeCovers(approval.ResourceScope, req.ResourceIDs) {
+		return ToolResult{Status: "FAILED", ErrorCode: "scope_mismatch"}, errors.New("resource scope mismatch")
+	}
+	res, err := g.rsync.ReleaseLock(ctx, args.WorkloadID, args.DestHost, args.Confirm)
+	if err != nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "rsync_release_lock_failed"}, err
+	}
+	if err := g.approvals.ConsumeAction(ctx, req.TenantID, approval.ID); err != nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "consume_failed"}, err
+	}
+	detail, _ := json.Marshal(res)
+	return ToolResult{InvocationID: approval.ID, Status: "SUCCEEDED", ResultRef: req.PayloadRef, Detail: detail}, nil
+}
+
+type connectivityArgs struct {
+	Source      mearsync.ConnectivityTarget `json:"source"`
+	Destination mearsync.ConnectivityTarget `json:"destination"`
+}
+
+func (g *Gateway) rsyncConnectivity(ctx context.Context, req ToolRequest) (ToolResult, error) {
+	var args connectivityArgs
+	if err := json.Unmarshal(req.Arguments, &args); err != nil {
+		return ToolResult{Status: "FAILED", ErrorCode: "invalid_arguments"}, err
+	}
+	res := mearsync.CheckConnectivity(ctx, args.Source, args.Destination)
+	detail, _ := json.Marshal(res)
+	return ToolResult{Status: "SUCCEEDED", Detail: detail}, nil
+}
+
+type actionArgs struct {
+	WorkloadID     string `json:"workload_id"`
+	Action         string `json:"action"`
+	Reason         string `json:"reason,omitempty"`
+	Stage          string `json:"stage,omitempty"`
+	Operation      string `json:"operation,omitempty"`
+	ConfirmStopped bool   `json:"confirm_stopped,omitempty"`
 }
 
 func (g *Gateway) rsyncAction(ctx context.Context, req ToolRequest) (ToolResult, error) {
 	var args actionArgs
 	if err := json.Unmarshal(req.Arguments, &args); err != nil {
 		return ToolResult{Status: "FAILED", ErrorCode: "invalid_arguments"}, err
+	}
+	actionIn := mearsync.ActionInput{
+		WorkloadID: args.WorkloadID, Action: args.Action,
+		Reason: args.Reason, Stage: args.Stage,
+		Operation: args.Operation, ConfirmStopped: args.ConfirmStopped,
 	}
 	// Mutating control actions require retry-style ACTION when payload pin present; cancel/recover need ACTION.
 	mutating := args.Action == "cancel" || args.Action == "recover" || args.Action == "pause"
@@ -376,17 +509,19 @@ func (g *Gateway) rsyncAction(ctx context.Context, req ToolRequest) (ToolResult,
 		if !scopeCovers(approval.ResourceScope, req.ResourceIDs) {
 			return ToolResult{Status: "FAILED", ErrorCode: "scope_mismatch"}, errors.New("resource scope mismatch")
 		}
-		if err := g.rsync.WorkloadAction(ctx, args.WorkloadID, args.Action); err != nil {
+		resp, err := g.rsync.WorkloadActionWithOpts(ctx, actionIn)
+		if err != nil {
 			return ToolResult{Status: "FAILED", ErrorCode: "rsync_action_failed"}, err
 		}
 		_ = g.approvals.ConsumeAction(ctx, req.TenantID, approval.ID)
-		detail, _ := json.Marshal(map[string]any{"ok": true, "action": args.Action})
+		detail, _ := json.Marshal(map[string]any{"ok": true, "action": args.Action, "result": resp})
 		return ToolResult{InvocationID: approval.ID, Status: "SUCCEEDED", Detail: detail}, nil
 	}
-	if err := g.rsync.WorkloadAction(ctx, args.WorkloadID, args.Action); err != nil {
+	resp, err := g.rsync.WorkloadActionWithOpts(ctx, actionIn)
+	if err != nil {
 		return ToolResult{Status: "FAILED", ErrorCode: "rsync_action_failed"}, err
 	}
-	detail, _ := json.Marshal(map[string]any{"ok": true, "action": args.Action})
+	detail, _ := json.Marshal(map[string]any{"ok": true, "action": args.Action, "result": resp})
 	return ToolResult{Status: "SUCCEEDED", Detail: detail}, nil
 }
 

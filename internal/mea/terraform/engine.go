@@ -52,6 +52,7 @@ type PlanInput struct {
 	Region      string
 	Zone        string
 	Prefix      string
+	Scope       string // "" (Phase 1), "landing_zone", or "wave_vsis"
 	SourceVMIDs []string
 }
 
@@ -134,8 +135,18 @@ func (e *Engine) Mode() string { return e.cfg.Mode }
 
 // Plan copies the module, writes tfvars, and builds a plan summary.
 func (e *Engine) Plan(ctx context.Context, in PlanInput) (PlanResult, error) {
-	if len(in.SourceVMIDs) != 2 {
-		return PlanResult{}, errors.New("exactly two source VMs are required")
+	scope := strings.ToLower(strings.TrimSpace(in.Scope))
+	switch scope {
+	case "landing_zone":
+		// Project-level VPC/subnet/SG once; no VMs required.
+	case "wave_vsis":
+		if len(in.SourceVMIDs) == 0 {
+			return PlanResult{}, errors.New("at least one source VM is required for wave_vsis")
+		}
+	default:
+		if len(in.SourceVMIDs) < 1 {
+			return PlanResult{}, errors.New("at least one source VM is required")
+		}
 	}
 	if e.cfg.ModuleDir == "" {
 		return PlanResult{}, errors.New("ibm-vpc-terraform module directory is not configured")
@@ -157,15 +168,28 @@ func (e *Engine) Plan(ctx context.Context, in PlanInput) (PlanResult, error) {
 		return PlanResult{}, err
 	}
 
-	resources := []map[string]string{
-		{"type": "ibm_is_vpc", "name": prefix + "-vpc", "action": "create"},
-		{"type": "ibm_is_subnet", "name": prefix + "-subnet", "action": "create"},
-		{"type": "ibm_is_security_group", "name": prefix + "-sg", "action": "create"},
-		{"type": "ibm_is_security_group_rule", "name": "ssh_in", "action": "create"},
-		{"type": "ibm_is_security_group_rule", "name": "intra_sg_in", "action": "create"},
-		{"type": "ibm_is_security_group_rule", "name": "all_out", "action": "create"},
-		{"type": "ibm_is_instance", "name": prefix + "-vsi-01", "action": "create", "source_vm_id": in.SourceVMIDs[0]},
-		{"type": "ibm_is_instance", "name": prefix + "-vsi-02", "action": "create", "source_vm_id": in.SourceVMIDs[1]},
+	var resources []map[string]string
+	if scope != "wave_vsis" {
+		resources = append(resources,
+			map[string]string{"type": "ibm_is_vpc", "name": prefix + "-vpc", "action": "create"},
+			map[string]string{"type": "ibm_is_subnet", "name": prefix + "-subnet", "action": "create"},
+			map[string]string{"type": "ibm_is_security_group", "name": prefix + "-sg", "action": "create"},
+			map[string]string{"type": "ibm_is_security_group_rule", "name": "ssh_in", "action": "create"},
+			map[string]string{"type": "ibm_is_security_group_rule", "name": "intra_sg_in", "action": "create"},
+			map[string]string{"type": "ibm_is_security_group_rule", "name": "all_out", "action": "create"},
+		)
+	}
+	vsiCount := 0
+	if scope != "landing_zone" {
+		for i, vmID := range in.SourceVMIDs {
+			resources = append(resources, map[string]string{
+				"type":         "ibm_is_instance",
+				"name":         fmt.Sprintf("%s-vsi-%02d", prefix, i+1),
+				"action":       "create",
+				"source_vm_id": vmID,
+			})
+			vsiCount++
+		}
 	}
 	for _, r := range resources {
 		if _, ok := allowlistedTypes[r["type"]]; !ok {
@@ -173,13 +197,18 @@ func (e *Engine) Plan(ctx context.Context, in PlanInput) (PlanResult, error) {
 		}
 	}
 
+	planShape := map[string]int{"vpc": 1, "subnet": 1, "security_group": 1, "vsi": vsiCount}
+	if scope == "wave_vsis" {
+		planShape = map[string]int{"vsi": vsiCount}
+	}
 	summary := map[string]any{
 		"schema_version": "terraform-plan-summary.v1",
 		"mode":           e.cfg.Mode,
+		"scope":          scope,
 		"region":         in.Region,
 		"zone":           in.Zone,
 		"prefix":         prefix,
-		"plan_shape":     map[string]int{"vpc": 1, "subnet": 1, "security_group": 1, "vsi": 2},
+		"plan_shape":     planShape,
 		"resource_list":  resources,
 		"source_vm_ids":  in.SourceVMIDs,
 		"module":         "ibm-vpc-terraform",
@@ -242,8 +271,14 @@ func (e *Engine) Plan(ctx context.Context, in PlanInput) (PlanResult, error) {
 
 // Apply runs terraform apply (live) or synthesizes IDs (mock). Requires prior Plan in workDir.
 func (e *Engine) Apply(ctx context.Context, workDir string, sourceVMIDs []string) (ApplyResult, error) {
-	if len(sourceVMIDs) != 2 {
-		return ApplyResult{}, errors.New("exactly two source VMs are required")
+	return e.ApplyScoped(ctx, workDir, "", sourceVMIDs)
+}
+
+// ApplyScoped runs terraform apply for Phase 1 (""), "landing_zone", or "wave_vsis" (variable 1..N VMs).
+func (e *Engine) ApplyScoped(ctx context.Context, workDir, scope string, sourceVMIDs []string) (ApplyResult, error) {
+	scope = strings.ToLower(strings.TrimSpace(scope))
+	if scope != "landing_zone" && len(sourceVMIDs) == 0 {
+		return ApplyResult{}, errors.New("at least one source VM is required")
 	}
 	if e.cfg.Mode == ModeLive {
 		client, err := tfclient.NewClient(tfclient.Config{
@@ -263,15 +298,24 @@ func (e *Engine) Apply(ctx context.Context, workDir string, sourceVMIDs []string
 		return parseOutputs(raw, sourceVMIDs, ModeLive)
 	}
 	// Mock apply.
+	var instances []InstanceID
+	if scope != "landing_zone" {
+		instances = make([]InstanceID, 0, len(sourceVMIDs))
+		for i, id := range sourceVMIDs {
+			instances = append(instances, InstanceID{
+				SourceVMID: id,
+				Name:       fmt.Sprintf("vsi-%02d", i+1),
+				ID:         "vsi-mock-" + id,
+			})
+		}
+	}
 	out := ApplyResult{
 		VPCID: "vpc-mock-001", SubnetID: "subnet-mock-001", SecurityGroupID: "sg-mock-001",
-		Mode: ModeMock,
-		Instances: []InstanceID{
-			{SourceVMID: sourceVMIDs[0], Name: "vsi-01", ID: "vsi-mock-" + sourceVMIDs[0]},
-			{SourceVMID: sourceVMIDs[1], Name: "vsi-02", ID: "vsi-mock-" + sourceVMIDs[1]},
-		},
+		Mode:      ModeMock,
+		Instances: instances,
 		Outputs: map[string]any{
 			"vpc_id": "vpc-mock-001", "subnet_id": "subnet-mock-001", "security_group_id": "sg-mock-001",
+			"scope": scope,
 		},
 	}
 	raw, _ := json.Marshal(out)

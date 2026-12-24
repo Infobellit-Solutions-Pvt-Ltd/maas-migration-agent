@@ -464,7 +464,7 @@ func TestGoldenDiagrams(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(expected) != option.Diagram {
+		if strings.ReplaceAll(string(expected), "\r\n", "\n") != strings.ReplaceAll(option.Diagram, "\r\n", "\n") {
 			t.Fatal("diagram golden changed; review renderer/policy version")
 		}
 	}

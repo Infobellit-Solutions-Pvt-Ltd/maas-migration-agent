@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -79,7 +80,7 @@ func (f *fake) Outputs(context.Context, string) ([]byte, error) {
 }
 func prepare(t *testing.T, f *fake) *Plan {
 	t.Helper()
-	p, err := Prepare(t.Context(), f, fixture(), params(), "../../vsi-landing-zone-2", filepath.Join(t.TempDir(), "deployment"))
+	p, err := Prepare(t.Context(), f, fixture(), params(), "../../ibm-vpc-terraform", filepath.Join(t.TempDir(), "deployment"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +106,7 @@ func TestSequenceExactApprovalAndNoReplay(t *testing.T) {
 	}
 	for _, name := range []string{"execution-plan.json", "terraform.tfvars.json", "apply-approval.json", "execution-status.json", "terraform-outputs.json"} {
 		info, err := os.Stat(filepath.Join(p.Directory, name))
-		if err != nil || info.Mode().Perm() != 0600 {
+		if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0600) {
 			t.Fatal("private artifacts", err)
 		}
 	}
@@ -127,7 +128,7 @@ func TestChangedPlansFailuresAndCancellation(t *testing.T) {
 	}
 	for _, step := range []string{"login", "init", "validate", "plan", "show"} {
 		f := &fake{fail: step}
-		_, err := Prepare(t.Context(), f, fixture(), params(), "../../vsi-landing-zone-2", filepath.Join(t.TempDir(), "deployment"))
+		_, err := Prepare(t.Context(), f, fixture(), params(), "../../ibm-vpc-terraform", filepath.Join(t.TempDir(), "deployment"))
 		if err == nil || strings.Contains(err.Error(), "SECRET") {
 			t.Fatal("unsafe failure", err)
 		}
@@ -147,7 +148,7 @@ func TestChangedPlansFailuresAndCancellation(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := Prepare(ctx, new(fake), fixture(), params(), "../../vsi-landing-zone-2", filepath.Join(t.TempDir(), "deployment")); !errors.Is(err, context.Canceled) {
+	if _, err := Prepare(ctx, new(fake), fixture(), params(), "../../ibm-vpc-terraform", filepath.Join(t.TempDir(), "deployment")); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }

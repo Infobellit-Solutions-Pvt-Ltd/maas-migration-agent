@@ -194,16 +194,33 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 	const createMutation = useMutation({
 		mutationFn: async (input: CreateProjectInput) => {
 			let active = session;
-			if (!active.tenantId || !active.userId) {
+			if (!active.tenantId || !active.userId || !active.token) {
 				const tok = await createTenant("Tenant Administrator");
 				active = {
 					...active,
 					tenantId: tok.tenant_id,
 					userId: tok.user_id,
+					token: tok.token,
 				};
 			}
 			const { inventoryFile, ...body } = input;
-			const created = await createProject(active, body);
+			let created: { project_id: string };
+			try {
+				created = await createProject(active, body);
+			} catch (err) {
+				if (err instanceof ApiError && err.status === 401) {
+					const tok = await createTenant("Tenant Administrator");
+					active = {
+						...active,
+						tenantId: tok.tenant_id,
+						userId: tok.user_id,
+						token: tok.token,
+					};
+					created = await createProject(active, body);
+				} else {
+					throw err;
+				}
+			}
 			if (body.collection_preference === "IMPORT") {
 				if (!inventoryFile) throw new Error("inventory file required for IMPORT");
 				const disc = await getStage(active, created.project_id, "discovery");

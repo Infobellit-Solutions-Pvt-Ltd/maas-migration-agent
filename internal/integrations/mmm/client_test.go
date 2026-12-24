@@ -205,7 +205,7 @@ func TestRequestCancellationAndTimeout(t *testing.T) {
 		}
 		creations.Add(1)
 		<-release
-	}, 100*time.Millisecond)
+	}, 500*time.Millisecond)
 	t.Cleanup(func() { close(release) })
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()

@@ -154,6 +154,9 @@ frontend/
 | `POST` | `/v1/projects/{id}/wave-plan/revisions` | Create next `plan_version` preserving `LOCKED_COMPLETED` VMs |
 | `GET` | `/v1/projects/{id}/waves` · `/waves/{wave_id}` | List / inspect waves with independent per-VM statuses & counts |
 | `POST` | `/v1/projects/{id}/waves/{wave_id}/start` · `/pause` · `/resume` · `/stop` | Single-active-wave lifecycle controls preserving completed workloads |
+| `GET` | `/v1/projects/{id}/dashboards/waves` · `/dashboards/vms` | Wave & per-VM dashboards with state-gated control flags |
+| `GET` / `POST` | `/v1/projects/{id}/exceptions` · `/exceptions/{exception_id}/route` | Unified exception inbox & §8.6 failed-check routing (`exception-report.v1`, no auto-rerun) |
+| `POST` | `/v1/projects/{id}/terraform/plan` + `/actions/terraform_apply_landing_zone\|terraform_apply_wave_vsis/...` | Classic landing-zone (once) + variable-size wave VSI provisioning |
 
 Env: `MAAS_RSYNC_MODE=mock|live` (default mock without `ECHO_BASE_URL`), optional `ECHO_BASE_URL` / `ECHO_BEARER_TOKEN`. `MAAS_STARWIND_MODE=mock|live` (default mock without vCenter+Hyper-V credentials; live fails closed).
 

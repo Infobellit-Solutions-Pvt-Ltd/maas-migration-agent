@@ -7,12 +7,15 @@ import {
 } from "../../lib/stages";
 import { useConsole } from "../../lib/useConsole";
 
-const RAIL: Array<{ label: string; path: AgentStagePath | null }> = [
+const RAIL: Array<{
+	label: string;
+	path: AgentStagePath | "migration_execution";
+}> = [
 	{ label: "Discovery", path: "discovery" },
 	{ label: "Source Design", path: "source_design" },
 	{ label: "Profile Mapping", path: "profile_mapping" },
 	{ label: "Target Design", path: "target_design" },
-	{ label: "Migration Execution", path: null },
+	{ label: "Migration Execution", path: "migration_execution" },
 ];
 
 export function StageChrome({

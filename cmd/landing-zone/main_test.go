@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -60,7 +61,7 @@ func TestCaptureSavedDesignAndPermissions(t *testing.T) {
 	}
 	for path, mode := range map[string]os.FileMode{"request": 0700, "request/landing-zone-request.json": 0600} {
 		info, err := os.Stat(path)
-		if err != nil || info.Mode().Perm() != mode {
+		if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != mode) {
 			t.Fatal("permissions", err)
 		}
 	}
@@ -117,12 +118,15 @@ func TestProvisionExistingRequestWithFakeBinaries(t *testing.T) {
 	}
 	t.Setenv("IBM_API_KEY", "")
 	c, _, stderr = cmd("")
-	provisionArgs := []string{"-request", "request/landing-zone-request.json", "-provision", "-terraform-dir", filepath.Join(root, "../../vsi-landing-zone-2")}
+	provisionArgs := []string{"-request", "request/landing-zone-request.json", "-provision", "-terraform-dir", filepath.Join(root, "../../ibm-vpc-terraform")}
 	if c.run(t.Context(), provisionArgs) != 1 || !strings.Contains(stderr.String(), "IBM_API_KEY") {
 		t.Fatal("missing key not rejected")
 	}
 	if _, err := os.Stat("request/terraform"); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("created workspace without key")
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("fake POSIX shell binaries require /bin/sh")
 	}
 	bin := filepath.Join(t.TempDir(), "bin")
 	if err := os.Mkdir(bin, 0700); err != nil {

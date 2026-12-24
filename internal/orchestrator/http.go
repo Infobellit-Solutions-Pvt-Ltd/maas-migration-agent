@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -32,6 +33,11 @@ func Handler(o *Orchestrator) http.Handler {
 	mux.HandleFunc("GET /v1/projects/{id}/vms/{vm}/recovery-outcome", o.handleRecoveryOutcome)
 	mux.HandleFunc("POST /v1/projects/{id}/vms/{vm}/rsync/prepare", o.handleRsyncPrepare)
 	mux.HandleFunc("POST /v1/projects/{id}/vms/{vm}/rsync/poll", o.handleRsyncPoll)
+	mux.HandleFunc("POST /v1/projects/{id}/vms/{vm}/rsync/connectivity", o.handleRsyncConnectivity)
+	mux.HandleFunc("GET /v1/projects/{id}/vms/{vm}/rsync/stages/{stage}/report", o.handleRsyncStageReport)
+	mux.HandleFunc("GET /v1/projects/{id}/vms/{vm}/rsync/stages/{stage}/events", o.handleRsyncStageEvents)
+	mux.HandleFunc("GET /v1/projects/{id}/rsync/locks", o.handleRsyncLocks)
+	mux.HandleFunc("POST /v1/projects/{id}/vms/{vm}/rsync/release-lock/prepare", o.handleRsyncReleaseLockPrepare)
 	mux.HandleFunc("POST /v1/projects/{id}/vms/{vm}/readiness", o.handleVMReadiness)
 	mux.HandleFunc("GET /v1/projects/{id}/stages", o.handleStages)
 	mux.HandleFunc("POST /v1/projects/{id}/stages/{stage}/start", o.handleStart)
@@ -49,6 +55,7 @@ func Handler(o *Orchestrator) http.Handler {
 	mux.HandleFunc("POST /v1/projects/{id}/escalations/{esc_id}/decision", o.handleEscalationDecision)
 	mux.HandleFunc("POST /v1/projects/{id}/actions/{action}/approve", o.handleActionApprove)
 	mux.HandleFunc("POST /v1/projects/{id}/actions/{action}/execute", o.handleActionExecute)
+	mux.HandleFunc("POST /v1/projects/{id}/terraform/plan", o.handlePrepareTerraformPlan)
 	mux.HandleFunc("PUT /v1/projects/{id}/concurrency", o.handleSetConcurrency)
 	mux.HandleFunc("POST /v1/projects/{id}/wave-plan", o.handleCreateWavePlan)
 	mux.HandleFunc("GET /v1/projects/{id}/wave-plan", o.handleGetWavePlan)
@@ -60,6 +67,11 @@ func Handler(o *Orchestrator) http.Handler {
 	mux.HandleFunc("POST /v1/projects/{id}/waves/{wave_id}/pause", o.handlePauseWave)
 	mux.HandleFunc("POST /v1/projects/{id}/waves/{wave_id}/stop", o.handleStopWave)
 	mux.HandleFunc("POST /v1/projects/{id}/waves/{wave_id}/resume", o.handleResumeWave)
+	mux.HandleFunc("GET /v1/projects/{id}/dashboards/waves", o.handleWaveDashboard)
+	mux.HandleFunc("GET /v1/projects/{id}/dashboards/vms", o.handleVMDashboard)
+	mux.HandleFunc("GET /v1/projects/{id}/exceptions", o.handleListExceptions)
+	mux.HandleFunc("POST /v1/projects/{id}/exceptions", o.handleRecordException)
+	mux.HandleFunc("POST /v1/projects/{id}/exceptions/{exception_id}/route", o.handleRouteException)
 	h := withConsoleCORS(localOnly(o.withAuth(mux)))
 	if o != nil && o.obs != nil {
 		h = o.obs.Middleware(h)
@@ -309,6 +321,81 @@ func (o *Orchestrator) handleRsyncPoll(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, view)
 }
 
+func (o *Orchestrator) handleRsyncConnectivity(w http.ResponseWriter, r *http.Request) {
+	var req RsyncConnectivityRequest
+	if r.ContentLength > 0 {
+		if err := decodeJSON(r, &req); err != nil {
+			writeError(w, requestID(r), errValidation("request body must be strict JSON"))
+			return
+		}
+	}
+	view, err := o.CheckVMRsyncConnectivity(r.Context(), actorFrom(r), r.PathValue("id"), r.PathValue("vm"), req)
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handleRsyncStageReport(w http.ResponseWriter, r *http.Request) {
+	view, err := o.GetVMRsyncStageReport(r.Context(), actorFrom(r), r.PathValue("id"), r.PathValue("vm"), r.PathValue("stage"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handleRsyncStageEvents(w http.ResponseWriter, r *http.Request) {
+	var since int64
+	if raw := strings.TrimSpace(r.URL.Query().Get("since")); raw != "" {
+		v, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			writeError(w, requestID(r), errValidation("since must be an integer sequence number"))
+			return
+		}
+		since = v
+	}
+	limit := 0
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 {
+			writeError(w, requestID(r), errValidation("limit must be a positive integer"))
+			return
+		}
+		limit = v
+	}
+	view, err := o.GetVMRsyncStageEvents(r.Context(), actorFrom(r), r.PathValue("id"), r.PathValue("vm"), r.PathValue("stage"), since, limit)
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handleRsyncLocks(w http.ResponseWriter, r *http.Request) {
+	locks, err := o.ListRsyncLocks(r.Context(), actorFrom(r), r.PathValue("id"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"locks": locks})
+}
+
+func (o *Orchestrator) handleRsyncReleaseLockPrepare(w http.ResponseWriter, r *http.Request) {
+	var req RsyncReleaseLockRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, requestID(r), errValidation("request body must be strict JSON"))
+		return
+	}
+	view, err := o.PrepareRsyncReleaseLock(r.Context(), actorFrom(r), r.PathValue("id"), r.PathValue("vm"), req.Confirm)
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
 func (o *Orchestrator) handleSelectVMs(w http.ResponseWriter, r *http.Request) {
 	var req SelectVMsRequest
 	if err := decodeJSON(r, &req); err != nil {
@@ -379,8 +466,29 @@ func (o *Orchestrator) handleActionExecute(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		writeJSON(w, http.StatusOK, view)
+	case gateway.ActionTerraformApplyLandingZone:
+		view, err := o.ExecuteTerraformLandingZone(r.Context(), actorFrom(r), r.PathValue("id"), req)
+		if err != nil {
+			writeError(w, requestID(r), err)
+			return
+		}
+		writeJSON(w, http.StatusOK, view)
+	case gateway.ActionTerraformApplyWaveVSIs:
+		view, err := o.ExecuteTerraformWaveVSIs(r.Context(), actorFrom(r), r.PathValue("id"), req)
+		if err != nil {
+			writeError(w, requestID(r), err)
+			return
+		}
+		writeJSON(w, http.StatusOK, view)
 	case gateway.ActionRsyncInitialSync, gateway.ActionRsyncDeltaSync, gateway.ActionRsyncFinalDelta:
 		view, err := o.ExecuteRsyncStage(r.Context(), actorFrom(r), r.PathValue("id"), action, req)
+		if err != nil {
+			writeError(w, requestID(r), err)
+			return
+		}
+		writeJSON(w, http.StatusOK, view)
+	case gateway.ActionRsyncReleaseLock:
+		view, err := o.ExecuteRsyncReleaseLock(r.Context(), actorFrom(r), r.PathValue("id"), req)
 		if err != nil {
 			writeError(w, requestID(r), err)
 			return
@@ -638,6 +746,73 @@ func (o *Orchestrator) handleResumeWave(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handleWaveDashboard(w http.ResponseWriter, r *http.Request) {
+	view, err := o.GetWaveDashboard(r.Context(), actorFrom(r), r.PathValue("id"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handleVMDashboard(w http.ResponseWriter, r *http.Request) {
+	view, err := o.GetVMDashboard(r.Context(), actorFrom(r), r.PathValue("id"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handleListExceptions(w http.ResponseWriter, r *http.Request) {
+	view, err := o.ListExceptions(r.Context(), actorFrom(r), r.PathValue("id"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handleRecordException(w http.ResponseWriter, r *http.Request) {
+	var req RecordExceptionRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, requestID(r), errValidation("request body must be strict JSON"))
+		return
+	}
+	view, err := o.RecordException(r.Context(), actorFrom(r), r.PathValue("id"), req)
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, view)
+}
+
+func (o *Orchestrator) handleRouteException(w http.ResponseWriter, r *http.Request) {
+	if r.Body != nil {
+		_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, maxRequestBytes))
+	}
+	view, err := o.RouteException(r.Context(), actorFrom(r), r.PathValue("id"), r.PathValue("exception_id"))
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (o *Orchestrator) handlePrepareTerraformPlan(w http.ResponseWriter, r *http.Request) {
+	var req PrepareTerraformPlanRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, requestID(r), errValidation("request body must be strict JSON"))
+		return
+	}
+	view, err := o.PrepareTerraformPlan(r.Context(), actorFrom(r), r.PathValue("id"), req)
+	if err != nil {
+		writeError(w, requestID(r), err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, view)
 }
 
 // Console origins match the bun frontend listener, same as the MLS console on :3000.

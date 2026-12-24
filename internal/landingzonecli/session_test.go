@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -74,7 +75,7 @@ func TestApprovalCaptureIndependentValuesAndPrivateSave(t *testing.T) {
 			t.Fatal(err)
 		}
 		info, err := os.Stat(saved)
-		if err != nil || info.Mode().Perm() != 0600 {
+		if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0600) {
 			t.Fatal("private file", err)
 		}
 		if err := Save(t.Context(), saved, result, 64<<10); !errors.Is(err, ErrOutput) {
@@ -193,9 +194,10 @@ func TestPreviewLimitsContainmentAndMalformedJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(outside, diagram); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := loadPreview(t.Context(), path, 64<<20); !errors.Is(err, ErrDesign) {
+		if runtime.GOOS != "windows" {
+			t.Fatal(err)
+		}
+	} else if _, err := loadPreview(t.Context(), path, 64<<20); !errors.Is(err, ErrDesign) {
 		t.Fatal("symlink escaped", err)
 	}
 	if err := os.WriteFile(path, []byte(`{"unexpected":"TEST_SECRET"}`), 0600); err != nil {

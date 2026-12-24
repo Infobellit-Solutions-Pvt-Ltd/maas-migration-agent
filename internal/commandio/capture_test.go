@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -45,11 +46,14 @@ func TestNewDirectoryChecks(t *testing.T) {
 		t.Fatal("existing directory accepted")
 	}
 	if err := os.Symlink("existing", "alias"); err != nil {
-		t.Fatal(err)
-	}
-	for _, path := range []string{"alias/new", "missing/new"} {
-		if CheckNewDirectory(path) == nil {
-			t.Fatal("unsafe parent", path)
+		if runtime.GOOS != "windows" {
+			t.Fatal(err)
+		}
+	} else {
+		for _, path := range []string{"alias/new", "missing/new"} {
+			if CheckNewDirectory(path) == nil {
+				t.Fatal("unsafe parent", path)
+			}
 		}
 	}
 	for _, path := range []string{"../new", "/tmp/new", "NUL", "dir/COM1", "dir\\new", "dir.", "dir:other"} {

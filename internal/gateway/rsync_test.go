@@ -105,3 +105,56 @@ func TestRsyncScopeMismatch(t *testing.T) {
 		t.Fatalf("expected scope_mismatch got %+v err=%v", res, err)
 	}
 }
+
+func TestRsyncReleaseLockGatingAndReadOnlyTools(t *testing.T) {
+	rs := mearsync.NewEngine(mearsync.Config{Mode: mearsync.ModeMock})
+	ap := &memApprovals{recs: map[string]ApprovalRecord{
+		"rsync_release_lock|art-lock|sha-lock": {
+			ID: "ap-lock", Action: ActionRsyncReleaseLock, ArtifactID: "art-lock",
+			PayloadSHA256: "sha-lock", ResourceScope: []string{"vm-1"}, Status: "GRANTED",
+		},
+	}}
+	g := NewWithRsync(meatf.NewEngine(meatf.Config{Mode: meatf.ModeMock}), rs, meaval.New(), ap)
+	ctx := context.Background()
+	wl, _ := rs.StartWorkload(ctx, "vm-1", "vsi-1")
+	dst := mearsync.HostEndpoint{IP: "10.0.0.9", User: "root", Port: 22, Path: "/data"}
+	_, _ = rs.StartStage(ctx, mearsync.StartStageInput{WorkloadID: wl.ID, Stage: mearsync.StagePrecheck, Destination: dst})
+	rs.FailNextStageWithLock(wl.ID, mearsync.StageInitialSync, dst.IP)
+	_, _ = rs.StartStage(ctx, mearsync.StartStageInput{WorkloadID: wl.ID, Stage: mearsync.StageInitialSync, Destination: dst})
+
+	// Read-only locks & stage report succeed without ACTION approval.
+	lockRes, err := g.Invoke(ctx, ToolRequest{TenantID: "t", ProjectID: "p", ToolName: ToolRsyncLocks})
+	if err != nil || lockRes.Status != "SUCCEEDED" {
+		t.Fatalf("locks: %+v err=%v", lockRes, err)
+	}
+	repArgs, _ := json.Marshal(map[string]any{"workload_id": wl.ID, "stage": mearsync.StagePrecheck})
+	repRes, err := g.Invoke(ctx, ToolRequest{TenantID: "t", ProjectID: "p", ToolName: ToolRsyncStageReport, Arguments: repArgs})
+	if err != nil || repRes.Status != "SUCCEEDED" {
+		t.Fatalf("stage_report: %+v err=%v", repRes, err)
+	}
+
+	// Release lock without confirm fails with confirm_required.
+	badArgs, _ := json.Marshal(map[string]any{"workload_id": wl.ID, "dest_host": dst.IP, "confirm": "nope"})
+	if res, err := g.Invoke(ctx, ToolRequest{
+		TenantID: "t", ProjectID: "p", ToolName: ToolRsyncReleaseLock,
+		ResourceIDs: []string{"vm-1"}, PayloadRef: "art-lock", PayloadSHA256: "sha-lock", Arguments: badArgs,
+	}); err == nil || res.ErrorCode != "confirm_required" {
+		t.Fatalf("expected confirm_required, got %+v err=%v", res, err)
+	}
+
+	// Release lock with exact confirm + granted approval succeeds once and consumes approval.
+	goodArgs, _ := json.Marshal(map[string]any{"workload_id": wl.ID, "dest_host": dst.IP, "confirm": mearsync.RemoteWritersStopped})
+	res, err := g.Invoke(ctx, ToolRequest{
+		TenantID: "t", ProjectID: "p", ToolName: ToolRsyncReleaseLock,
+		ResourceIDs: []string{"vm-1"}, PayloadRef: "art-lock", PayloadSHA256: "sha-lock", Arguments: goodArgs,
+	})
+	if err != nil || res.Status != "SUCCEEDED" {
+		t.Fatalf("release_lock: %+v err=%v", res, err)
+	}
+	if _, err := g.Invoke(ctx, ToolRequest{
+		TenantID: "t", ProjectID: "p", ToolName: ToolRsyncReleaseLock,
+		ResourceIDs: []string{"vm-1"}, PayloadRef: "art-lock", PayloadSHA256: "sha-lock", Arguments: goodArgs,
+	}); err == nil {
+		t.Fatal("expected consumed release_lock approval to fail")
+	}
+}

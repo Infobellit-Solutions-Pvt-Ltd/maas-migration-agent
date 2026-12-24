@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -93,7 +94,7 @@ func TestOutputAndPartialResults(t *testing.T) {
 				t.Fatalf("code %d: %s", code, stderr.String())
 			}
 			info, err := os.Stat(output)
-			if err != nil || info.Mode().Perm() != 0600 {
+			if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0600) {
 				t.Fatal("missing private output", err)
 			}
 			before, err := os.ReadFile(output)

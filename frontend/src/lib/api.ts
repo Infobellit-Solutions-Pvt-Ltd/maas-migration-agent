@@ -733,3 +733,166 @@ export function synthesizeProject(
 		current_stage: current?.stage,
 	};
 }
+
+export type WaveControlsView = {
+	can_start: boolean;
+	can_pause: boolean;
+	can_resume: boolean;
+	can_stop: boolean;
+};
+
+export type WaveVMCounts = {
+	total: number;
+	ready: number;
+	running: number;
+	failed: number;
+	planned: number;
+	locked_completed: number;
+};
+
+export type WaveDashboardItem = {
+	wave_id: string;
+	wave_plan_id: string;
+	name: string;
+	sequence: number;
+	window_start?: string;
+	window_end?: string;
+	state: string;
+	concurrency: number;
+	counts: WaveVMCounts;
+	controls: WaveControlsView;
+};
+
+export type BlockedVMView = {
+	source_vm_id: string;
+	reason: string;
+	responsible_stage: string;
+};
+
+export type WaveDashboardView = {
+	project_id: string;
+	migration_path: string;
+	concurrency: number;
+	plan_id?: string;
+	plan_version?: number;
+	plan_status?: string;
+	can_approve_plan: boolean;
+	waves: WaveDashboardItem[];
+	blocked_vms: BlockedVMView[];
+	open_exception_count: number;
+};
+
+export type VMDashboardItem = {
+	source_vm_id: string;
+	project_vm_id: string;
+	migration_path: string;
+	wave_id?: string;
+	wave_name?: string;
+	membership_status?: string;
+	migration_status: string;
+	monitoring_status: string;
+	readiness: string;
+	current_engine_stage?: string;
+	last_diagnosis_ref?: string;
+	readiness_report_ref?: string;
+	recovery_outcome_ref?: string;
+	can_retry: boolean;
+	open_exception_count: number;
+};
+
+export type VMDashboardView = {
+	project_id: string;
+	migration_path: string;
+	vms: VMDashboardItem[];
+};
+
+export type ExceptionItem = {
+	id: string;
+	project_id: string;
+	wave_id?: string;
+	source_vm_id?: string;
+	check_or_stage: string;
+	responsible_stage: string;
+	status: "OPEN" | "ROUTED" | "RESOLVED" | string;
+	summary?: string;
+	evidence_refs: string[];
+	available_actions: string[];
+	created_at: string;
+	updated_at: string;
+};
+
+export type ExceptionInboxView = {
+	project_id: string;
+	open_count: number;
+	routed_count: number;
+	exceptions: ExceptionItem[];
+};
+
+export function getWaveDashboard(session: SessionHeaders, projectId: string) {
+	return apiFetch<WaveDashboardView>(
+		session,
+		`/v1/projects/${projectId}/dashboards/waves`,
+	);
+}
+
+export function getVMDashboard(session: SessionHeaders, projectId: string) {
+	return apiFetch<VMDashboardView>(
+		session,
+		`/v1/projects/${projectId}/dashboards/vms`,
+	);
+}
+
+export function getExceptionInbox(session: SessionHeaders, projectId: string) {
+	return apiFetch<ExceptionInboxView>(
+		session,
+		`/v1/projects/${projectId}/exceptions`,
+	);
+}
+
+export function routeException(
+	session: SessionHeaders,
+	projectId: string,
+	exceptionId: string,
+) {
+	return apiFetch<{ exception: ExceptionItem; report_artifact_id: string }>(
+		session,
+		`/v1/projects/${projectId}/exceptions/${exceptionId}/route`,
+		{ method: "POST", body: "{}" },
+	);
+}
+
+export function setProjectConcurrency(
+	session: SessionHeaders,
+	projectId: string,
+	concurrency: number,
+) {
+	return apiFetch<unknown>(session, `/v1/projects/${projectId}/concurrency`, {
+		method: "PUT",
+		body: JSON.stringify({ concurrency }),
+	});
+}
+
+export function waveControlAction(
+	session: SessionHeaders,
+	projectId: string,
+	waveId: string,
+	action: "start" | "pause" | "resume" | "stop",
+) {
+	return apiFetch<unknown>(
+		session,
+		`/v1/projects/${projectId}/waves/${waveId}/${action}`,
+		{ method: "POST", body: "{}" },
+	);
+}
+
+export function approveWavePlan(
+	session: SessionHeaders,
+	projectId: string,
+	body: { artifact_id: string; plan_version: number; sha256: string },
+) {
+	return apiFetch<unknown>(
+		session,
+		`/v1/projects/${projectId}/wave-plan/approve`,
+		{ method: "POST", body: JSON.stringify(body) },
+	);
+}

@@ -663,6 +663,7 @@ func (o *Orchestrator) checkWaveExecutionAllowed(ctx context.Context, tenantID, 
 // (promoting the next wave to READY) when every member VM is READY.
 func (o *Orchestrator) onVMCompleted(ctx context.Context, actor Actor, projectID, sourceVMID string) {
 	_ = o.store.LockCompletedWaveVM(ctx, actor.TenantID, projectID, sourceVMID)
+	_ = o.store.ResolveExceptionsForVM(ctx, actor.TenantID, projectID, sourceVMID)
 	vms, err := o.store.ListVMs(ctx, actor.TenantID, projectID)
 	if err != nil {
 		return

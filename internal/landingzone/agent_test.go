@@ -125,12 +125,12 @@ func TestBudgetsCancellationAndConcurrency(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	cfg := config()
-	cfg.Timeout = time.Nanosecond
-	if _, err := agent(t, cfg).Generate(t.Context(), input); !errors.Is(err, context.DeadlineExceeded) {
+	expired, cancelExpired := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancelExpired()
+	if _, err := agent(t, config()).Generate(expired, input); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal(err)
 	}
-	cfg = config()
+	cfg := config()
 	cfg.MaxInputBytes = 0
 	if _, err := NewAgent(t.Context(), cfg); !errors.Is(err, ErrInvalidInput) {
 		t.Fatal(err)

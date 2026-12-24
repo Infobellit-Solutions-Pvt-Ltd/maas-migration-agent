@@ -93,7 +93,7 @@ func BuildView(out stageagent.ProfileMappingOutput, names map[string]string, osB
 			rr := r
 			sv.Readiness = &rr
 			for _, c := range r.Checks {
-				if c.Status == CheckFAIL {
+				if c.Status == CheckWARN || c.Status == CheckFAIL {
 					sv.Issues = append(sv.Issues, c.Code)
 				}
 			}

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -52,7 +53,10 @@ func newTestServer(t *testing.T, f *fakes) (*Server, string) {
 			if in.AccountID != 7 {
 				t.Errorf("account = %d", in.AccountID)
 			}
-			return profilemapping.Result{Mappings: []profilemapping.Mapping{{ResourceKind: "vm", ResourceID: "1", Status: "mapped"}, {ResourceKind: "vm", ResourceID: "3", Status: "mapped"}}}, nil
+			return profilemapping.Result{Mappings: []profilemapping.Mapping{
+				{Resource: profilemapping.ResourceInfo{Kind: "vm", ID: "1"}, Mapping: profilemapping.MappingMeta{MappingStatus: "mapped"}},
+				{Resource: profilemapping.ResourceInfo{Kind: "vm", ID: "3"}, Mapping: profilemapping.MappingMeta{MappingStatus: "mapped"}},
+			}}, nil
 		},
 		TargetDesign: func(_ context.Context, in targetdesign.Input) (targetdesign.Result, error) {
 			f.gotTarget = in
@@ -147,7 +151,7 @@ func TestWorkflowHappyPath(t *testing.T) {
 	}
 	for _, name := range []string{"discovery.json", "source-design.json", "source-design.drawio", "profile-mapping.json", "design.json", "report.md", "diagram-option1.svg", "diagram-option2.svg", "landing-zone-request.json"} {
 		info, err := os.Stat(filepath.Join(dir, runs[0].Name(), name))
-		if err != nil || info.Mode().Perm() != 0o600 {
+		if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

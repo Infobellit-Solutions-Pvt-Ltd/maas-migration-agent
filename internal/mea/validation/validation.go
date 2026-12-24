@@ -57,7 +57,7 @@ func (r *Runner) Evaluate(_ context.Context, in Input) (Report, error) {
 	if strings.TrimSpace(in.SourceVMID) == "" {
 		return Report{}, errors.New("source_vm_id required")
 	}
-	postOK := stageAtLeastPostcheck(in.RsyncStage) && strings.EqualFold(in.RsyncStatus, "SUCCEEDED")
+	postOK := stageAtLeastPostcheck(in.RsyncStage) && isRsyncSuccessStatus(in.RsyncStatus)
 	checks := []CheckResult{
 		r.one(CheckBoot, in, postOK),
 		r.one(CheckConnectivity, in, postOK),
@@ -100,6 +100,15 @@ func (r *Runner) one(cat string, in Input, postOK bool) CheckResult {
 func stageAtLeastPostcheck(stage string) bool {
 	switch strings.TrimSpace(stage) {
 	case "postcheck", "report":
+		return true
+	default:
+		return false
+	}
+}
+
+func isRsyncSuccessStatus(status string) bool {
+	switch strings.ToUpper(strings.TrimSpace(status)) {
+	case "SUCCEEDED", "PASSED", "COMPLETED":
 		return true
 	default:
 		return false

@@ -69,6 +69,17 @@ type (
 	MigrationWindow              = waveplanner.MigrationWindow
 	DependencyEdge               = waveplanner.DependencyEdge
 	BlockedVM                    = waveplanner.BlockedVM
+	WaveControlsView             = orchestrator.WaveControlsView
+	WaveDashboardItem            = orchestrator.WaveDashboardItem
+	WaveDashboardView            = orchestrator.WaveDashboardView
+	VMDashboardItem              = orchestrator.VMDashboardItem
+	VMDashboardView              = orchestrator.VMDashboardView
+	ExceptionView                = orchestrator.ExceptionView
+	ExceptionInboxView           = orchestrator.ExceptionInboxView
+	RecordExceptionRequest       = orchestrator.RecordExceptionRequest
+	RouteExceptionResult         = orchestrator.RouteExceptionResult
+	PrepareTerraformPlanRequest  = orchestrator.PrepareTerraformPlanRequest
+	PrepareTerraformPlanView     = orchestrator.PrepareTerraformPlanView
 )
 
 // Runtime is one Orchestrator process bound to PostgreSQL.
@@ -152,6 +163,14 @@ func (r *Runtime) StopNotificationWorker() {
 	if r != nil && r.worker != nil {
 		r.worker.Stop()
 	}
+}
+
+// StartRsyncReconciler starts the background Echo v1.2 outcome reconciler.
+func (r *Runtime) StartRsyncReconciler(ctx context.Context) {
+	if r == nil || r.orch == nil {
+		return
+	}
+	r.orch.StartRsyncReconciler(ctx)
 }
 
 // NotificationService returns the notify service (tests).
@@ -452,6 +471,38 @@ func (r *Runtime) StopWave(ctx context.Context, actor Actor, projectID, waveID s
 
 func (r *Runtime) ResumeWave(ctx context.Context, actor Actor, projectID, waveID string) (WaveView, error) {
 	return r.orch.ResumeWave(ctx, actor, projectID, waveID)
+}
+
+func (r *Runtime) GetWaveDashboard(ctx context.Context, actor Actor, projectID string) (WaveDashboardView, error) {
+	return r.orch.GetWaveDashboard(ctx, actor, projectID)
+}
+
+func (r *Runtime) GetVMDashboard(ctx context.Context, actor Actor, projectID string) (VMDashboardView, error) {
+	return r.orch.GetVMDashboard(ctx, actor, projectID)
+}
+
+func (r *Runtime) ListExceptions(ctx context.Context, actor Actor, projectID string) (ExceptionInboxView, error) {
+	return r.orch.ListExceptions(ctx, actor, projectID)
+}
+
+func (r *Runtime) RecordException(ctx context.Context, actor Actor, projectID string, req RecordExceptionRequest) (ExceptionView, error) {
+	return r.orch.RecordException(ctx, actor, projectID, req)
+}
+
+func (r *Runtime) RouteException(ctx context.Context, actor Actor, projectID, exceptionID string) (RouteExceptionResult, error) {
+	return r.orch.RouteException(ctx, actor, projectID, exceptionID)
+}
+
+func (r *Runtime) PrepareTerraformPlan(ctx context.Context, actor Actor, projectID string, req PrepareTerraformPlanRequest) (PrepareTerraformPlanView, error) {
+	return r.orch.PrepareTerraformPlan(ctx, actor, projectID, req)
+}
+
+func (r *Runtime) ExecuteTerraformLandingZone(ctx context.Context, actor Actor, projectID string, req ActionApproveRequest) (TerraformExecuteResult, error) {
+	return r.orch.ExecuteTerraformLandingZone(ctx, actor, projectID, req)
+}
+
+func (r *Runtime) ExecuteTerraformWaveVSIs(ctx context.Context, actor Actor, projectID string, req ActionApproveRequest) (TerraformExecuteResult, error) {
+	return r.orch.ExecuteTerraformWaveVSIs(ctx, actor, projectID, req)
 }
 
 type bridge struct{ store *store.Store }

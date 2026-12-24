@@ -47,3 +47,13 @@ var SQLPhase2HyperVPilot string
 //
 //go:embed 009_phase2_waves.sql
 var SQLPhase2Waves string
+
+// SQLPhase2Exceptions adds the exceptions table and landing-zone apply tracking.
+//
+//go:embed 010_phase2_exceptions.sql
+var SQLPhase2Exceptions string
+
+// SQLRsyncEchoV12 adds Echo v1.2 endpoints, sync_options, warnings, failure_reason, and progress columns.
+//
+//go:embed 011_rsync_echo_v12.sql
+var SQLRsyncEchoV12 string

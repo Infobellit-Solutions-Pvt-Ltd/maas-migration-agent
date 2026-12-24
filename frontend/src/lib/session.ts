@@ -45,6 +45,7 @@ export function clearProject(session: ConsoleSession): ConsoleSession {
 	const next: ConsoleSession = {
 		tenantId: session.tenantId,
 		userId: session.userId,
+		token: session.token,
 	};
 	saveSession(next);
 	return next;

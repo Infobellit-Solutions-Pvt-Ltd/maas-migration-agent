@@ -72,8 +72,8 @@ export const STAGES: StageDef[] = [
 		agent: "migration-execution-agent",
 		output: "migration-execution-output.v1",
 		brief:
-			"Not on agents API yet — Terraform / MEA stays on cmd/orchestrator.",
-		agentsApi: false,
+			"Wave dashboard, per-VM status, exception inbox, and pause / stop / resume / retry controls.",
+		agentsApi: true,
 	},
 ];
 
@@ -102,7 +102,7 @@ export function shortHash(value?: string | null) {
 	return `${value.slice(0, 8)}…${value.slice(-6)}`;
 }
 
-export function stageRoute(path: AgentStagePath) {
+export function stageRoute(path: AgentStagePath | "migration_execution") {
 	switch (path) {
 		case "discovery":
 			return "/stages/discovery";
@@ -112,6 +112,8 @@ export function stageRoute(path: AgentStagePath) {
 			return "/stages/profile-mapping";
 		case "target_design":
 			return "/stages/target-design";
+		case "migration_execution":
+			return "/stages/migration-execution";
 	}
 }
 
@@ -177,7 +179,7 @@ export function stageHasProducedOutput(stage?: {
 
 /** Whether the stage result page may be opened from orchestration. */
 export function stagePageOpenable(
-	path: AgentStagePath,
+	path: AgentStagePath | "migration_execution",
 	stages: Array<{
 		path?: string;
 		stage?: string;
@@ -191,6 +193,7 @@ export function stagePageOpenable(
 		status?: string;
 	}>,
 ): boolean {
+	if (path === "migration_execution") return true;
 	const stage = stages.find((s) => s.path === path);
 	if (path === "target_design") {
 		if (!profileMappingHandoffReady(stages, handoffs)) return false;

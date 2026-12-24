@@ -20,7 +20,7 @@ func TestPrivateOutputs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if info.Mode().Perm() != 0600 {
+		if runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
 			t.Fatal("not private")
 		}
 	}
@@ -37,6 +37,9 @@ func TestPreflight(t *testing.T) {
 	a := filepath.Join(dir, "a")
 	alias := filepath.Join(dir, "alias")
 	if err := os.Symlink(dir, alias); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("symlink privilege unavailable on Windows: %v", err)
+		}
 		t.Fatal(err)
 	}
 	for _, paths := range [][]string{nil, {""}, {a, a}, {a, filepath.Join(alias, "a")}} {

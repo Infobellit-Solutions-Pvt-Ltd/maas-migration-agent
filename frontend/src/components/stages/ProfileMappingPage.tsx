@@ -70,6 +70,23 @@ type ProfileView = {
 	}>;
 };
 
+function ReadinessIssues({ server }: { server: NonNullable<ProfileView["servers"]>[number] }) {
+	if (!server.issues?.length) return <>—</>;
+	return (
+		<>
+			{server.issues.map((code) => {
+				const status = server.readiness?.checks?.find((c) => c.code === code)?.status;
+				const label = status === "WARN" ? "Warning: " : status === "FAIL" ? "Failed: " : "";
+				return (
+					<div key={code} title={code}>
+						{label}{code.replaceAll("_", " ")}
+					</div>
+				);
+			})}
+		</>
+	);
+}
+
 type VmFactRow = {
 	resource_id: string;
 	label: string;
@@ -319,7 +336,7 @@ export function ProfileMappingPage({ search }: { search: StageSearch }) {
 			title="Profile Mapping"
 			subtitle={
 				summary
-					? `${summary.total_servers ?? 0} servers · ready ${summary.ready ?? 0} · avg MRI ${summary.avg_mri_score?.toFixed?.(1) ?? summary.avg_mri_score ?? "—"}`
+					? `${summary.total_servers ?? 0} servers · ready ${summary.ready ?? 0} · needs attention ${summary.needs_attention ?? 0} · blocked ${summary.blocked ?? 0} · avg MRI ${summary.avg_mri_score?.toFixed?.(1) ?? summary.avg_mri_score ?? "—"}`
 					: "Live profile-mapping view from agents API"
 			}
 			actions={
@@ -524,7 +541,7 @@ export function ProfileMappingPage({ search }: { search: StageSearch }) {
 											</div>
 											{(s.issues || []).length ? (
 												<div className="mono" style={{ marginTop: 8 }}>
-													issues: {(s.issues || []).join("; ")}
+													<ReadinessIssues server={s} />
 												</div>
 											) : null}
 										</div>
@@ -558,7 +575,7 @@ export function ProfileMappingPage({ search }: { search: StageSearch }) {
 											<td className="mono">{s.readiness?.score ?? "—"}</td>
 											<td className="mono">{s.readiness?.status || "—"}</td>
 											<td className="mono">
-												{(s.issues || []).join("; ") || "—"}
+												<ReadinessIssues server={s} />
 											</td>
 										</tr>
 									))}

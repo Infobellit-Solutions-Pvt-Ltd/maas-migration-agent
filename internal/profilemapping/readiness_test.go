@@ -72,4 +72,7 @@ func TestBuildViewSummary(t *testing.T) {
 	if view.Servers[0].ServerName != "ubuntu-test" || view.Servers[0].Compute == nil {
 		t.Fatalf("server view: %+v", view.Servers[0])
 	}
+	if issues := view.Servers[0].Issues; len(issues) != 1 || issues[0] != "boot_mode_unknown" {
+		t.Fatalf("expected warning in readiness issues, got %v", issues)
+	}
 }

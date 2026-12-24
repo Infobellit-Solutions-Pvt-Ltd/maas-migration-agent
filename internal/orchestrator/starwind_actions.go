@@ -245,6 +245,7 @@ func (o *Orchestrator) recordStarWindMigrateOutcome(
 		}
 		_ = o.store.UpdateVMHyperV(ctx, actor.TenantID, project.ID, vm.SourceVMID, "", "STARWIND_FAILED", "DEGRADED")
 		_ = o.store.UpdateVMReadiness(ctx, actor.TenantID, project.ID, vm.SourceVMID, "NOT_READY", "", diagID)
+		o.recordVMFailureException(ctx, actor.TenantID, project.ID, vm.WaveID, vm.SourceVMID, "starwind_migrate", migRes.Message, []string{diagID, resArt.ID})
 	} else {
 		_ = o.store.UpdateVMHyperV(ctx, actor.TenantID, project.ID, vm.SourceVMID, migRes.TargetHyperVVMID, "MIGRATED", "HEALTHY")
 	}

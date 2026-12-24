@@ -1,29 +1,159 @@
-// Package rsync is the MEA Echo / Rsync migration engine (mock or live HTTP).
+// Package rsync is the MEA Echo v1.2 / Rsync migration engine (mock or live HTTP).
 package rsync
 
-import "strings"
-
-// Stage names match the Phase 1 Echo chain.
-const (
-	StagePrecheck     = "precheck"
-	StageInitialSync  = "initial-sync"
-	StageDeltaSync    = "delta-sync"
-	StagePostcheck    = "postcheck"
-	StageReport       = "report"
+import (
+	"fmt"
+	"strings"
 )
 
-// Normalized status values.
+// Stage names match the Echo v1.2 host-migration chain.
 const (
-	StatusPending   = "PENDING"
-	StatusRunning   = "RUNNING"
-	StatusUnknown   = "UNKNOWN"
-	StatusSucceeded = "SUCCEEDED"
-	StatusFailed    = "FAILED"
+	StagePrecheck    = "precheck"
+	StageInitialSync = "initial-sync"
+	StageDeltaSync   = "delta-sync"
+	StagePostcheck   = "postcheck"
+	StageReport      = "report"
+)
+
+// Normalized status values used across MEA and Orchestrator.
+const (
+	StatusPending          = "PENDING"
+	StatusRunning          = "RUNNING"
+	StatusUnknown          = "UNKNOWN"
+	StatusSucceeded        = "SUCCEEDED"
+	StatusFailed           = "FAILED"
+	StatusCancelled        = "CANCELLED"
+	StatusPaused           = "PAUSED"
+	StatusRecoveryRequired = "RECOVERY_REQUIRED"
 )
 
 // StageOrder is the logical progression (delta-sync is repeatable).
 var StageOrder = []string{
 	StagePrecheck, StageInitialSync, StageDeltaSync, StagePostcheck, StageReport,
+}
+
+// KnownStage reports whether stage is one of the five Echo host stages.
+func KnownStage(stage string) bool {
+	stage = strings.TrimSpace(stage)
+	for _, candidate := range StageOrder {
+		if candidate == stage {
+			return true
+		}
+	}
+	return false
+}
+
+// NormalizeStatus maps Echo v1.2 status strings onto MEA normalized statuses.
+func NormalizeStatus(raw string) string {
+	switch strings.ToUpper(strings.TrimSpace(raw)) {
+	case "PASSED", "COMPLETED", "SUCCEEDED":
+		return StatusSucceeded
+	case "RUNNING", "IN_PROGRESS", "ACCEPTED":
+		return StatusRunning
+	case "FAILED":
+		return StatusFailed
+	case "CANCELED", "CANCELLED":
+		return StatusCancelled
+	case "PAUSED":
+		return StatusPaused
+	case "RECOVERY_REQUIRED":
+		return StatusRecoveryRequired
+	case "PENDING":
+		return StatusPending
+	default:
+		return StatusUnknown
+	}
+}
+
+// StageState returns the upper-case Echo state for one stage, or PENDING.
+func StageState(status StatusResponse, stage string) string {
+	stage = strings.ToLower(strings.TrimSpace(stage))
+	for _, entry := range status.Stages {
+		name := strings.ToLower(strings.TrimSpace(entry.Stage))
+		if name == "" {
+			name = strings.ToLower(strings.TrimSpace(entry.Name))
+		}
+		if name != stage {
+			continue
+		}
+		state := strings.ToUpper(strings.TrimSpace(entry.Status))
+		if state == "" {
+			return StatusPending
+		}
+		return state
+	}
+	return StatusPending
+}
+
+func isStagePassed(state string) bool {
+	switch strings.ToUpper(strings.TrimSpace(state)) {
+	case "PASSED", "SUCCEEDED", "COMPLETED":
+		return true
+	default:
+		return false
+	}
+}
+
+// CanStartStageFromStatus applies the Echo v1.2 operator order against a live
+// or mock StatusResponse. A FAILED stage may be started again directly because
+// Echo closes the failed stage workflow and accepts a fresh execution.
+func CanStartStageFromStatus(status StatusResponse, stage string, cutoverConfirmed bool) error {
+	stage = strings.TrimSpace(stage)
+	if !KnownStage(stage) {
+		return fmt.Errorf("unknown stage %q", stage)
+	}
+	overall := strings.ToUpper(strings.TrimSpace(status.OverallStatus))
+	switch overall {
+	case "RECOVERY_REQUIRED":
+		return fmt.Errorf("a stage is waiting for recovery")
+	case "CANCELED", "CANCELLED":
+		return fmt.Errorf("the migration is canceled")
+	case "PAUSED":
+		return fmt.Errorf("continue the migration before starting another stage")
+	}
+	for _, candidate := range StageOrder {
+		if StageState(status, candidate) == "RUNNING" {
+			return fmt.Errorf("a stage is still running")
+		}
+	}
+	switch stage {
+	case StagePrecheck:
+		if isStagePassed(StageState(status, StagePrecheck)) {
+			return fmt.Errorf("precheck already passed")
+		}
+	case StageInitialSync:
+		if !isStagePassed(StageState(status, StagePrecheck)) {
+			return fmt.Errorf("run precheck before initial-sync")
+		}
+		if isStagePassed(StageState(status, StageInitialSync)) {
+			return fmt.Errorf("initial-sync runs once and has already passed")
+		}
+	case StageDeltaSync:
+		if !isStagePassed(StageState(status, StageInitialSync)) {
+			return fmt.Errorf("run initial-sync once before delta-sync")
+		}
+		if isStagePassed(StageState(status, StagePostcheck)) {
+			return fmt.Errorf("postcheck has already passed")
+		}
+	case StagePostcheck:
+		if isStagePassed(StageState(status, StagePostcheck)) {
+			return fmt.Errorf("postcheck already passed")
+		}
+		if !isStagePassed(StageState(status, StageDeltaSync)) {
+			return fmt.Errorf("run delta-sync before postcheck")
+		}
+		if !cutoverConfirmed {
+			return fmt.Errorf("stop the source application and run delta-sync once more before postcheck")
+		}
+	case StageReport:
+		if isStagePassed(StageState(status, StageReport)) {
+			return fmt.Errorf("report already passed")
+		}
+		if !isStagePassed(StageState(status, StagePostcheck)) {
+			return fmt.Errorf("run postcheck before report")
+		}
+	}
+	return nil
 }
 
 // StartOpts controls CanStartStage for final delta.
