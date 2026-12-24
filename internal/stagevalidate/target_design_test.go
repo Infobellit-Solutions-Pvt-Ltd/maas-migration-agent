@@ -16,7 +16,7 @@ func TestValidateTargetDesignNeedsIPMappings(t *testing.T) {
 		PolicyVersion: "target-design-v4",
 		Requirements: stageagent.TargetDesignRequirements{
 			Name: "migration", Access: "outbound_only", RangesReviewed: true,
-			Placement: stageagent.TargetDesignPlacement{ClassicDatacenter: "dal10", Region: "us-south", Zone: "us-south-1"},
+			Placement:     stageagent.TargetDesignPlacement{ClassicDatacenter: "dal10", Region: "us-south", Zone: "us-south-1"},
 			AddressPrefix: "10.240.0.0/24", SubnetCIDR: "10.240.0.0/26",
 		},
 		Options: []stageagent.TargetDesignOptionDTO{{
@@ -50,7 +50,7 @@ func TestValidateTargetDesignAccepted(t *testing.T) {
 		PolicyVersion: "target-design-v4",
 		Requirements: stageagent.TargetDesignRequirements{
 			Name: "migration", Access: "outbound_only", RangesReviewed: true,
-			Placement: stageagent.TargetDesignPlacement{ClassicDatacenter: "dal10", Region: "us-south", Zone: "us-south-1"},
+			Placement:     stageagent.TargetDesignPlacement{ClassicDatacenter: "dal10", Region: "us-south", Zone: "us-south-1"},
 			AddressPrefix: "10.240.0.0/24", SubnetCIDR: "10.240.0.0/26",
 		},
 		Options: []stageagent.TargetDesignOptionDTO{{
@@ -58,10 +58,10 @@ func TestValidateTargetDesignAccepted(t *testing.T) {
 			SecurityPolicyStatus: "authored", DefaultSGAction: "deny",
 			Workloads: []stageagent.TargetDesignWorkloadDTO{{SourceKey: "vm:1", ID: "planned-1", Profile: "bx2-2x8"}},
 		}},
-		OptionComparison:  []stageagent.TargetDesignOptionComparisonDTO{{OptionID: "outbound_only_sg", Recommended: true}},
-		IPMappings:        []stageagent.TargetDesignIPMappingDTO{{SourceResourceID: "vm:1", TargetIP: "10.240.0.4", Method: "SEQUENTIAL"}},
-		RecommendedOption: "outbound_only_sg",
-		SGPolicyHash:      "abc",
+		OptionComparison:       []stageagent.TargetDesignOptionComparisonDTO{{OptionID: "outbound_only_sg", Recommended: true}},
+		IPMappings:             []stageagent.TargetDesignIPMappingDTO{{SourceResourceID: "vm:1", TargetIP: "10.240.0.4", Method: "SEQUENTIAL"}},
+		RecommendedOption:      "outbound_only_sg",
+		SGPolicyHash:           "abc",
 		SecurityGroupPolicyRef: &stageagent.ArtifactRef{ArtifactID: "sg1", SHA256: "abc"},
 	}
 	payload, _ := json.Marshal(out)

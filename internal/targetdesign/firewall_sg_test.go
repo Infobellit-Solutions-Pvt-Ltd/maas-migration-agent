@@ -13,8 +13,8 @@ func TestConvertFirewallAllowAndDeny(t *testing.T) {
 	deny := classic.FirewallRule{ID: "2", Action: "deny", Protocol: "tcp", Status: "active", DestinationPortStart: &port}
 	inactive := classic.FirewallRule{ID: "3", Action: "permit", Protocol: "tcp", Status: "inactive", DestinationPortStart: &port}
 	got := ConvertFirewallRules(ConvertFirewallArgs{
-		Resources: []classic.Resource{{Kind: "firewall", ID: "fw1", VLANIDs: []string{"10"}, FirewallRules: []classic.FirewallRule{allow, deny, inactive}}},
-		Selected:  []classic.Resource{{Kind: "vm", ID: "1", VLANIDs: []string{"10"}}},
+		Resources:  []classic.Resource{{Kind: "firewall", ID: "fw1", VLANIDs: []string{"10"}, FirewallRules: []classic.FirewallRule{allow, deny, inactive}}},
+		Selected:   []classic.Resource{{Kind: "vm", ID: "1", VLANIDs: []string{"10"}}},
 		IPMappings: []IPMapping{{SourceResourceID: "vm:1", SourceIP: "10.1.1.11", TargetIP: "10.240.0.4"}},
 	})
 	if len(got.Rules) != 1 || len(got.Untranslated) != 1 || len(got.Warnings) == 0 {

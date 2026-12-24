@@ -355,8 +355,11 @@ func convertVM(vm mo.VirtualMachine, networks map[string]Network) VM {
 	if config.Hardware.NumCoresPerSocket != nil {
 		entry.CoresPerSocket = int(*config.Hardware.NumCoresPerSocket)
 	}
+	entry.SnapshotsKnown = true
+	entry.PassthroughKnown = true
 	if config.BootOptions != nil {
 		entry.SecureBoot = boolValue(config.BootOptions.EfiSecureBootEnabled)
+		entry.SecureBootKnown = true
 		for _, device := range config.BootOptions.BootOrder {
 			if disk, ok := device.(*types.VirtualMachineBootOptionsBootableDiskDevice); ok {
 				entry.BootDiskKey = int(disk.DeviceKey)

@@ -82,20 +82,39 @@ type CanonicalEntity struct {
 	NICs       []NIC        `json:"nics,omitempty"`
 	Tags       []string     `json:"tags,omitempty"`
 	Provenance []Provenance `json:"provenance"`
+	// VMware carries VM compatibility facts used by Hyper-V design stages.
+	VMware *VMwareVMFacts `json:"vmware,omitempty"`
+	// BootDiskSource is "operator" when a boot disk was corrected by overlay.
+	BootDiskSource string `json:"boot_disk_source,omitempty"`
+}
+
+// VMwareVMFacts are VMware-only VM facts. Nil pointers mean unknown.
+type VMwareVMFacts struct {
+	GuestID            string `json:"guest_id,omitempty"`
+	Architecture       string `json:"architecture,omitempty"`
+	SecureBoot         *bool  `json:"secure_boot,omitempty"`
+	SecureBootKnown    bool   `json:"secure_boot_known,omitempty"`
+	HardwareVersion    string `json:"hardware_version,omitempty"`
+	ToolsStatus        string `json:"tools_status,omitempty"`
+	ToolsRunningStatus string `json:"tools_running_status,omitempty"`
+	SnapshotCount      *int   `json:"snapshot_count,omitempty"`
+	PassthroughDevices *int   `json:"passthrough_devices,omitempty"`
+	CoresPerSocket     *int   `json:"cores_per_socket,omitempty"`
 }
 
 // Disk is a virtual disk attached to a VM.
 type Disk struct {
-	ID              string   `json:"id"`
-	Label           string   `json:"label,omitempty"`
-	CapacityGB      *float64 `json:"capacity_gb,omitempty"`
-	Datastore       string   `json:"datastore,omitempty"`
-	Controller      string   `json:"controller,omitempty"`
-	ThinProvisioned bool     `json:"thin_provisioned,omitempty"`
-	Mode            string   `json:"mode,omitempty"`
-	Sharing         string   `json:"sharing,omitempty"`
-	RDM             bool     `json:"rdm,omitempty"`
-	Boot            bool     `json:"boot,omitempty"`
+	ID               string   `json:"id"`
+	Label            string   `json:"label,omitempty"`
+	CapacityGB       *float64 `json:"capacity_gb,omitempty"`
+	Datastore        string   `json:"datastore,omitempty"`
+	Controller       string   `json:"controller,omitempty"`
+	ThinProvisioned  bool     `json:"thin_provisioned,omitempty"`
+	Mode             string   `json:"mode,omitempty"`
+	Sharing          string   `json:"sharing,omitempty"`
+	RDM              bool     `json:"rdm,omitempty"`
+	RDMCompatibility string   `json:"rdm_compatibility,omitempty"`
+	Boot             bool     `json:"boot,omitempty"`
 }
 
 // NIC is a virtual adapter attached to a VM.
@@ -108,6 +127,9 @@ type NIC struct {
 	Connected   bool     `json:"connected"`
 	Addresses   []string `json:"addresses,omitempty"`
 	VLANID      *int     `json:"vlan_id,omitempty"`
+	Trunk       bool     `json:"trunk,omitempty"`
+	PrivateVLAN bool     `json:"private_vlan,omitempty"`
+	Opaque      bool     `json:"opaque,omitempty"`
 }
 
 // CanonicalRel is a typed edge between entities.
@@ -353,6 +375,7 @@ func FromVMware(inv vmware.Inventory, sourceKind string, source SourceProvenance
 			PowerState: vm.PowerState, Firmware: vm.Firmware, Template: vm.Template,
 			Datacenter: vm.Datacenter, Cluster: vm.Cluster, Host: vm.Host,
 			Provenance: prov("virtual machine " + first(vm.Key, vm.InstanceUUID, vm.Name)),
+			VMware:     vmFacts(vm),
 		}
 		if vm.NumCPU > 0 {
 			e.CPU = intPtr(vm.NumCPU)
@@ -379,7 +402,8 @@ func FromVMware(inv vmware.Inventory, sourceKind string, source SourceProvenance
 			disk := Disk{
 				ID: fmt.Sprintf("%s/disk/%d", id, d.Key), Label: d.Label, Datastore: d.Datastore,
 				Controller: d.Controller, ThinProvisioned: d.ThinProvisioned, Mode: d.Mode, Sharing: d.Sharing, RDM: d.RDM,
-				Boot: vm.BootDiskKey != 0 && d.Key == vm.BootDiskKey,
+				RDMCompatibility: d.RDMCompatibility,
+				Boot:             vm.BootDiskKey != 0 && d.Key == vm.BootDiskKey,
 			}
 			if d.CapacityGB > 0 {
 				disk.CapacityGB = floatPtr(d.CapacityGB)
@@ -398,6 +422,20 @@ func FromVMware(inv vmware.Inventory, sourceKind string, source SourceProvenance
 			nic := NIC{
 				ID: fmt.Sprintf("%s/nic/%d", id, n.Key), Label: n.Label, MAC: n.MAC, Network: n.Network,
 				AdapterType: n.AdapterType, Connected: n.Connected, Addresses: append([]string(nil), n.Addresses...),
+				Opaque: n.Opaque,
+			}
+			if n.Path != nil {
+				nic.Trunk, nic.PrivateVLAN = n.Path.Trunk, n.Path.PrivateVLAN
+				if n.Path.Kind == "opaque" {
+					nic.Opaque = true
+				}
+			}
+			if nw, ok := networks[first(n.NetworkKey, n.Network)]; ok {
+				nic.Trunk = nic.Trunk || nw.Trunk
+				nic.PrivateVLAN = nic.PrivateVLAN || nw.PrivateVLAN
+				if nw.Type == "opaque" {
+					nic.Opaque = true
+				}
 			}
 			vlan := 0
 			if n.Path != nil && n.Path.VLANID > 0 && n.Path.VLANID < 4095 && !n.Path.Trunk {
@@ -478,6 +516,47 @@ func nonNil[T any](v []T) []T {
 		return []T{}
 	}
 	return v
+}
+
+func vmFacts(vm vmware.VM) *VMwareVMFacts {
+	f := &VMwareVMFacts{
+		GuestID: vm.GuestID, Architecture: vmArchitecture(vm), HardwareVersion: vm.HardwareVersion,
+		ToolsStatus: vm.ToolsStatus, ToolsRunningStatus: vm.ToolsRunningStatus,
+	}
+	if vm.SecureBootKnown || vm.SecureBoot {
+		sb := vm.SecureBoot
+		f.SecureBoot, f.SecureBootKnown = &sb, true
+	}
+	if vm.SnapshotCount > 0 || vm.SnapshotsKnown {
+		n := vm.SnapshotCount
+		f.SnapshotCount = &n
+	}
+	if vm.PassthroughDevices > 0 || vm.PassthroughKnown {
+		n := vm.PassthroughDevices
+		f.PassthroughDevices = &n
+	}
+	if vm.CoresPerSocket > 0 {
+		n := vm.CoresPerSocket
+		f.CoresPerSocket = &n
+	}
+	return f
+}
+
+func vmArchitecture(vm vmware.VM) string {
+	if a := strings.TrimSpace(vm.Architecture); a != "" {
+		return strings.ToLower(a)
+	}
+	id := strings.ToLower(vm.GuestID)
+	name := strings.ToLower(vm.GuestFullName)
+	switch {
+	case strings.Contains(id, "arm") || strings.Contains(name, "arm"):
+		return "arm64"
+	case strings.Contains(id, "64") || strings.Contains(name, "64-bit") || strings.Contains(name, "x64"):
+		return "x86_64"
+	case strings.Contains(name, "32-bit"):
+		return "i386"
+	}
+	return ""
 }
 
 // VMs returns canonical VM entities.

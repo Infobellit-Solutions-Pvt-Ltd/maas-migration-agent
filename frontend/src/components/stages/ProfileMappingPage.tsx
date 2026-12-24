@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import {
-	answerDecision,
 	ApiError,
+	answerDecision,
 	approveStage,
 	editStageInput,
 	getStage,
@@ -11,9 +11,15 @@ import {
 	listExecutions,
 	listStageArtifacts,
 } from "../../lib/api";
+import {
+	type HyperVView,
+	isHyperVView,
+	unacknowledgedBlockers,
+} from "../../lib/hyperv";
 import { resolveStageContext, type StageSearch } from "../../lib/stageNav";
 import { stageResultAvailable } from "../../lib/stages";
 import { useConsole } from "../../lib/useConsole";
+import { HyperVProfileMapping } from "./HyperVProfileMapping";
 import { StageChrome } from "./StageChrome";
 
 type DiskOpt = { id: string; capacity_gb?: number; type?: string };
@@ -24,7 +30,9 @@ type PmResult = {
 			id?: string;
 			kind?: string;
 			name?: string;
-			source?: { disks?: Array<{ id?: string; capacity_gb?: number; type?: string }> };
+			source?: {
+				disks?: Array<{ id?: string; capacity_gb?: number; type?: string }>;
+			};
 		};
 	}>;
 };
@@ -87,8 +95,11 @@ export function buildProfileMappingFactsPayload(rows: VmFactRow[]) {
 			throw new Error(`boot_disk_id required for VM ${r.resource_id}`);
 		}
 	}
-	const targets = needing.length ? needing : rows.filter((r) => r.boot_disk_id.trim());
-	if (!targets.length) throw new Error("select a boot disk for each blocked VM");
+	const targets = needing.length
+		? needing
+		: rows.filter((r) => r.boot_disk_id.trim());
+	if (!targets.length)
+		throw new Error("select a boot disk for each blocked VM");
 	return {
 		facts: targets.map((r) => ({
 			resource_kind: "vm",
@@ -111,6 +122,7 @@ export function ProfileMappingPage({ search }: { search: StageSearch }) {
 	const [tab, setTab] = useState<"compute" | "readiness">("compute");
 	const [rows, setRows] = useState<VmFactRow[]>([]);
 	const [msg, setMsg] = useState<string | null>(null);
+	const [acknowledgedGaps, setAcknowledgedGaps] = useState<string[]>([]);
 
 	const stageRow = c.stages.find((s) => s.path === "profile_mapping");
 	const open = stageResultAvailable(stageRow);
@@ -154,13 +166,23 @@ export function ProfileMappingPage({ search }: { search: StageSearch }) {
 		queryKey: ["pm-result", c.session.tenantId, projectId, eid],
 		enabled: Boolean(projectId && eid && open),
 		queryFn: () =>
-			getStageResult(c.session, projectId, "profile_mapping", eid) as Promise<PmResult>,
+			getStageResult(
+				c.session,
+				projectId,
+				"profile_mapping",
+				eid,
+			) as Promise<PmResult>,
 		retry: false,
 	});
 
 	const view = viewQuery.data;
 	const servers = view?.servers || [];
 	const summary = view?.summary;
+	const hypervView = view as HyperVView | undefined;
+	const hyperv = isHyperVView(hypervView);
+	const unackedGaps = hyperv
+		? unacknowledgedBlockers(hypervView, acknowledgedGaps)
+		: [];
 
 	const derivedRows = useMemo(() => {
 		const mappings = resultQuery.data?.mappings || [];
@@ -295,10 +317,55 @@ export function ProfileMappingPage({ search }: { search: StageSearch }) {
 				artifact_id: pin.id,
 				artifact_version: pin.version,
 				artifact_sha256: pin.sha256,
+				...(hyperv
+					? { selections: { acknowledged_gaps: acknowledgedGaps } }
+					: {}),
 			});
 		},
 		onSuccess: async () => {
 			setMsg("Approval submitted.");
+			await qc.invalidateQueries();
+			await c.refresh();
+		},
+		onError: (err) =>
+			setMsg(err instanceof ApiError ? err.message : String(err)),
+	});
+
+	const hypervFactsMutation = useMutation({
+		mutationFn: async (patch: {
+			facts: Array<Record<string, unknown>>;
+			choices: Array<{ resource_id: string; intent: string }>;
+		}) => {
+			if (!projectId || !stageQuery.data) throw new Error("no stage");
+			const missingInfo = c.decisions.find(
+				(d) => d.kind === "MISSING_INFO" || d.kind === "missing_info",
+			);
+			if (missingInfo) {
+				return answerDecision(c.session, projectId, missingInfo.id, {
+					expected_stage_version: stageQuery.data.state_version,
+					answer: patch,
+					comment: "operator Hyper-V facts",
+				});
+			}
+			const arts = await listStageArtifacts(
+				c.session,
+				projectId,
+				"profile_mapping",
+			);
+			const base =
+				arts
+					.filter((a) => a.kind.includes("input"))
+					.sort((a, b) => b.version - a.version)[0]?.version || 1;
+			return editStageInput(c.session, projectId, "profile_mapping", {
+				expected_stage_version: stageQuery.data.state_version,
+				base_artifact_version: base,
+				patch,
+				reason: "operator_correction",
+				then_rerun: true,
+			});
+		},
+		onSuccess: async () => {
+			setMsg("Hyper-V facts submitted; stage will re-run.");
 			await qc.invalidateQueries();
 			await c.refresh();
 		},
@@ -350,7 +417,8 @@ export function ProfileMappingPage({ search }: { search: StageSearch }) {
 							!open ||
 							!awaitingApproval ||
 							approveMutation.isPending ||
-							!eid
+							!eid ||
+							unackedGaps.length > 0
 						}
 						onClick={() => void approveMutation.mutateAsync()}
 					>
@@ -366,6 +434,18 @@ export function ProfileMappingPage({ search }: { search: StageSearch }) {
 						Source Design completes.
 					</p>
 				</div>
+			) : hyperv && hypervView ? (
+				<HyperVProfileMapping
+					view={hypervView}
+					awaitingInput={awaitingInput}
+					awaitingApproval={awaitingApproval}
+					busy={hypervFactsMutation.isPending || approveMutation.isPending}
+					message={msg}
+					acknowledged={acknowledgedGaps}
+					onAcknowledged={setAcknowledgedGaps}
+					onSubmitFacts={(patch) => void hypervFactsMutation.mutateAsync(patch)}
+					onApprove={() => void approveMutation.mutateAsync()}
+				/>
 			) : (
 				<>
 					{(awaitingInput || rows.some((r) => r.needs_boot)) && (
@@ -495,8 +575,7 @@ export function ProfileMappingPage({ search }: { search: StageSearch }) {
 								</div>
 							) : (
 								servers.map((s) => {
-									const profile =
-										s.mapping?.recommendation?.profile || "—";
+									const profile = s.mapping?.recommendation?.profile || "—";
 									const status =
 										s.readiness?.status ||
 										s.mapping?.mapping?.mapping_status ||
@@ -548,9 +627,7 @@ export function ProfileMappingPage({ search }: { search: StageSearch }) {
 								<tbody>
 									{servers.map((s) => (
 										<tr key={s.resource_id}>
-											<td className="mono">
-												{s.server_name || s.resource_id}
-											</td>
+											<td className="mono">{s.server_name || s.resource_id}</td>
 											<td className="mono">{s.os || "—"}</td>
 											<td className="mono">
 												{s.mapping?.recommendation?.profile || "—"}

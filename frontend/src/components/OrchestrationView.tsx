@@ -1,10 +1,21 @@
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { answerDecision, ApiError } from "../lib/api";
-import { RevisionHistory } from "./RevisionHistory";
-import { CommunicationDecisionForm } from "./CommunicationDecisionForm";
+import { ApiError, answerDecision, getStageView } from "../lib/api";
 import { isDiscoveryCommunicationDecision } from "../lib/communication";
-import type { CollectionPreference } from "../lib/session";
+import {
+	blockerGaps,
+	type HyperVView,
+	hypervSummary,
+	isHyperVView,
+	unacknowledgedBlockers,
+} from "../lib/hyperv";
+import {
+	inventoryUploadForPath,
+	parseSourceVmIds,
+} from "../lib/inventoryFiles";
+import type { CollectionPreference, MigrationPath } from "../lib/session";
+import { pathLabel } from "../lib/session";
 import {
 	type AgentStagePath,
 	formatTime,
@@ -16,17 +27,22 @@ import {
 	stageRoute,
 } from "../lib/stages";
 import { useConsole } from "../lib/useConsole";
+import { CommunicationDecisionForm } from "./CommunicationDecisionForm";
+import { RevisionHistory } from "./RevisionHistory";
 
 export function OrchestrationView() {
 	const c = useConsole();
+	const [path, setPath] = useState<MigrationPath>("classic");
 	const [name, setName] = useState("customer-a-2vm");
 	const [vm1, setVm1] = useState("111");
 	const [vm2, setVm2] = useState("222");
+	const [vmwareVms, setVmwareVms] = useState("");
 	const [accountRef, setAccountRef] = useState("acct-ref");
 	const [accountId, setAccountId] = useState("999001");
 	const [mode, setMode] = useState<"GUIDED" | "AUTONOMOUS">("GUIDED");
 	const [collect, setCollect] = useState<CollectionPreference>("LIVE");
 	const [inventoryFile, setInventoryFile] = useState<File | null>(null);
+	const [fileError, setFileError] = useState<string | null>(null);
 	const [decisionBusy, setDecisionBusy] = useState<string | null>(null);
 	const [decisionErr, setDecisionErr] = useState<string | null>(null);
 
@@ -42,9 +58,6 @@ export function OrchestrationView() {
 	const currentDef = stageByType(c.current?.stage ?? c.project?.current_stage);
 	const currentState = c.current?.state ?? "READY";
 	const pin = c.currentExec;
-	const awaiting =
-		c.project?.execution_mode === "GUIDED" &&
-		currentState === "AWAITING_APPROVAL";
 	const canRetry =
 		currentState === "FAILED" ||
 		currentState === "VALIDATION_FAILED" ||
@@ -58,6 +71,36 @@ export function OrchestrationView() {
 	);
 	const resolvedEscalation = c.escalations.find((e) => e.status === "RESOLVED");
 	const pmReady = profileMappingHandoffReady(c.stages, c.handoffs);
+	const pmStage = c.stages.find((s) => s.path === "profile_mapping");
+	const pmExec = pmStage?.current_execution_id || "";
+	const [acknowledgedGaps, setAcknowledgedGaps] = useState<string[]>([]);
+	const pmViewQuery = useQuery({
+		queryKey: ["orch-pm-view", c.session.tenantId, c.project?.id, pmExec],
+		enabled: Boolean(c.project?.id && pmExec && c.session.tenantId),
+		queryFn: async () =>
+			(await getStageView(
+				c.session,
+				c.project?.id ?? "",
+				"profile_mapping",
+				pmExec,
+			)) as HyperVView,
+		retry: false,
+	});
+	const hypervProject = isHyperVView(pmViewQuery.data);
+	const stageBrief =
+		hypervProject && currentDef.path === "target_design"
+			? "Size the Hyper-V Failover Cluster, compare alternatives, and pin the selected path."
+			: currentDef.brief;
+	const hypervBlockers = hypervProject ? blockerGaps(pmViewQuery.data) : [];
+	const hypervUnacked = hypervProject
+		? unacknowledgedBlockers(pmViewQuery.data, acknowledgedGaps)
+		: [];
+	const hypervSummaryCounts = hypervProject
+		? hypervSummary(pmViewQuery.data)
+		: null;
+	const awaiting =
+		(c.project?.execution_mode === "GUIDED" || hypervProject) &&
+		currentState === "AWAITING_APPROVAL";
 	const canStart =
 		currentState === "READY" &&
 		currentDef.agentsApi &&
@@ -75,7 +118,7 @@ export function OrchestrationView() {
 			: null;
 
 	const nextWhy = !c.project
-		? "Create a two-VM project. SoftLayer LIVE uses server IBM_API_KEY; otherwise upload an inventory file."
+		? "Choose Classic to VPC or VMware to Hyper-V. Classic LIVE uses server IBM_API_KEY; VMware LIVE uses server VCENTER_* settings. Otherwise upload the matching inventory file."
 		: !currentDef.agentsApi
 			? "Target Design is the last stage on this agents API. Migration Execution stays on cmd/orchestrator."
 			: currentDef.path === "target_design" &&
@@ -108,7 +151,10 @@ export function OrchestrationView() {
 											? "Autonomous mode advances after a valid output."
 											: `Current stage is ${currentState}.`;
 
-	const answerException = async (decisionId: string, action: "RETRY" | "ESCALATE") => {
+	const answerException = async (
+		decisionId: string,
+		action: "RETRY" | "ESCALATE",
+	) => {
 		if (!c.project?.id || !c.current) return;
 		setDecisionBusy(decisionId);
 		setDecisionErr(null);
@@ -158,14 +204,52 @@ export function OrchestrationView() {
 						<div>
 							<div className="kicker">Project intake</div>
 							<h2 className="panel-title" style={{ marginTop: 6 }}>
-								Open a Phase 1 migration
+								Open a migration
 							</h2>
 							<p className="muted">
-								Exactly two Classic VMs. SoftLayer LIVE needs{" "}
-								<code>IBM_API_KEY</code> on the agents API process; without a key
-								upload Cognos Excel / UTF-16 TSV / discovery JSON. Mode is
-								immutable.
+								Choose Classic to VPC or VMware to Hyper-V. Classic uses two
+								source VMs. VMware can collect from vCenter or an RVTools
+								workbook. Mode is immutable.
 							</p>
+							<div className="seg" style={{ marginTop: 12 }}>
+								<label>
+									<input
+										type="radio"
+										name="path"
+										value="classic"
+										checked={path === "classic"}
+										onChange={() => {
+											setPath("classic");
+											setInventoryFile(null);
+											setFileError(null);
+										}}
+									/>{" "}
+									<b>Classic to VPC</b>
+									<div className="muted">
+										Two Classic VMs. SoftLayer LIVE needs{" "}
+										<code>IBM_API_KEY</code>; otherwise upload Cognos Excel,
+										UTF-16 TSV, or discovery JSON.
+									</div>
+								</label>
+								<label>
+									<input
+										type="radio"
+										name="path"
+										value="vmware"
+										checked={path === "vmware"}
+										onChange={() => {
+											setPath("vmware");
+											setInventoryFile(null);
+											setFileError(null);
+										}}
+									/>{" "}
+									<b>VMware to Hyper-V</b>
+									<div className="muted">
+										Live vCenter uses server <code>VCENTER_*</code> settings.
+										Otherwise upload an RVTools <code>.xlsx</code> workbook.
+									</div>
+								</label>
+							</div>
 							<div className="create-grid">
 								<label className="block">
 									Project name
@@ -177,7 +261,11 @@ export function OrchestrationView() {
 								</label>
 								<label className="block">
 									Operator
-									<input className="field" value={c.session.userId || "…"} disabled />
+									<input
+										className="field"
+										value={c.session.userId || "…"}
+										disabled
+									/>
 								</label>
 								<label className="block">
 									Account ref
@@ -187,30 +275,46 @@ export function OrchestrationView() {
 										onChange={(e) => setAccountRef(e.target.value)}
 									/>
 								</label>
-								<label className="block">
-									Account id
-									<input
-										className="field"
-										value={accountId}
-										onChange={(e) => setAccountId(e.target.value)}
-									/>
-								</label>
-								<label className="block">
-									Source VM 1
-									<input
-										className="field"
-										value={vm1}
-										onChange={(e) => setVm1(e.target.value)}
-									/>
-								</label>
-								<label className="block">
-									Source VM 2
-									<input
-										className="field"
-										value={vm2}
-										onChange={(e) => setVm2(e.target.value)}
-									/>
-								</label>
+								{path === "classic" ? (
+									<label className="block">
+										Account id
+										<input
+											className="field"
+											value={accountId}
+											onChange={(e) => setAccountId(e.target.value)}
+										/>
+									</label>
+								) : (
+									<label className="block">
+										Source VMs
+										<input
+											className="field"
+											placeholder="Leave blank to include every discovered VM"
+											value={vmwareVms}
+											onChange={(e) => setVmwareVms(e.target.value)}
+										/>
+									</label>
+								)}
+								{path === "classic" ? (
+									<>
+										<label className="block">
+											Source VM 1
+											<input
+												className="field"
+												value={vm1}
+												onChange={(e) => setVm1(e.target.value)}
+											/>
+										</label>
+										<label className="block">
+											Source VM 2
+											<input
+												className="field"
+												value={vm2}
+												onChange={(e) => setVm2(e.target.value)}
+											/>
+										</label>
+									</>
+								) : null}
 							</div>
 							<div className="seg" style={{ marginTop: 12 }}>
 								<label>
@@ -247,10 +351,25 @@ export function OrchestrationView() {
 										checked={collect === "LIVE"}
 										onChange={() => setCollect("LIVE")}
 									/>{" "}
-									<b>Connect IBM API key</b>
+									<b>
+										{path === "vmware"
+											? "Collect from vCenter"
+											: "Connect IBM API key"}
+									</b>
 									<div className="muted">
-										Uses server <code>IBM_API_KEY</code> at Discovery run. Never
-										sent from the browser.
+										{path === "vmware" ? (
+											<>
+												Uses server <code>VCENTER_URL</code>,{" "}
+												<code>VCENTER_USERNAME</code>, and{" "}
+												<code>VCENTER_PASSWORD</code>. Credentials stay on the
+												server.
+											</>
+										) : (
+											<>
+												Uses server <code>IBM_API_KEY</code> at Discovery run.
+												Never sent from the browser.
+											</>
+										)}
 									</div>
 								</label>
 								<label>
@@ -261,66 +380,132 @@ export function OrchestrationView() {
 										checked={collect === "IMPORT"}
 										onChange={() => setCollect("IMPORT")}
 									/>{" "}
-									<b>Upload inventory file</b>
+									<b>
+										{path === "vmware"
+											? "Upload RVTools workbook"
+											: "Upload inventory file"}
+									</b>
 									<div className="muted">
-										Required when no key. Accepts .xlsx .csv .tsv .json
+										{path === "vmware"
+											? "Accepts an RVTools .xlsx export"
+											: "Accepts Cognos .xlsx .csv .tsv or discovery JSON"}
 									</div>
 									<input
 										className="field"
 										type="file"
-										accept=".xlsx,.csv,.tsv,.json"
-										style={{ marginTop: 8 }}
-										onChange={(e) =>
-											setInventoryFile(e.target.files?.[0] ?? null)
+										accept={
+											path === "vmware" ? ".xlsx" : ".xlsx,.csv,.tsv,.json"
 										}
+										style={{ marginTop: 8 }}
+										onChange={(e) => {
+											setInventoryFile(e.target.files?.[0] ?? null);
+											setFileError(null);
+										}}
 									/>
 								</label>
 							</div>
 							<div className="scope">
-								<div>
-									<div className="kicker">Source</div>
-									<b>{vm1}</b>
-									<div className="mono">Classic</div>
-								</div>
-								<div>
-									<div className="kicker">Source</div>
-									<b>{vm2}</b>
-									<div className="mono">Classic</div>
-								</div>
+								{path === "classic" ? (
+									<>
+										<div>
+											<div className="kicker">Source</div>
+											<b>{vm1}</b>
+											<div className="mono">Classic</div>
+										</div>
+										<div>
+											<div className="kicker">Source</div>
+											<b>{vm2}</b>
+											<div className="mono">Classic</div>
+										</div>
+									</>
+								) : (
+									<div>
+										<div className="kicker">Source</div>
+										<b>
+											{parseSourceVmIds(vmwareVms).length
+												? parseSourceVmIds(vmwareVms).join(", ")
+												: "All discovered VMs"}
+										</b>
+										<div className="mono">VMware</div>
+									</div>
+								)}
 								<div>
 									<div className="kicker">Account</div>
 									<b>{accountRef}</b>
-									<div className="mono">{accountId}</div>
+									<div className="mono">
+										{path === "classic" ? accountId : pathLabel(path)}
+									</div>
 								</div>
 								<div>
-									<div className="kicker">Boundary</div>
-									<b>2 VMs</b>
-									<div className="mono">one project per tenant</div>
+									<div className="kicker">Path</div>
+									<b>{pathLabel(path)}</b>
+									<div className="mono">
+										{path === "classic" ? "2 VMs" : "optional VM filter"}
+									</div>
 								</div>
 							</div>
+							{fileError ? (
+								<div className="error" style={{ marginBottom: 8 }}>
+									{fileError}
+								</div>
+							) : null}
 							<button
 								className="btn primary"
 								type="button"
 								disabled={c.busy}
 								onClick={() => {
-									const idNum = Number(accountId);
-									if (!Number.isFinite(idNum) || idNum <= 0) {
-										alert("account id must be a positive number");
-										return;
-									}
-									if (collect === "IMPORT" && !inventoryFile) {
-										alert("Upload an inventory file for IMPORT, or switch to LIVE.");
-										return;
-									}
-									void c.create({
-										name,
-										execution_mode: mode,
-										account_ref: accountRef.trim(),
-										account_id: idNum,
-										source_vm_ids: [vm1.trim(), vm2.trim()],
-										collection_preference: collect,
-										inventoryFile,
-									});
+									void (async () => {
+										setFileError(null);
+										if (!accountRef.trim()) {
+											alert("account ref is required");
+											return;
+										}
+										let idNum = 0;
+										if (path === "classic") {
+											idNum = Number(accountId);
+											if (!Number.isFinite(idNum) || idNum <= 0) {
+												alert("account id must be a positive number");
+												return;
+											}
+											if (!vm1.trim() || !vm2.trim()) {
+												alert("Classic projects need exactly two source VMs");
+												return;
+											}
+										}
+										if (collect === "IMPORT") {
+											if (!inventoryFile) {
+												alert(
+													path === "vmware"
+														? "Upload an RVTools workbook, or switch to live vCenter."
+														: "Upload an inventory file for IMPORT, or switch to LIVE.",
+												);
+												return;
+											}
+											try {
+												await inventoryUploadForPath(path, inventoryFile);
+											} catch (err) {
+												setFileError(
+													err instanceof Error
+														? err.message
+														: "inventory file does not match the selected path",
+												);
+												return;
+											}
+										}
+										void c.create({
+											name,
+											execution_mode: mode,
+											account_ref: accountRef.trim(),
+											account_id: idNum,
+											source_vm_ids:
+												path === "classic"
+													? [vm1.trim(), vm2.trim()]
+													: parseSourceVmIds(vmwareVms),
+											collection_preference: collect,
+											platform: path,
+											inventoryFile,
+										});
+									})();
 								}}
 							>
 								Create project
@@ -331,15 +516,21 @@ export function OrchestrationView() {
 							<div className="kicker">Orchestration</div>
 							<h2 className="panel-title">{currentDef.name}</h2>
 							<p className="muted">
-								{currentDef.agent} proposes {currentDef.output}.{" "}
-								{currentDef.brief}
+								{currentDef.agent} proposes {currentDef.output}. {stageBrief}
 							</p>
 							<section className="vm-strip" aria-label="Selected source VMs">
-								{c.project.source_vm_ids.map((id) => (
+								{(c.project.source_vm_ids.length
+									? c.project.source_vm_ids
+									: ["All discovered VMs"]
+								).map((id) => (
 									<div key={id} className="vm-card">
-										<div className="kicker">Source VM</div>
+										<div className="kicker">
+											{pathLabel(c.project?.platform)}
+										</div>
 										<b className="mono">{id}</b>
-										<div className="mono">collection {c.project?.collection}</div>
+										<div className="mono">
+											collection {c.project?.collection}
+										</div>
 										<div className="mono">account {c.project?.account_ref}</div>
 									</div>
 								))}
@@ -356,7 +547,8 @@ export function OrchestrationView() {
 												? `id ${pin.output_artifact_id}`
 												: "artifact pending"}
 											{" · "}
-											sha256 {pin?.output_sha256 || "pending until the agent returns"}
+											sha256{" "}
+											{pin?.output_sha256 || "pending until the agent returns"}
 										</div>
 									</div>
 									<span
@@ -396,9 +588,7 @@ export function OrchestrationView() {
 											</tr>
 											<tr>
 												<th>summary</th>
-												<td className="mono">
-													{pin?.summary || currentDef.brief}
-												</td>
+												<td className="mono">{pin?.summary || stageBrief}</td>
 											</tr>
 											<tr>
 												<th>pin</th>
@@ -422,7 +612,9 @@ export function OrchestrationView() {
 										<div>
 											<b>Engineering escalations</b>
 										</div>
-										<span className={`chip ${openEscalation ? "warn" : "plain"}`}>
+										<span
+											className={`chip ${openEscalation ? "warn" : "plain"}`}
+										>
 											{openEscalation?.status ??
 												resolvedEscalation?.status ??
 												c.escalations[0]?.status}
@@ -461,7 +653,11 @@ export function OrchestrationView() {
 									</header>
 									<div className="body">
 										{c.decisions.map((d) => (
-											<div key={d.id} className="mono" style={{ marginBottom: 8 }}>
+											<div
+												key={d.id}
+												className="mono"
+												style={{ marginBottom: 8 }}
+											>
 												{d.code} · {d.kind}
 												<div className="muted">{d.prompt}</div>
 												<div
@@ -540,6 +736,43 @@ export function OrchestrationView() {
 									</div>
 								</section>
 							) : null}
+							{hypervSummaryCounts ? (
+								<div className="card" style={{ marginTop: 14 }}>
+									<div className="kicker">Hyper-V mapping readiness</div>
+									<div className="mono">
+										selected {hypervSummaryCounts.selected} · ready{" "}
+										{hypervSummaryCounts.ready} · ready with warnings{" "}
+										{hypervSummaryCounts.warnings} · not ready{" "}
+										{hypervSummaryCounts.notReady} · open gaps{" "}
+										{hypervSummaryCounts.openGaps}
+									</div>
+									{hypervBlockers.length ? (
+										<div style={{ marginTop: 8 }}>
+											{hypervBlockers.map((g) => (
+												<label key={g.gap_id} style={{ display: "block" }}>
+													<input
+														type="checkbox"
+														checked={acknowledgedGaps.includes(g.gap_id)}
+														onChange={() =>
+															setAcknowledgedGaps((prev) =>
+																prev.includes(g.gap_id)
+																	? prev.filter((id) => id !== g.gap_id)
+																	: [...prev, g.gap_id],
+															)
+														}
+													/>{" "}
+													<span className="mono">{g.gap_id}</span> · {g.message}
+												</label>
+											))}
+										</div>
+									) : null}
+									<div className="muted" style={{ marginTop: 8 }}>
+										{pmStage?.state === "COMPLETED"
+											? "Hyper-V mapping is approved. Start Target Design to size the Failover Cluster."
+											: "Approve the Hyper-V mapping, then start Target Design to size the Failover Cluster."}
+									</div>
+								</div>
+							) : null}
 							<div className="dock" style={{ marginTop: 14 }}>
 								<div className="why">{nextWhy}</div>
 								<div className="row" style={{ flexWrap: "wrap" }}>
@@ -567,8 +800,20 @@ export function OrchestrationView() {
 									<button
 										className="btn approve"
 										type="button"
-										disabled={c.busy || !awaiting}
-										onClick={() => void c.approveCurrent()}
+										disabled={
+											c.busy ||
+											!awaiting ||
+											(hypervProject &&
+												currentDef.path === "profile_mapping" &&
+												hypervUnacked.length > 0)
+										}
+										onClick={() =>
+											void c.approveCurrent(
+												hypervProject && currentDef.path === "profile_mapping"
+													? acknowledgedGaps
+													: undefined,
+											)
+										}
 									>
 										Approve exact artifact
 									</button>

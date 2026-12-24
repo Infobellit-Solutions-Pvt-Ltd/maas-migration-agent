@@ -7,6 +7,15 @@ const (
 
 	KindProfileMappingInput  = "profile-mapping-input"
 	KindProfileMappingOutput = "profile-mapping-output"
+
+	TargetEnvironmentHyperV = "hyperv"
+	TargetEnvironmentVPC    = "vpc"
+
+	MigrationPathClassicToVPC   = "CLASSIC_TO_VPC"
+	MigrationPathVMwareToHyperV = "VMWARE_TO_HYPERV"
+
+	IntentPreserveFirmware = "preserve_firmware"
+	IntentConvertToGen2    = "convert_to_gen2"
 )
 
 // ProfileMappingFact is an operator-supplied source fact (never a target override).
@@ -19,6 +28,9 @@ type ProfileMappingFact struct {
 	Category       string `json:"category,omitempty"`
 	BootDiskID     string `json:"boot_disk_id,omitempty"`
 	BootMode       string `json:"boot_mode,omitempty"`
+	GuestOS        string `json:"guest_os,omitempty"`
+	Architecture   string `json:"architecture,omitempty"`
+	SecureBoot     *bool  `json:"secure_boot,omitempty"`
 }
 
 // ProfileIntentChoice records a preferred mapping intent for a VM.
@@ -35,6 +47,10 @@ type ProfileMappingInput struct {
 	SelectedVMIDs   []string              `json:"selected_vm_ids"`
 	Facts           []ProfileMappingFact  `json:"facts,omitempty"`
 	Choices         []ProfileIntentChoice `json:"choices,omitempty"`
+
+	Platform          string       `json:"platform,omitempty"`
+	TargetEnvironment string       `json:"target_environment,omitempty"`
+	DiscoveryRef      *ArtifactRef `json:"discovery_ref,omitempty"`
 }
 
 // ProfileOptionDTO is one intent option on a mapping.
@@ -169,15 +185,97 @@ type GuidanceDTO struct {
 
 // ProfileMappingRow is one VM mapping in the stage output (nested enriched shape).
 type ProfileMappingRow struct {
-	Resource        ResourceInfoDTO       `json:"resource"`
-	Mapping         MappingMetaDTO        `json:"mapping"`
-	Recommendations *BMRecommendationsDTO `json:"recommendations,omitempty"`
-	VSITarget       *VSITargetDTO         `json:"vsi_target,omitempty"`
-	Selection       SelectionDTO          `json:"selection"`
-	Options         []ProfileOptionDTO    `json:"options,omitempty"`
-	Guidance        GuidanceDTO           `json:"guidance"`
-	View            *MappingViewDTO       `json:"view,omitempty"`
+	Resource        ResourceInfoDTO           `json:"resource"`
+	Mapping         MappingMetaDTO            `json:"mapping"`
+	Recommendations *BMRecommendationsDTO     `json:"recommendations,omitempty"`
+	VSITarget       *VSITargetDTO             `json:"vsi_target,omitempty"`
+	Selection       SelectionDTO              `json:"selection"`
+	Options         []ProfileOptionDTO        `json:"options,omitempty"`
+	Guidance        GuidanceDTO               `json:"guidance"`
+	View            *MappingViewDTO           `json:"view,omitempty"`
 	Recommendation  *ProfileRecommendationDTO `json:"recommendation,omitempty"`
+	HyperVTarget    *HyperVTargetDTO          `json:"hyperv_target,omitempty"`
+	HyperVOptions   []HyperVOptionDTO         `json:"hyperv_options,omitempty"`
+	Gaps            []HyperVGapDTO            `json:"gaps,omitempty"`
+}
+
+// HyperVDiskDTO is one source disk mapped onto a Hyper-V disk.
+type HyperVDiskDTO struct {
+	SourceDiskID     string   `json:"source_disk_id"`
+	Label            string   `json:"label,omitempty"`
+	Boot             bool     `json:"boot"`
+	BootSource       string   `json:"boot_source,omitempty"` // evidence | operator
+	CapacityGB       *float64 `json:"capacity_gb,omitempty"`
+	SourceController string   `json:"source_controller,omitempty"`
+	Controller       string   `json:"controller"`
+	Format           string   `json:"format"`
+	Provisioning     string   `json:"provisioning,omitempty"`
+	Conversion       string   `json:"conversion,omitempty"`
+	SourceDatastore  string   `json:"source_datastore,omitempty"`
+}
+
+// HyperVNICDTO is one source NIC mapped onto a Hyper-V adapter requirement.
+type HyperVNICDTO struct {
+	SourceNICID       string   `json:"source_nic_id"`
+	Label             string   `json:"label,omitempty"`
+	SourceAdapter     string   `json:"source_adapter,omitempty"`
+	Adapter           string   `json:"adapter"`
+	SourcePortGroup   string   `json:"source_port_group,omitempty"`
+	VLANID            *int     `json:"vlan_id,omitempty"`
+	Addresses         []string `json:"addresses,omitempty"`
+	SwitchRequirement string   `json:"switch_requirement,omitempty"`
+	Connected         bool     `json:"connected"`
+}
+
+// HyperVTargetDTO is the per-VM Hyper-V configuration profile.
+type HyperVTargetDTO struct {
+	ProfileID          string          `json:"profile_id"`
+	Generation         int             `json:"generation"`
+	Firmware           string          `json:"firmware,omitempty"`
+	SecureBoot         bool            `json:"secure_boot"`
+	SecureBootTemplate string          `json:"secure_boot_template,omitempty"`
+	GuestFamily        string          `json:"guest_family,omitempty"`
+	GuestOS            string          `json:"guest_os,omitempty"`
+	VCPUs              int             `json:"vcpus,omitempty"`
+	MemoryMiB          int             `json:"memory_mib,omitempty"`
+	BootDiskID         string          `json:"boot_disk_id,omitempty"`
+	BootDiskSource     string          `json:"boot_disk_source,omitempty"`
+	Disks              []HyperVDiskDTO `json:"disks"`
+	NICs               []HyperVNICDTO  `json:"nics"`
+	Integration        string          `json:"integration_services,omitempty"`
+	MigrationMethod    string          `json:"migration_method,omitempty"`
+}
+
+// HyperVOptionDTO is one Hyper-V configuration alternative.
+type HyperVOptionDTO struct {
+	Intent           string `json:"intent"`
+	ProfileID        string `json:"profile_id"`
+	Generation       int    `json:"generation"`
+	Firmware         string `json:"firmware,omitempty"`
+	RequiresDecision bool   `json:"requires_decision,omitempty"`
+	Rationale        string `json:"rationale,omitempty"`
+}
+
+// HyperVGapDTO is a flagged compatibility gap for one VM.
+type HyperVGapDTO struct {
+	GapID        string `json:"gap_id"`
+	ResourceID   string `json:"resource_id"`
+	Category     string `json:"category"`
+	Severity     string `json:"severity"` // blocker | warning
+	Code         string `json:"code"`
+	Message      string `json:"message"`
+	Evidence     string `json:"evidence,omitempty"`
+	Remediation  string `json:"remediation,omitempty"`
+	ResolvableBy string `json:"resolvable_by,omitempty"`
+	MissingInfo  bool   `json:"missing_info,omitempty"`
+}
+
+// HyperVGapSummary counts flagged gaps across the mapping.
+type HyperVGapSummary struct {
+	Blockers    int `json:"blockers"`
+	Warnings    int `json:"warnings"`
+	MissingInfo int `json:"missing_info"`
+	NotReadyVMs int `json:"not_ready_vms"`
 }
 
 // ResourceID helper for consumers.
@@ -249,6 +347,13 @@ type ProfileMappingOutput struct {
 	Findings           []ProfileMappingFinding `json:"findings"`
 	SupplementalFacts  []ProfileMappingFact    `json:"supplemental_facts"`
 	RequiresReview     bool                    `json:"requires_review"`
+
+	Platform          string            `json:"platform,omitempty"`
+	TargetEnvironment string            `json:"target_environment,omitempty"`
+	MigrationPath     string            `json:"migration_path,omitempty"`
+	Gaps              []HyperVGapDTO    `json:"gaps,omitempty"`
+	GapSummary        *HyperVGapSummary `json:"gap_summary,omitempty"`
+	DependencyKeys    []string          `json:"dependency_keys,omitempty"`
 }
 
 // NewProfileMappingInput builds a system-owned input pinned to Source Design.

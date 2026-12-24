@@ -10,6 +10,7 @@ import (
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/profilemapping"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/sourcedesign"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/targetdesign/hyperv"
 )
 
 // ToolInvoker is the Gateway surface the Target Design StageAgent needs.
@@ -60,12 +61,6 @@ func (a StageAgent) Run(ctx context.Context, env stageagent.ExecutionEnvelope) (
 	if err != nil {
 		return failEnv(base, "invalid_input"), nil
 	}
-	if missingRequirements(input.Requirements) {
-		return needsInputEnv(base, stageagent.Blocker{
-			Code: "missing_requirements", Severity: stageagent.SeverityBlocker, Category: stageagent.CategoryMissingInfo,
-			Message: "Target design requirements are incomplete", ResolvableBy: stageagent.ResolvableOperator,
-		}), nil
-	}
 
 	discArt, err := a.Gateway.InvokeFromEnvelope(ctx, env, profile, "artifact.read", map[string]any{
 		"artifact_id": input.DiscoveryRef.ArtifactID,
@@ -115,6 +110,23 @@ func (a StageAgent) Run(ctx context.Context, env stageagent.ExecutionEnvelope) (
 		return needsInputEnv(base, stageagent.Blocker{
 			Code: "overlay_conflict", Severity: stageagent.SeverityBlocker, Category: stageagent.CategoryMissingInfo,
 			Message: "profile_mapping_ref sha256 mismatch", ResolvableBy: stageagent.ResolvableOperator,
+		}), nil
+	}
+
+	hypervMapping := isHyperVMapping(pmOut)
+	if hypervMapping {
+		if classicRequirementsPresent(input.Requirements) && input.Requirements.HyperV == nil {
+			return failEnv(base, "platform_mismatch"), nil
+		}
+		return a.runHyperV(ctx, env, base, profile, input, disc, discSHA, sdOut, sdSHA, pmOut, pmSHA)
+	}
+	if input.Requirements.HyperV != nil {
+		return failEnv(base, "platform_mismatch"), nil
+	}
+	if missingRequirements(input.Requirements) {
+		return needsInputEnv(base, stageagent.Blocker{
+			Code: "missing_requirements", Severity: stageagent.SeverityBlocker, Category: stageagent.CategoryMissingInfo,
+			Message: "Target design requirements are incomplete", ResolvableBy: stageagent.ResolvableOperator,
 		}), nil
 	}
 
@@ -269,6 +281,29 @@ func (a StageAgent) Run(ctx context.Context, env stageagent.ExecutionEnvelope) (
 	base.OutputSHA256 = outRef.SHA256
 	base.CompletedAt = time.Now().UTC()
 	return base, nil
+}
+
+func isHyperVMapping(pm stageagent.ProfileMappingOutput) bool {
+	if pm.Platform == stageagent.PlatformVMware || pm.TargetEnvironment == stageagent.TargetEnvironmentHyperV || pm.MigrationPath == stageagent.MigrationPathVMwareToHyperV {
+		return true
+	}
+	for _, m := range pm.Mappings {
+		if m.HyperVTarget != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func classicRequirementsPresent(r stageagent.TargetDesignRequirements) bool {
+	return r.SubnetCIDR != "" || r.AddressPrefix != "" || r.Access != "" || r.RangesReviewed
+}
+
+func missingHyperVRequirements(r stageagent.TargetDesignRequirements) bool {
+	if r.HyperV == nil {
+		return true
+	}
+	return len(hyperv.MissingRequirements(hyperv.RequirementsFromInput(r.HyperV))) > 0
 }
 
 func missingRequirements(r stageagent.TargetDesignRequirements) bool {

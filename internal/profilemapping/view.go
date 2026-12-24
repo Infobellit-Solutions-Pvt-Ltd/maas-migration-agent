@@ -9,27 +9,39 @@ type ViewSummary struct {
 	NeedsAttention int     `json:"needs_attention"`
 	Blocked        int     `json:"blocked"`
 	AvgScore       float64 `json:"avg_mri_score"`
+	OpenGaps       int     `json:"open_gaps,omitempty"`
+	BlockerGaps    int     `json:"blocker_gaps,omitempty"`
+	WarningGaps    int     `json:"warning_gaps,omitempty"`
 }
 
 // ServerView is one expandable row / card set for the UI.
 type ServerView struct {
-	ServerName   string                      `json:"server_name"`
-	ResourceID   string                      `json:"resource_id"`
-	ResourceKind string                      `json:"resource_kind"`
-	OS           string                      `json:"os,omitempty"`
-	Compute      *stageagent.MappingViewDTO  `json:"compute,omitempty"`
-	Network      map[string]any              `json:"network,omitempty"`
-	Storage      map[string]any              `json:"storage,omitempty"`
-	Mapping      *stageagent.ProfileMappingRow `json:"mapping,omitempty"`
-	Readiness    *stageagent.ReadinessRowDTO `json:"readiness,omitempty"`
-	Issues       []string                    `json:"issues,omitempty"`
+	ServerName    string                        `json:"server_name"`
+	ResourceID    string                        `json:"resource_id"`
+	ResourceKind  string                        `json:"resource_kind"`
+	OS            string                        `json:"os,omitempty"`
+	Compute       *stageagent.MappingViewDTO    `json:"compute,omitempty"`
+	Network       map[string]any                `json:"network,omitempty"`
+	Storage       map[string]any                `json:"storage,omitempty"`
+	Mapping       *stageagent.ProfileMappingRow `json:"mapping,omitempty"`
+	Readiness     *stageagent.ReadinessRowDTO   `json:"readiness,omitempty"`
+	Issues        []string                      `json:"issues,omitempty"`
+	HyperVTarget  *stageagent.HyperVTargetDTO   `json:"hyperv_target,omitempty"`
+	HyperVOptions []stageagent.HyperVOptionDTO  `json:"hyperv_options,omitempty"`
+	Gaps          []stageagent.HyperVGapDTO     `json:"gaps,omitempty"`
 }
 
 // StageView is the parsed frontend-facing DTO.
 type StageView struct {
-	SchemaVersion string       `json:"schema_version"`
-	Summary       ViewSummary  `json:"summary"`
-	Servers       []ServerView `json:"servers"`
+	SchemaVersion     string                          `json:"schema_version"`
+	Summary           ViewSummary                     `json:"summary"`
+	Servers           []ServerView                    `json:"servers"`
+	Platform          string                          `json:"platform,omitempty"`
+	TargetEnvironment string                          `json:"target_environment,omitempty"`
+	MigrationPath     string                          `json:"migration_path,omitempty"`
+	Gaps              []stageagent.HyperVGapDTO       `json:"gaps,omitempty"`
+	GapSummary        *stageagent.HyperVGapSummary    `json:"gap_summary,omitempty"`
+	SkippedResources  []stageagent.SkippedResourceDTO `json:"skipped_resources,omitempty"`
 }
 
 const SchemaProfileMappingView = "profile-mapping-view.v1"
@@ -89,6 +101,17 @@ func BuildView(out stageagent.ProfileMappingOutput, names map[string]string, osB
 				sv.Storage["profile"] = m.Recommendation.Profile
 			}
 		}
+		if m.HyperVTarget != nil {
+			sv.HyperVTarget = m.HyperVTarget
+			sv.HyperVOptions = m.HyperVOptions
+			sv.Gaps = m.Gaps
+			if sv.OS == "" {
+				sv.OS = m.HyperVTarget.GuestOS
+			}
+			for _, g := range m.Gaps {
+				sv.Issues = append(sv.Issues, g.Code)
+			}
+		}
 		if r, ok := byID[rid]; ok {
 			rr := r
 			sv.Readiness = &rr
@@ -100,7 +123,7 @@ func BuildView(out stageagent.ProfileMappingOutput, names map[string]string, osB
 		}
 		servers = append(servers, sv)
 	}
-	return StageView{
+	view := StageView{
 		SchemaVersion: SchemaProfileMappingView,
 		Summary: ViewSummary{
 			TotalServers: len(out.Mappings), Ready: ready, NeedsAttention: attention,
@@ -108,4 +131,21 @@ func BuildView(out stageagent.ProfileMappingOutput, names map[string]string, osB
 		},
 		Servers: servers,
 	}
+	if out.Platform == stageagent.PlatformVMware || out.TargetEnvironment == stageagent.TargetEnvironmentHyperV {
+		view.Platform = stageagent.PlatformVMware
+		view.TargetEnvironment = stageagent.TargetEnvironmentHyperV
+		view.MigrationPath = stageagent.MigrationPathVMwareToHyperV
+		view.Gaps = out.Gaps
+		view.GapSummary = out.GapSummary
+		view.SkippedResources = out.SkippedResources
+		view.Summary.OpenGaps = len(out.Gaps)
+		for _, g := range out.Gaps {
+			if g.Severity == "blocker" {
+				view.Summary.BlockerGaps++
+			} else {
+				view.Summary.WarningGaps++
+			}
+		}
+	}
+	return view
 }

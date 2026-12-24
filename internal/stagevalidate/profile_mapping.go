@@ -14,18 +14,18 @@ import (
 
 // ProfileMappingInput holds facts the Profile Mapping validator recomputes against.
 type ProfileMappingInput struct {
-	SourceVMIDs          []string
-	ExecutionMode        string
-	ArtifactID           string
-	ArtifactVersion      int
-	ArtifactSHA256       string
-	ExecutionID          string
-	Payload              []byte
-	SourceDesignSHA256   string
-	ExpectedCatalogHash  string
-	ExpectedRulesHash    string
-	ExpectedPolicy       string
-	Choices              []stageagent.ProfileIntentChoice
+	SourceVMIDs         []string
+	ExecutionMode       string
+	ArtifactID          string
+	ArtifactVersion     int
+	ArtifactSHA256      string
+	ExecutionID         string
+	Payload             []byte
+	SourceDesignSHA256  string
+	ExpectedCatalogHash string
+	ExpectedRulesHash   string
+	ExpectedPolicy      string
+	Choices             []stageagent.ProfileIntentChoice
 }
 
 // ValidateProfileMapping runs SCHEMA → INTEGRITY → INVARIANTS → POLICY.
@@ -69,7 +69,13 @@ func ValidateProfileMapping(ctx context.Context, in ProfileMappingInput) (Report
 	}
 	rep.Levels = append(rep.Levels, Level{Level: "INTEGRITY", Status: LevelPass})
 
-	checks, verdict := profileMappingInvariants(out, in)
+	var checks []Check
+	var verdict string
+	if out.Platform == stageagent.PlatformVMware || out.TargetEnvironment == stageagent.TargetEnvironmentHyperV || out.MigrationPath == stageagent.MigrationPathVMwareToHyperV {
+		checks, verdict = hyperVMappingInvariants(out, in)
+	} else {
+		checks, verdict = profileMappingInvariants(out, in)
+	}
 	status := LevelPass
 	for _, c := range checks {
 		if c.Status == LevelFail {
@@ -92,6 +98,9 @@ func ValidateProfileMapping(ctx context.Context, in ProfileMappingInput) (Report
 	rep.Verdict = stageagent.VerdictAccepted
 	if in.ExecutionMode == stageagent.ModeAutonomous {
 		rep.Acceptance = stageagent.AcceptanceSystem
+		if hyperVHasBlocker(out) {
+			rep.Acceptance = stageagent.AcceptancePendingApproval
+		}
 	} else {
 		rep.Acceptance = stageagent.AcceptancePendingApproval
 	}
@@ -156,6 +165,10 @@ func profileMappingInvariants(out stageagent.ProfileMappingOutput, in ProfileMap
 	mappedByID := map[string]stageagent.ProfileMappingRow{}
 	for _, m := range out.Mappings {
 		mappedByID[m.Resource.ID] = m
+		if m.HyperVTarget != nil || len(m.Gaps) > 0 {
+			fail("pm.platform."+m.Resource.ID, "platform_mismatch")
+			bump(stageagent.VerdictRejected)
+		}
 		status := m.Mapping.MappingStatus
 		if status == "unresolved" {
 			fail("pm.unresolved."+m.Resource.ID, "unsupported_mapping")

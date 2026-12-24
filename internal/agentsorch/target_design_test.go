@@ -150,10 +150,10 @@ func TestReplaceTargetDesignDiagram(t *testing.T) {
 			Workloads: []stageagent.TargetDesignWorkloadDTO{{SourceKey: "vm:1", ID: "planned-1", Profile: "bx2-2x8"}},
 			DrawioRef: &stageagent.ArtifactRef{ArtifactID: oldDrawio.ID, Version: 1, SHA256: "old"},
 		}},
-		OptionComparison:  []stageagent.TargetDesignOptionComparisonDTO{{OptionID: "outbound_only_sg", Recommended: true}},
-		IPMappings:        []stageagent.TargetDesignIPMappingDTO{{SourceResourceID: "vm:1", TargetIP: "10.240.0.4", Method: "SEQUENTIAL"}},
-		RecommendedOption: "outbound_only_sg",
-		SGPolicyHash:      "abc",
+		OptionComparison:       []stageagent.TargetDesignOptionComparisonDTO{{OptionID: "outbound_only_sg", Recommended: true}},
+		IPMappings:             []stageagent.TargetDesignIPMappingDTO{{SourceResourceID: "vm:1", TargetIP: "10.240.0.4", Method: "SEQUENTIAL"}},
+		RecommendedOption:      "outbound_only_sg",
+		SGPolicyHash:           "abc",
 		SecurityGroupPolicyRef: &stageagent.ArtifactRef{ArtifactID: "sg1", SHA256: "abc"},
 	}
 	payload, _ := json.Marshal(out)

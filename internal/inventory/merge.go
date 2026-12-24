@@ -166,6 +166,52 @@ func mergeEntity(live, rv CanonicalEntity) (CanonicalEntity, []Finding) {
 		live.FreeGB = rv.FreeGB
 		added = true
 	}
+	if rv.VMware != nil {
+		if live.VMware == nil {
+			copied := *rv.VMware
+			live.VMware = &copied
+			added = true
+		} else {
+			merged := *live.VMware
+			if merged.GuestID == "" && rv.VMware.GuestID != "" {
+				merged.GuestID = rv.VMware.GuestID
+				added = true
+			}
+			if merged.Architecture == "" && rv.VMware.Architecture != "" {
+				merged.Architecture = rv.VMware.Architecture
+				added = true
+			}
+			if !merged.SecureBootKnown && rv.VMware.SecureBootKnown {
+				merged.SecureBoot, merged.SecureBootKnown = rv.VMware.SecureBoot, true
+				added = true
+			}
+			if merged.HardwareVersion == "" && rv.VMware.HardwareVersion != "" {
+				merged.HardwareVersion = rv.VMware.HardwareVersion
+				added = true
+			}
+			if merged.ToolsStatus == "" && rv.VMware.ToolsStatus != "" {
+				merged.ToolsStatus = rv.VMware.ToolsStatus
+				added = true
+			}
+			if merged.ToolsRunningStatus == "" && rv.VMware.ToolsRunningStatus != "" {
+				merged.ToolsRunningStatus = rv.VMware.ToolsRunningStatus
+				added = true
+			}
+			if merged.SnapshotCount == nil && rv.VMware.SnapshotCount != nil {
+				merged.SnapshotCount = rv.VMware.SnapshotCount
+				added = true
+			}
+			if merged.PassthroughDevices == nil && rv.VMware.PassthroughDevices != nil {
+				merged.PassthroughDevices = rv.VMware.PassthroughDevices
+				added = true
+			}
+			if merged.CoresPerSocket == nil && rv.VMware.CoresPerSocket != nil {
+				merged.CoresPerSocket = rv.VMware.CoresPerSocket
+				added = true
+			}
+			live.VMware = &merged
+		}
+	}
 	live.Provenance = append(append([]Provenance(nil), live.Provenance...), rv.Provenance...)
 	_ = added
 	return live, findings

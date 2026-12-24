@@ -15,18 +15,18 @@ import (
 
 // TargetDesignInput holds facts the Target Design validator recomputes against.
 type TargetDesignInput struct {
-	SourceVMIDs            []string
-	ExecutionMode          string
-	ArtifactID             string
-	ArtifactVersion        int
-	ArtifactSHA256         string
-	ExecutionID            string
-	Payload                []byte
-	DiscoverySHA256        string
-	SourceDesignSHA256     string
-	ProfileMappingSHA256   string
-	SGPolicySHA256         string
-	ExpectedPolicyVersion  string
+	SourceVMIDs           []string
+	ExecutionMode         string
+	ArtifactID            string
+	ArtifactVersion       int
+	ArtifactSHA256        string
+	ExecutionID           string
+	Payload               []byte
+	DiscoverySHA256       string
+	SourceDesignSHA256    string
+	ProfileMappingSHA256  string
+	SGPolicySHA256        string
+	ExpectedPolicyVersion string
 }
 
 // ValidateTargetDesign runs SCHEMA → INTEGRITY → INVARIANTS → POLICY.
@@ -70,7 +70,13 @@ func ValidateTargetDesign(ctx context.Context, in TargetDesignInput) (Report, er
 	}
 	rep.Levels = append(rep.Levels, Level{Level: "INTEGRITY", Status: LevelPass})
 
-	checks, verdict := targetDesignInvariants(out, in)
+	var checks []Check
+	var verdict string
+	if isHyperVTargetDesign(out) {
+		checks, verdict = hyperVTargetDesignInvariants(out, in)
+	} else {
+		checks, verdict = targetDesignInvariants(out, in)
+	}
 	status := LevelPass
 	for _, c := range checks {
 		if c.Status == LevelFail {
@@ -97,6 +103,124 @@ func ValidateTargetDesign(ctx context.Context, in TargetDesignInput) (Report, er
 		rep.Acceptance = stageagent.AcceptancePendingApproval
 	}
 	return rep, nil
+}
+
+func isHyperVTargetDesign(out stageagent.TargetDesignOutput) bool {
+	return out.TargetEnvironment == stageagent.TargetEnvironmentHyperV || out.MigrationPath == stageagent.MigrationPathVMwareToHyperV || out.PolicyVersion == "hyperv-target-design-v1" || out.Requirements.HyperV != nil
+}
+
+func hyperVTargetDesignInvariants(out stageagent.TargetDesignOutput, in TargetDesignInput) ([]Check, string) {
+	checks := []Check{}
+	verdict := stageagent.VerdictAccepted
+	fail := func(id, code string, v string) {
+		checks = append(checks, Check{ID: id, Status: LevelFail, BlockerCode: code})
+		if precedence(v) > precedence(verdict) {
+			verdict = v
+		}
+	}
+	pass := func(id string) {
+		checks = append(checks, Check{ID: id, Status: LevelPass})
+	}
+	if out.Status == "BLOCK" || out.Status == "NEEDS_INPUT" {
+		fail("status_blocked", "status_blocked", stageagent.VerdictNeedsInput)
+	} else {
+		pass("status_ok")
+	}
+	wantPolicy := in.ExpectedPolicyVersion
+	if wantPolicy == "" {
+		wantPolicy = "hyperv-target-design-v1"
+	}
+	if out.PolicyVersion != wantPolicy {
+		fail("policy_version", "policy_version", stageagent.VerdictRejected)
+	} else {
+		pass("policy_version")
+	}
+	if in.SourceDesignSHA256 != "" && out.SourceDesignHash != "" && out.SourceDesignHash != in.SourceDesignSHA256 {
+		fail("source_hash", "source_hash", stageagent.VerdictRejected)
+	} else {
+		pass("source_hash")
+	}
+	if in.ProfileMappingSHA256 != "" && out.ProfileMappingHash != "" && out.ProfileMappingHash != in.ProfileMappingSHA256 {
+		fail("profile_hash", "profile_hash", stageagent.VerdictRejected)
+	} else {
+		pass("profile_hash")
+	}
+	if out.Requirements.HyperV == nil {
+		fail("hyperv_requirements", "hyperv_requirements", stageagent.VerdictNeedsInput)
+	} else {
+		pass("hyperv_requirements")
+		arch := out.Requirements.HyperV.Storage.Architecture
+		if arch == "" || arch == "UNSPECIFIED" {
+			fail("storage_architecture", "storage_architecture", stageagent.VerdictNeedsInput)
+		} else {
+			pass("storage_architecture")
+		}
+	}
+	if len(out.Options) < 2 {
+		fail("options", "options", stageagent.VerdictRejected)
+	} else {
+		pass("options")
+	}
+	if out.RecommendedOption == "" {
+		fail("recommended", "recommended", stageagent.VerdictRejected)
+	} else {
+		found := false
+		for _, o := range out.Options {
+			if o.ID == out.RecommendedOption {
+				found = true
+				break
+			}
+		}
+		if !found {
+			fail("recommended_exists", "recommended_exists", stageagent.VerdictRejected)
+		} else {
+			pass("recommended_exists")
+		}
+	}
+	if len(out.OptionComparison) != len(out.Options) {
+		fail("option_comparison", "option_comparison", stageagent.VerdictRejected)
+	} else {
+		pass("option_comparison")
+	}
+	failoverOK := len(out.Options) > 0
+	for _, o := range out.Options {
+		if o.HyperV == nil || len(o.HyperV.Failover.Evidence) == 0 {
+			failoverOK = false
+			break
+		}
+		if o.ID == out.RecommendedOption && !o.HyperV.Failover.Passed {
+			failoverOK = false
+		}
+	}
+	if !failoverOK {
+		fail("failover", "failover", stageagent.VerdictRejected)
+	} else {
+		pass("failover")
+	}
+	acked := map[string]bool{}
+	if out.Requirements.HyperV != nil {
+		for _, id := range out.Requirements.HyperV.AcknowledgedGapIDs {
+			acked[id] = true
+		}
+	}
+	unacked := false
+	for _, g := range out.HyperVGaps {
+		if g.Severity == "blocker" && !acked[g.GapID] {
+			unacked = true
+			break
+		}
+	}
+	if unacked {
+		fail("blocker_gaps", "blocker_gaps", stageagent.VerdictRejected)
+	} else {
+		pass("blocker_gaps")
+	}
+	if out.SizingPolicyHash == "" {
+		fail("sizing_policy", "sizing_policy", stageagent.VerdictRejected)
+	} else {
+		pass("sizing_policy")
+	}
+	return checks, verdict
 }
 
 func targetDesignInvariants(out stageagent.TargetDesignOutput, in TargetDesignInput) ([]Check, string) {

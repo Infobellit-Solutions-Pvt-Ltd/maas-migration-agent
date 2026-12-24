@@ -67,6 +67,12 @@ func TestMultiSubnetDesignPlacesWorkloadsWithSecurityGroupsAndNACLs(t *testing.T
 			if !strings.Contains(opt.Drawio, "10.100.2.0/24") || !strings.Contains(opt.Diagram, "10.100.2.0/24") {
 				t.Fatal("diagram missing second subnet")
 			}
+			if !strings.Contains(opt.Diagram, "Subnet: web") || !strings.Contains(opt.Diagram, "Subnet: db") {
+				t.Fatal("diagram missing nested subnet containers")
+			}
+			if !strings.Contains(opt.Drawio, "parent=\"vpc\"") {
+				t.Fatal("drawio missing nested subnet swimlanes")
+			}
 		}
 	}
 	if !sawACL {

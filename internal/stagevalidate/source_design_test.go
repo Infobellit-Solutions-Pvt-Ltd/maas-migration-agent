@@ -20,12 +20,12 @@ func TestValidateSourceDesignAccepts(t *testing.T) {
 	ovHash, _ := sourcedesign.HashOverlay(ov)
 	inputHash := sourcedesign.ComposeInputHash(invHash, ovHash)
 	out := stageagent.SourceDesignOutput{
-		SchemaVersion: stageagent.SchemaSourceDesignOutput,
-		InputHash:     inputHash,
-		OverlayHash:   ovHash,
-		SelectedVMIDs: []string{"vm-111", "vm-222"},
-		Review:        stageagent.ReviewDTO{ArtifactHash: "diagsha"},
-		DiagramSHA256: "diagsha",
+		SchemaVersion:  stageagent.SchemaSourceDesignOutput,
+		InputHash:      inputHash,
+		OverlayHash:    ovHash,
+		SelectedVMIDs:  []string{"vm-111", "vm-222"},
+		Review:         stageagent.ReviewDTO{ArtifactHash: "diagsha"},
+		DiagramSHA256:  "diagsha",
 		OverlayApplied: []stageagent.OverlayApplied{},
 		Findings: []stageagent.FindingDTO{{
 			Code: "storage_attachment_unverified", ResourceKey: "vm:111", Message: "unverified", Severity: "warning",

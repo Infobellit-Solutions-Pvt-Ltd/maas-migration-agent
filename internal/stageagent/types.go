@@ -37,12 +37,12 @@ const (
 
 // Execution triggers.
 const (
-	TriggerInitial      = "INITIAL"
-	TriggerAutoRetry    = "AUTO_RETRY"
-	TriggerRetry        = "RETRY"
-	TriggerReExecution  = "RE_EXECUTION"
-	TriggerEdit         = "EDIT"
-	TriggerResume       = "RESUME"
+	TriggerInitial     = "INITIAL"
+	TriggerAutoRetry   = "AUTO_RETRY"
+	TriggerRetry       = "RETRY"
+	TriggerReExecution = "RE_EXECUTION"
+	TriggerEdit        = "EDIT"
+	TriggerResume      = "RESUME"
 )
 
 // Blocker severity and category.
@@ -50,11 +50,11 @@ const (
 	SeverityBlocker = "blocker"
 	SeverityWarning = "warning"
 
-	CategoryDecision     = "DECISION"
-	CategoryMissingInfo  = "MISSING_INFO"
-	CategoryException    = "EXCEPTION"
-	CategoryUnsupported  = "UNSUPPORTED"
-	CategoryEvidenceGap  = "EVIDENCE_GAP"
+	CategoryDecision    = "DECISION"
+	CategoryMissingInfo = "MISSING_INFO"
+	CategoryException   = "EXCEPTION"
+	CategoryUnsupported = "UNSUPPORTED"
+	CategoryEvidenceGap = "EVIDENCE_GAP"
 
 	ResolvableOperator = "OPERATOR"
 	ResolvableEngineer = "ENGINEER"
@@ -63,14 +63,14 @@ const (
 
 // Stage and agent ids.
 const (
-	StageDiscovery       = "DISCOVERY"
-	StageSourceDesign    = "SOURCE_DESIGN"
-	StageProfileMapping  = "PROFILE_MAPPING"
-	StageTargetDesign    = "TARGET_DESIGN"
-	AgentDiscovery       = "discovery-agent"
-	AgentSourceDesign    = "source-design-agent"
-	AgentProfileMapping  = "profile-mapping-agent"
-	AgentTargetDesign    = "target-design-agent"
+	StageDiscovery           = "DISCOVERY"
+	StageSourceDesign        = "SOURCE_DESIGN"
+	StageProfileMapping      = "PROFILE_MAPPING"
+	StageTargetDesign        = "TARGET_DESIGN"
+	AgentDiscovery           = "discovery-agent"
+	AgentSourceDesign        = "source-design-agent"
+	AgentProfileMapping      = "profile-mapping-agent"
+	AgentTargetDesign        = "target-design-agent"
 	ProfileDiscoveryReadonly = "discovery-readonly.v1"
 	ProfileDesignReadonly    = "design-readonly.v1"
 	ProfilePlatformStage     = "platform-stage.v1"

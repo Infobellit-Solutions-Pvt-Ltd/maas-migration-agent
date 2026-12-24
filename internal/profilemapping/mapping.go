@@ -155,6 +155,9 @@ func validateFacts(input []WorkloadFacts, resources []classic.Resource) ([]Workl
 		if !validText(f.BootDiskID) {
 			return nil, ErrInvalidInput
 		}
+		if f.GuestOS != "" || f.Architecture != "" || f.SecureBoot != nil {
+			return nil, ErrInvalidInput
+		}
 		if f.ResourceKind == "vm" {
 			if f.Processor != "" || f.ProcessorCount != 0 || f.Category != "" {
 				return nil, ErrInvalidInput
@@ -432,8 +435,6 @@ func buildVSITarget(mapped catalog.ProfileMapping) *VSITargetBlock {
 	}
 	return out
 }
-
-
 
 func findingMessage(code string) string {
 	switch code {

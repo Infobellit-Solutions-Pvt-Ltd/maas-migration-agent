@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { agentsApiUrl } from "../lib/api";
+import { pathLabel } from "../lib/session";
 import { useConsole } from "../lib/useConsole";
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -21,8 +22,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 						<h1>{project?.name || "Guided pipeline console"}</h1>
 						<div className="meta">
 							{project
-								? `${project.tenant_id} · ${project.execution_mode} · ${project.collection} · ${project.status}`
-								: "Create a two-VM project to run Discovery through Target Design."}
+								? `${project.tenant_id} · ${pathLabel(project.platform)} · ${project.execution_mode} · ${project.collection} · ${project.status}`
+								: "Choose Classic to VPC or VMware to Hyper-V to run Discovery through Target Design."}
 						</div>
 					</div>
 				</div>
@@ -30,6 +31,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 					<div className="row">
 						{project ? (
 							<>
+								<span className="chip plain">
+									{pathLabel(project.platform)}
+								</span>
 								<span className="chip plain">{project.execution_mode}</span>
 								<span className="chip plain">{project.collection}</span>
 								<span

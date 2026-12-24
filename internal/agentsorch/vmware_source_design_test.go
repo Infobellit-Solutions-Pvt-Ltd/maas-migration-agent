@@ -36,6 +36,59 @@ func prepareVMwareDiscoveryAccepted(t *testing.T) (*store.Memory, *agentsorch.Or
 	return mem, orch, tenantID, projectID, userID, art
 }
 
+func TestVMwareSourceDesignAcceptsAllDiscoveredVMs(t *testing.T) {
+	mem, orch, tenantID, projectID, userID := vmwareSetup(t, stageagent.ModeGuided, nil, nil)
+	if _, _, _, err := orch.ImportRVTools(t.Context(), tenantID, projectID, 0, "export.xlsx", rvtoolsWorkbook(t), "", userID, false, false); err != nil {
+		t.Fatal(err)
+	}
+	disc, err := orch.RunDiscovery(t.Context(), tenantID, projectID, stageagent.TriggerInitial, userID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if disc.ValidationVerdict != stageagent.VerdictAccepted {
+		t.Fatalf("discovery verdict=%s", disc.ValidationVerdict)
+	}
+	discArt, err := mem.GetArtifact(t.Context(), tenantID, disc.OutputArtifactID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := orch.ApproveDiscovery(t.Context(), tenantID, projectID, discArt.ID, discArt.Version, discArt.SHA256, userID); err != nil {
+		t.Fatal(err)
+	}
+	var discovery stageagent.DiscoveryOutput
+	if err := json.Unmarshal(discArt.PayloadJSON, &discovery); err != nil {
+		t.Fatal(err)
+	}
+	if len(discovery.SelectedVMs) < 2 {
+		t.Fatalf("discovery selected %v", discovery.SelectedVMs)
+	}
+
+	exec, err := orch.RunSourceDesign(t.Context(), tenantID, projectID, stageagent.TriggerInitial, userID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exec.ValidationVerdict != stageagent.VerdictAccepted {
+		st, _ := mem.GetStage(t.Context(), tenantID, projectID, stageagent.StageSourceDesign)
+		val, _ := mem.LatestValidation(t.Context(), tenantID, st.ID)
+		t.Fatalf("verdict=%s outcome=%s validation=%s", exec.ValidationVerdict, exec.Outcome, string(val.Report))
+	}
+	art, err := mem.GetArtifact(t.Context(), tenantID, exec.OutputArtifactID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out stageagent.SourceDesignOutput
+	if err := json.Unmarshal(art.PayloadJSON, &out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.SelectedVMIDs) != len(discovery.SelectedVMs) {
+		t.Fatalf("source design selected %v, discovery selected %v", out.SelectedVMIDs, discovery.SelectedVMs)
+	}
+	st, _ := mem.GetStage(t.Context(), tenantID, projectID, stageagent.StageSourceDesign)
+	if st.State != store.StageAwaitingApproval {
+		t.Fatalf("state=%s", st.State)
+	}
+}
+
 func TestVMwareSourceDesignApprovalHandoff(t *testing.T) {
 	mem, orch, tenantID, projectID, userID, discoveryArt := prepareVMwareDiscoveryAccepted(t)
 	before := append([]byte(nil), discoveryArt.PayloadJSON...)
@@ -255,5 +308,52 @@ func TestFailureRouteAndResumeFromResponsibleStage(t *testing.T) {
 	routes, _ := orch.ListFailureRoutes(t.Context(), tenantID, projectID)
 	if len(routes) != 1 {
 		t.Fatalf("routes = %d", len(routes))
+	}
+}
+
+func TestFailureRouteToTargetDesignPreservesSourceDesign(t *testing.T) {
+	mem, orch, tenantID, projectID, userID, _ := prepareVMwareDiscoveryAccepted(t)
+	sdExec, err := orch.RunSourceDesign(t.Context(), tenantID, projectID, stageagent.TriggerInitial, userID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sdArt, err := mem.GetArtifact(t.Context(), tenantID, sdExec.OutputArtifactID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := orch.ApproveSourceDesign(t.Context(), tenantID, projectID, sdArt.ID, sdArt.Version, sdArt.SHA256, userID); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := mem.GetStage(t.Context(), tenantID, projectID, stageagent.StageSourceDesign)
+	route, err := orch.RouteFailure(t.Context(), tenantID, projectID, "td-check-1", userID, agentsorch.RouteFailureRequest{
+		SourceStage:       stageagent.StageTargetDesign,
+		Codes:             []string{"subnet_invalid", "nacl"},
+		AffectedEntityIDs: []string{"subnet-web"},
+		Message:           "subnet ACL check failed",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if route.ResponsibleStage != stageagent.StageTargetDesign {
+		t.Fatalf("responsible = %s", route.ResponsibleStage)
+	}
+	revs, err := orch.ListRevisions(t.Context(), tenantID, projectID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(revs) == 0 {
+		t.Fatal("failure route did not record a revision")
+	}
+	last := revs[len(revs)-1]
+	if last.ChangedStage != stageagent.StageTargetDesign {
+		t.Fatalf("changed stage = %s", last.ChangedStage)
+	}
+	after, _ := mem.GetStage(t.Context(), tenantID, projectID, stageagent.StageSourceDesign)
+	if after.State != before.State || after.AcceptedOutputArtifactID != before.AcceptedOutputArtifactID {
+		t.Fatalf("source design changed: before=%s/%s after=%s/%s", before.State, before.AcceptedOutputArtifactID, after.State, after.AcceptedOutputArtifactID)
+	}
+	td, _ := mem.GetStage(t.Context(), tenantID, projectID, stageagent.StageTargetDesign)
+	if td.PauseReason != "REAPPROVAL_REQUIRED" {
+		t.Fatalf("target design pause = %s state=%s", td.PauseReason, td.State)
 	}
 }

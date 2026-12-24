@@ -7,9 +7,9 @@ import (
 
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/integrations/classic"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/inventory"
-	sdvmware "github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/sourcedesign/vmware"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/sourcedesign"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/sourcedesign/drawio"
+	sdvmware "github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/sourcedesign/vmware"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
 )
 
@@ -35,10 +35,10 @@ func RegisterSourceDesignTools(g *Gateway, deps SourceDesignDeps) {
 		Profiles: ro, Agents: agents, MaxRuntime: 30 * time.Second, MaxOutputBytes: 64 << 20,
 		Handler: func(ctx context.Context, req Request) (any, error) {
 			var args struct {
-				Inventory     classic.Inventory   `json:"inventory"`
-				Overlay       stageagent.Overlay  `json:"overlay"`
-				SelectedVMIDs []string            `json:"selected_vm_ids"`
-				Platform      string              `json:"platform"`
+				Inventory     classic.Inventory             `json:"inventory"`
+				Overlay       stageagent.Overlay            `json:"overlay"`
+				SelectedVMIDs []string                      `json:"selected_vm_ids"`
+				Platform      string                        `json:"platform"`
 				Canonical     *inventory.CanonicalInventory `json:"canonical_inventory"`
 			}
 			if json.Unmarshal(req.Arguments, &args) != nil {
@@ -50,13 +50,13 @@ func RegisterSourceDesignTools(g *Gateway, deps SourceDesignDeps) {
 				}
 				res := sdvmware.ApplyOverlay(*args.Canonical, args.Overlay)
 				return map[string]any{
-					"inventory":        res.Inventory,
-					"overlay_applied":  res.OverlayApplied,
-					"overlay_hash":     res.OverlayHash,
-					"blockers":         res.Blockers,
-					"findings":         res.Findings,
-					"dependency_keys":  res.DependencyKeys,
-					"platform":         sdvmware.Platform,
+					"inventory":       res.Inventory,
+					"overlay_applied": res.OverlayApplied,
+					"overlay_hash":    res.OverlayHash,
+					"blockers":        res.Blockers,
+					"findings":        res.Findings,
+					"dependency_keys": res.DependencyKeys,
+					"platform":        sdvmware.Platform,
 				}, nil
 			}
 			res, err := sourcedesign.ApplyOverlay(ctx, args.Inventory, args.Overlay, args.SelectedVMIDs)
@@ -78,12 +78,12 @@ func RegisterSourceDesignTools(g *Gateway, deps SourceDesignDeps) {
 		Profiles: ro, Agents: agents, MaxRuntime: 30 * time.Second, MaxOutputBytes: 64 << 20,
 		Handler: func(ctx context.Context, req Request) (any, error) {
 			var args struct {
-				Inventory     classic.Inventory `json:"inventory"`
-				SelectedVMIDs []string          `json:"selected_vm_ids"`
-				ExtraFindings []sourcedesign.Finding `json:"extra_findings"`
-				Platform      string            `json:"platform"`
-				Canonical     *inventory.CanonicalInventory `json:"canonical_inventory"`
-				VMwareFindings []sdvmware.Finding `json:"vmware_findings"`
+				Inventory      classic.Inventory             `json:"inventory"`
+				SelectedVMIDs  []string                      `json:"selected_vm_ids"`
+				ExtraFindings  []sourcedesign.Finding        `json:"extra_findings"`
+				Platform       string                        `json:"platform"`
+				Canonical      *inventory.CanonicalInventory `json:"canonical_inventory"`
+				VMwareFindings []sdvmware.Finding            `json:"vmware_findings"`
 			}
 			if json.Unmarshal(req.Arguments, &args) != nil {
 				return nil, ErrInvalidArgs
@@ -137,8 +137,8 @@ func RegisterSourceDesignTools(g *Gateway, deps SourceDesignDeps) {
 				return sourcedesign.Artifact{XML: text, SHA256: sha, RulesSHA256: rules, RendererVersion: version}, nil
 			}
 			var args struct {
-				Topology     sourcedesign.Topology `json:"topology"`
-				MaxXMLBytes  int                   `json:"max_xml_bytes"`
+				Topology    sourcedesign.Topology `json:"topology"`
+				MaxXMLBytes int                   `json:"max_xml_bytes"`
 			}
 			if json.Unmarshal(req.Arguments, &args) != nil {
 				return nil, ErrInvalidArgs

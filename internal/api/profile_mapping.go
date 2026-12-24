@@ -343,7 +343,8 @@ func (s *Server) approveProfileMapping(w http.ResponseWriter, r *http.Request) {
 		ArtifactVersion int    `json:"artifact_version"`
 		ArtifactSHA256  string `json:"artifact_sha256"`
 		Selections      *struct {
-			ProfileIntents []stageagent.ProfileIntentChoice `json:"profile_intents"`
+			ProfileIntents   []stageagent.ProfileIntentChoice `json:"profile_intents"`
+			AcknowledgedGaps []string                         `json:"acknowledged_gaps"`
 		} `json:"selections"`
 	}
 	if decode(r, &body) != nil {
@@ -351,11 +352,17 @@ func (s *Server) approveProfileMapping(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var intents []stageagent.ProfileIntentChoice
+	var acknowledged []string
 	if body.Selections != nil {
 		intents = body.Selections.ProfileIntents
+		acknowledged = body.Selections.AcknowledgedGaps
 	}
-	approval, err := s.Orch.ApproveProfileMapping(r.Context(), tenantID, r.PathValue("id"), body.ArtifactID, body.ArtifactVersion, body.ArtifactSHA256, userID, intents)
+	approval, err := s.Orch.ApproveProfileMappingWithGaps(r.Context(), tenantID, r.PathValue("id"), body.ArtifactID, body.ArtifactVersion, body.ArtifactSHA256, userID, intents, acknowledged)
 	if err != nil {
+		if errors.Is(err, agentsorch.ErrUnacknowledgedGaps) {
+			writeErr(w, http.StatusConflict, "unacknowledged_gaps", err.Error())
+			return
+		}
 		if errors.Is(err, agentsorch.ErrNotApplicable) {
 			writeErr(w, http.StatusConflict, "not_applicable_in_autonomous_mode", err.Error())
 			return

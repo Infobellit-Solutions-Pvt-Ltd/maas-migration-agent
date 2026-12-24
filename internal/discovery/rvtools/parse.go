@@ -185,7 +185,7 @@ func readVMs(wb *workbook, inv *Inventory) []VM {
 			OS: r.str(osConfig), OSFromTools: r.str(osTools), GuestDetail: r.str(guestDetail),
 			CPUs: r.int(cpus), MemoryGB: r.gib(memory), NICCount: r.int(nics), DiskCount: r.int(disks),
 			DiskCapacityGB: r.gib(diskCapacity), ProvisionedGB: r.gib(provisioned), InUseGB: r.gib(inUse),
-			Firmware: r.str(firmware), SecureBoot: r.bool(secureBoot), HWVersion: hwVersionNumber(r.str(hwVersion)),
+			Firmware: r.str(firmware), SecureBoot: r.bool(secureBoot), SecureBootKnown: r.str(secureBoot) != "", HWVersion: hwVersionNumber(r.str(hwVersion)),
 			CBT: r.bool(cbt), ConsolidationNeeded: r.bool(consolidate),
 			Datacenter: r.str(datacenter), Cluster: r.str(cluster), Host: r.str(host),
 			ResourcePool: r.str(pool), Folder: r.str(folder), Path: r.str(path),
@@ -351,6 +351,14 @@ func readTools(wb *workbook, index *vmIndex) {
 func readSnapshots(wb *workbook, index *vmIndex) {
 	s := wb.readSheet("vSnapshot")
 	c := vmCols(s)
+	if s.info.Found {
+		for _, vm := range index.byKey {
+			vm.SnapshotsKnown = true
+		}
+		for _, vm := range index.byName {
+			vm.SnapshotsKnown = true
+		}
+	}
 	name, description, created, size, quiesced, state := s.col("Name"), s.col("Description"), s.col("Date / time", "Date/time"), s.col("Size MiB (total)", "Size MB (total)"), s.col("Quiesced"), s.col("State")
 	for _, cells := range s.rows {
 		r := row(cells)

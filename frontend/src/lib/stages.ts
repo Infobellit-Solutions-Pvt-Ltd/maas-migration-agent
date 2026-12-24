@@ -31,7 +31,7 @@ export const STAGES: StageDef[] = [
 		agent: "discovery-agent",
 		output: "discovery-output.v1",
 		brief:
-			"Read Classic inventory for both VMs (LIVE SoftLayer or IMPORT file) and pin the discovery artifact.",
+			"Read Classic or VMware inventory (LIVE collection or IMPORT file) and pin the discovery artifact.",
 		agentsApi: true,
 	},
 	{
@@ -41,7 +41,8 @@ export const STAGES: StageDef[] = [
 		short: "Source",
 		agent: "source-design-agent",
 		output: "source-design-output.v1",
-		brief: "Build topology from the Discovery pin; overlay corrections if needed.",
+		brief:
+			"Build topology from the Discovery pin; overlay corrections if needed.",
 		agentsApi: true,
 	},
 	{
@@ -71,8 +72,7 @@ export const STAGES: StageDef[] = [
 		short: "Mig. Exec",
 		agent: "migration-execution-agent",
 		output: "migration-execution-output.v1",
-		brief:
-			"Not on agents API yet — Terraform / MEA stays on cmd/orchestrator.",
+		brief: "Not on agents API yet — Terraform / MEA stays on cmd/orchestrator.",
 		agentsApi: false,
 	},
 ];
@@ -116,11 +116,13 @@ export function stageRoute(path: AgentStagePath) {
 }
 
 /** Result pages open only when that stage itself has an output — not when READY after upstream. */
-export function stageResultAvailable(stage?: {
-	state?: string;
-	current_execution_id?: string | null;
-	accepted_output_artifact_id?: string | null;
-} | null): boolean {
+export function stageResultAvailable(
+	stage?: {
+		state?: string;
+		current_execution_id?: string | null;
+		accepted_output_artifact_id?: string | null;
+	} | null,
+): boolean {
 	if (!stage) return false;
 	if (stage.accepted_output_artifact_id) return true;
 	if (!stage.current_execution_id) return false;
@@ -163,11 +165,13 @@ export function profileMappingHandoffReady(
 }
 
 /** True when Target Design has produced an output pin (not merely AWAITING_INPUT). */
-export function stageHasProducedOutput(stage?: {
-	state?: string;
-	current_execution_id?: string | null;
-	accepted_output_artifact_id?: string | null;
-} | null): boolean {
+export function stageHasProducedOutput(
+	stage?: {
+		state?: string;
+		current_execution_id?: string | null;
+		accepted_output_artifact_id?: string | null;
+	} | null,
+): boolean {
 	if (!stage) return false;
 	if (stage.accepted_output_artifact_id) return true;
 	if (!stage.current_execution_id) return false;
@@ -194,8 +198,8 @@ export function stagePageOpenable(
 	const stage = stages.find((s) => s.path === path);
 	if (path === "target_design") {
 		if (!profileMappingHandoffReady(stages, handoffs)) return false;
-		// TD result page only after an output exists — not READY / AWAITING_INPUT.
-		return stageHasProducedOutput(stage);
+		// Open for missing-input requirements as well as a produced design.
+		return stageResultAvailable(stage);
 	}
 	return stageResultAvailable(stage);
 }

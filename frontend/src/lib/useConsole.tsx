@@ -10,8 +10,8 @@ import {
 } from "react";
 import {
 	ApiError,
-	approveStage,
 	type AuditView,
+	approveStage,
 	type CreateProjectRequest,
 	createProject,
 	createTenant,
@@ -21,6 +21,7 @@ import {
 	getStage,
 	type HandoffView,
 	importInventoryFile,
+	importRVTools,
 	listAllStages,
 	listAudit,
 	listDecisions,
@@ -34,6 +35,7 @@ import {
 	type StageView,
 	synthesizeProject,
 } from "./api";
+import { inventoryUploadForPath } from "./inventoryFiles";
 import {
 	type ConsoleSession,
 	clearProject,
@@ -71,7 +73,7 @@ type ConsoleValue = {
 	create: (input: CreateProjectInput) => Promise<void>;
 	startCurrent: () => Promise<void>;
 	retryCurrent: () => Promise<void>;
-	approveCurrent: () => Promise<void>;
+	approveCurrent: (acknowledgedGaps?: string[]) => Promise<void>;
 };
 
 const ConsoleContext = createContext<ConsoleValue | null>(null);
@@ -130,16 +132,17 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 			setActionError(null);
 		} catch (err) {
 			const msg = errorMessage(err);
-			setActionError(
-				msg,
-			);
+			setActionError(msg);
 		}
 	}, []);
 
 	useEffect(() => {
 		const storedToken =
-			typeof localStorage !== "undefined" ? localStorage.getItem("maas-orchestrator-token") : "";
-		if (session.tenantId && session.userId && (session.token || storedToken)) return;
+			typeof localStorage !== "undefined"
+				? localStorage.getItem("maas-orchestrator-token")
+				: "";
+		if (session.tenantId && session.userId && (session.token || storedToken))
+			return;
 		void bootTenant();
 	}, [session.tenantId, session.userId, bootTenant]);
 
@@ -205,14 +208,26 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 			const { inventoryFile, ...body } = input;
 			const created = await createProject(active, body);
 			if (body.collection_preference === "IMPORT") {
-				if (!inventoryFile) throw new Error("inventory file required for IMPORT");
+				if (!inventoryFile)
+					throw new Error("inventory file required for IMPORT");
+				const upload = await inventoryUploadForPath(
+					body.platform,
+					inventoryFile,
+				);
 				const disc = await getStage(active, created.project_id, "discovery");
-				await importInventoryFile(active, created.project_id, inventoryFile, {
-					account_id: body.account_id,
+				const opts = {
 					expected_stage_version: disc.state_version,
 					then_rerun: false,
-					reason: `file import ${inventoryFile.name}`,
-				});
+					reason: upload.reason,
+				};
+				if (upload.endpoint === "rvtools") {
+					await importRVTools(active, created.project_id, inventoryFile, opts);
+				} else {
+					await importInventoryFile(active, created.project_id, inventoryFile, {
+						...opts,
+						account_id: body.account_id,
+					});
+				}
 			}
 			const stored: ConsoleSession = {
 				...active,
@@ -220,6 +235,7 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 				projectName: body.name,
 				executionMode: body.execution_mode,
 				collection: body.collection_preference,
+				platform: body.platform,
 				accountRef: body.account_ref,
 				accountId: body.account_id,
 				sourceVmIds: body.source_vm_ids,
@@ -239,7 +255,8 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 		mutationFn: async () => {
 			if (!projectId) throw new Error("no project");
 			const def = stageByPath(currentPath);
-			if (!def?.agentsApi) throw new Error("Migration Execution is not on agents API");
+			if (!def?.agentsApi)
+				throw new Error("Migration Execution is not on agents API");
 			return runStage(session, projectId, currentPath);
 		},
 		onSuccess: async () => {
@@ -253,7 +270,8 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 		mutationFn: async () => {
 			if (!projectId || !current) throw new Error("no project");
 			const def = stageByPath(currentPath);
-			if (!def?.agentsApi) throw new Error("Migration Execution is not on agents API");
+			if (!def?.agentsApi)
+				throw new Error("Migration Execution is not on agents API");
 			return rerunStage(session, projectId, currentPath, {
 				expected_stage_version: current.state_version,
 				reason: "console retry",
@@ -267,15 +285,17 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 	});
 
 	const approveMutation = useMutation({
-		mutationFn: async () => {
+		mutationFn: async (acknowledgedGaps?: string[]) => {
 			if (!projectId || !current) throw new Error("no project");
 			const def = stageByPath(currentPath);
-			if (!def?.agentsApi) throw new Error("Migration Execution is not on agents API");
+			if (!def?.agentsApi)
+				throw new Error("Migration Execution is not on agents API");
 			// Fresh list — diagram replace bumps output id/sha; cached exec pin → conflict.
 			const executions = await listExecutions(session, projectId, currentPath);
 			const exec =
-				executions.find((e) => e.execution_id === current.current_execution_id) ??
-				executions[executions.length - 1];
+				executions.find(
+					(e) => e.execution_id === current.current_execution_id,
+				) ?? executions[executions.length - 1];
 			if (!exec?.output_artifact_id) {
 				throw new Error("current stage has no artifact pin");
 			}
@@ -288,6 +308,9 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 				artifact_id: meta.id,
 				artifact_version: meta.version,
 				artifact_sha256: meta.sha256,
+				...(acknowledgedGaps
+					? { selections: { acknowledged_gaps: acknowledgedGaps } }
+					: {}),
 			});
 		},
 		onSuccess: async () => {
@@ -308,8 +331,9 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 
 	const currentExecs = currentExecQuery.data ?? [];
 	const currentExec =
-		currentExecs.find((e) => e.execution_id === current?.current_execution_id) ??
-		currentExecs[currentExecs.length - 1];
+		currentExecs.find(
+			(e) => e.execution_id === current?.current_execution_id,
+		) ?? currentExecs[currentExecs.length - 1];
 
 	const value = useMemo<ConsoleValue>(
 		() => ({
@@ -352,8 +376,8 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 			retryCurrent: async () => {
 				await retryMutation.mutateAsync();
 			},
-			approveCurrent: async () => {
-				await approveMutation.mutateAsync();
+			approveCurrent: async (acknowledgedGaps?: string[]) => {
+				await approveMutation.mutateAsync(acknowledgedGaps);
 			},
 		}),
 		[

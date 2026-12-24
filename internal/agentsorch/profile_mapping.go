@@ -13,6 +13,7 @@ import (
 
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/failurerouter"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/profilemapping"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/profilemapping/hyperv"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stagevalidate"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/store"
@@ -38,6 +39,19 @@ func (o *Orchestrator) EnsureProfileMappingInput(ctx context.Context, tenantID, 
 	input := stageagent.NewProfileMappingInput(stageagent.ArtifactRef{
 		ArtifactID: sdArt.ID, Version: sdArt.Version, SHA256: sdArt.SHA256,
 	}, project.AccountID, ids)
+	var sd stageagent.SourceDesignOutput
+	if json.Unmarshal(sdArt.PayloadJSON, &sd) == nil && (sd.Platform == stageagent.PlatformVMware || sd.Topology.Platform == stageagent.PlatformVMware) {
+		input.Platform = stageagent.PlatformVMware
+		input.TargetEnvironment = stageagent.TargetEnvironmentHyperV
+		if len(input.SelectedVMIDs) == 0 {
+			input.SelectedVMIDs = append([]string(nil), sd.SelectedVMIDs...)
+		}
+		if disc, err := o.Store.GetStage(ctx, tenantID, projectID, stageagent.StageDiscovery); err == nil && disc.AcceptedOutputArtifactID != "" {
+			if dArt, err := o.Store.GetArtifact(ctx, tenantID, disc.AcceptedOutputArtifactID); err == nil {
+				input.DiscoveryRef = &stageagent.ArtifactRef{ArtifactID: dArt.ID, Version: dArt.Version, SHA256: dArt.SHA256}
+			}
+		}
+	}
 	return o.writeProfileMappingInputArtifact(ctx, tenantID, projectID, input, store.OriginSystem, "")
 }
 
@@ -195,7 +209,7 @@ func (o *Orchestrator) finishProfileMapping(ctx context.Context, tenantID, proje
 	exec.Blockers = store.MustJSON(result.Blockers)
 	exec.Warnings = store.MustJSON(result.Warnings)
 
-	if result.Outcome == stageagent.OutcomeNeedsInput {
+	if result.Outcome == stageagent.OutcomeNeedsInput && !(result.OutputArtifactRef != "" && o.profileMappingIsHyperV(ctx, tenantID, result.OutputArtifactRef)) {
 		exec.State = store.ExecCompleted
 		_ = o.Store.UpdateExecution(ctx, exec)
 		_ = o.completeProfileMappingTask(ctx, tenantID, projectID, st.ID)
@@ -252,13 +266,23 @@ func (o *Orchestrator) finishProfileMapping(ctx context.Context, tenantID, proje
 	}
 	catHash, _ := catalog.CatalogFingerprint()
 	rulesHash, _ := profilemapping.ReadinessRulesHash()
+	expectedPolicy := profilemapping.PolicyVersion
+	if input.Platform == stageagent.PlatformVMware || o.profileMappingIsHyperV(ctx, tenantID, art.ID) {
+		if cat, err := hyperv.Load(); err == nil {
+			catHash, rulesHash = cat.CatalogHash, cat.RulesHash
+		}
+		expectedPolicy = hyperv.PolicyVersion
+		if len(input.SelectedVMIDs) > 0 {
+			ids = append([]string(nil), input.SelectedVMIDs...)
+		}
+	}
 
 	report, err := stagevalidate.ValidateProfileMapping(ctx, stagevalidate.ProfileMappingInput{
 		SourceVMIDs: ids, ExecutionMode: project.ExecutionMode,
 		ArtifactID: art.ID, ArtifactVersion: art.Version, ArtifactSHA256: art.SHA256,
 		ExecutionID: exec.ID, Payload: art.PayloadJSON,
 		SourceDesignSHA256: sdSHA, ExpectedCatalogHash: catHash, ExpectedRulesHash: rulesHash,
-		ExpectedPolicy: profilemapping.PolicyVersion, Choices: input.Choices,
+		ExpectedPolicy: expectedPolicy, Choices: input.Choices,
 	})
 	if err != nil {
 		return exec, err
@@ -305,6 +329,13 @@ func (o *Orchestrator) finishProfileMapping(ctx context.Context, tenantID, proje
 }
 
 func (o *Orchestrator) acceptProfileMapping(ctx context.Context, tenantID, projectID string, project store.Project, st store.Stage, exec store.AgentExecution, art store.Artifact, actorID, acceptance string) (store.AgentExecution, error) {
+	var out stageagent.ProfileMappingOutput
+	_ = json.Unmarshal(art.PayloadJSON, &out)
+	if isHyperVOutput(out) && len(hypervBlockerGaps(out)) > 0 {
+		st.State = store.StageAwaitingApproval
+		_ = o.Store.UpdateStage(ctx, tenantID, st, st.StateVersion)
+		return exec, nil
+	}
 	if project.ExecutionMode == stageagent.ModeGuided {
 		st.State = store.StageAwaitingApproval
 		_ = o.Store.UpdateStage(ctx, tenantID, st, st.StateVersion)
@@ -313,11 +344,18 @@ func (o *Orchestrator) acceptProfileMapping(ctx context.Context, tenantID, proje
 	return o.completeProfileMapping(ctx, tenantID, projectID, st, exec, art, "", nil, "DEFAULT", actorID, true)
 }
 
-func (o *Orchestrator) completeProfileMapping(ctx context.Context, tenantID, projectID string, st store.Stage, exec store.AgentExecution, art store.Artifact, approvalID string, intents []stageagent.ProfileIntentChoice, selectionSource, actorID string, auto bool) (store.AgentExecution, error) {
+func (o *Orchestrator) completeProfileMapping(ctx context.Context, tenantID, projectID string, st store.Stage, exec store.AgentExecution, art store.Artifact, approvalID string, intents []stageagent.ProfileIntentChoice, selectionSource, actorID string, auto bool, acknowledged ...string) (store.AgentExecution, error) {
 	_ = o.Store.SupersedeHandoffsFrom(ctx, tenantID, projectID, stageagent.StageProfileMapping)
 	_ = o.invalidateDownstream(ctx, tenantID, projectID, []string{"TARGET_DESIGN"}, actorID)
 
 	selections := map[string]any{"source": selectionSource}
+	var hyperOut stageagent.ProfileMappingOutput
+	if json.Unmarshal(art.PayloadJSON, &hyperOut) == nil && isHyperVOutput(hyperOut) {
+		acked := append([]string{}, acknowledged...)
+		selections["acknowledged_gaps"] = acked
+		selections["target_environment"] = stageagent.TargetEnvironmentHyperV
+		selections["migration_path"] = stageagent.MigrationPathVMwareToHyperV
+	}
 	if len(intents) > 0 {
 		selections["profile_intents"] = intents
 	} else {
@@ -341,7 +379,11 @@ func (o *Orchestrator) completeProfileMapping(ctx context.Context, tenantID, pro
 				intent = m.Selection.DefaultIntent
 			}
 			if intent == "" {
-				intent = profilemapping.IntentBalanced
+				if isHyperVOutput(out) {
+					intent = stageagent.IntentPreserveFirmware
+				} else {
+					intent = profilemapping.IntentBalanced
+				}
 			}
 			resolved = append(resolved, stageagent.ProfileIntentChoice{ResourceID: m.Resource.ID, Intent: intent})
 		}
@@ -388,6 +430,11 @@ func (o *Orchestrator) completeProfileMapping(ctx context.Context, tenantID, pro
 
 // ApproveProfileMapping grants Guided stage approval with optional profile_intents.
 func (o *Orchestrator) ApproveProfileMapping(ctx context.Context, tenantID, projectID, artifactID string, version int, sha256Sum, approverID string, intents []stageagent.ProfileIntentChoice) (store.Approval, error) {
+	return o.ApproveProfileMappingWithGaps(ctx, tenantID, projectID, artifactID, version, sha256Sum, approverID, intents, nil)
+}
+
+// ApproveProfileMappingWithGaps grants stage approval and records acknowledged Hyper-V blocker gaps.
+func (o *Orchestrator) ApproveProfileMappingWithGaps(ctx context.Context, tenantID, projectID, artifactID string, version int, sha256Sum, approverID string, intents []stageagent.ProfileIntentChoice, acknowledged []string) (store.Approval, error) {
 	if err := o.Store.EnsureNotFrozen(ctx, tenantID); err != nil {
 		return store.Approval{}, err
 	}
@@ -395,7 +442,7 @@ func (o *Orchestrator) ApproveProfileMapping(ctx context.Context, tenantID, proj
 	if err != nil {
 		return store.Approval{}, err
 	}
-	if project.ExecutionMode == stageagent.ModeAutonomous {
+	if project.ExecutionMode == stageagent.ModeAutonomous && !o.profileMappingIsHyperV(ctx, tenantID, artifactID) {
 		return store.Approval{}, ErrNotApplicable
 	}
 	st, err := o.Store.GetStage(ctx, tenantID, projectID, stageagent.StageProfileMapping)
@@ -416,11 +463,11 @@ func (o *Orchestrator) ApproveProfileMapping(ctx context.Context, tenantID, proj
 	if err != nil || val.Verdict != stageagent.VerdictAccepted || val.ArtifactID != artifactID {
 		return store.Approval{}, store.ErrConflict
 	}
+	var out stageagent.ProfileMappingOutput
+	if err := json.Unmarshal(art.PayloadJSON, &out); err != nil && len(intents) > 0 {
+		return store.Approval{}, store.ErrInvalid
+	}
 	if len(intents) > 0 {
-		var out stageagent.ProfileMappingOutput
-		if err := json.Unmarshal(art.PayloadJSON, &out); err != nil {
-			return store.Approval{}, store.ErrInvalid
-		}
 		byID := map[string]stageagent.ProfileMappingRow{}
 		for _, m := range out.Mappings {
 			byID[m.Resource.ID] = m
@@ -442,10 +489,21 @@ func (o *Orchestrator) ApproveProfileMapping(ctx context.Context, tenantID, proj
 			}
 		}
 	}
+	var scope json.RawMessage
+	if isHyperVOutput(out) {
+		acked, missing := acknowledgeHyperVGaps(out, acknowledged)
+		if len(missing) > 0 {
+			return store.Approval{}, fmt.Errorf("%w: unacknowledged blocker gaps: %s", ErrUnacknowledgedGaps, joinGapIDs(missing))
+		}
+		scope = store.MustJSON(map[string]any{"acknowledged_gaps": acked})
+		acknowledged = acked
+	} else if len(acknowledged) > 0 {
+		return store.Approval{}, store.ErrInvalid
+	}
 	approval := store.Approval{
 		ID: uuid.NewString(), TenantID: tenantID, ProjectID: projectID,
 		ApprovalType: "STAGE", PayloadVersion: version, PayloadSHA256: sha256Sum,
-		ApproverUserID: approverID, Status: "GRANTED",
+		ApproverUserID: approverID, Status: "GRANTED", ResourceScope: scope,
 	}
 	if err := o.Store.CreateApproval(ctx, approval); err != nil {
 		return store.Approval{}, err
@@ -458,7 +516,7 @@ func (o *Orchestrator) ApproveProfileMapping(ctx context.Context, tenantID, proj
 	if len(intents) == 0 {
 		source = "DEFAULT"
 	}
-	_, err = o.completeProfileMapping(ctx, tenantID, projectID, st, exec, art, approval.ID, intents, source, approverID, false)
+	_, err = o.completeProfileMapping(ctx, tenantID, projectID, st, exec, art, approval.ID, intents, source, approverID, false, acknowledged...)
 	return approval, err
 }
 
@@ -497,6 +555,15 @@ func (o *Orchestrator) EditProfileMappingInput(ctx context.Context, tenantID, pr
 		return store.Artifact{}, err
 	}
 	_ = o.audit(ctx, tenantID, projectID, actorID, "INPUT_EDITED", map[string]any{"reason": reason, "version": art.Version, "stage": stageagent.StageProfileMapping, "origin": origin})
+	if reason == "" {
+		reason = "profile mapping facts or choices changed"
+	}
+	if _, err := o.CreateRevision(ctx, tenantID, projectID, actorID, RevisionRequest{
+		Stage: stageagent.StageProfileMapping, ChangeType: "facts", Reason: reason,
+		DependencyKeys: profileMappingDependencyKeys(input), ArtifactID: art.ID, ArtifactSHA256: art.SHA256,
+	}); err != nil {
+		return store.Artifact{}, err
+	}
 	st, _ = o.Store.GetStage(ctx, tenantID, projectID, stageagent.StageProfileMapping)
 	if st.State == store.StageAwaitingInput || st.State == store.StageBlockedEscalation {
 		st.State = store.StageReady
@@ -510,6 +577,43 @@ func (o *Orchestrator) EditProfileMappingInput(ctx context.Context, tenantID, pr
 		_, err = o.RunProfileMapping(ctx, tenantID, projectID, trigger, actorID, art.Version)
 	}
 	return art, err
+}
+
+func profileMappingDependencyKeys(input stageagent.ProfileMappingInput) []string {
+	keys := []string{}
+	seen := map[string]bool{}
+	add := func(prefix, id string) {
+		if id == "" {
+			return
+		}
+		key := prefix + ":" + id
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		keys = append(keys, key)
+	}
+	for _, f := range input.Facts {
+		if f.GuestOS != "" || f.BootMode != "" || f.Architecture != "" {
+			add("compute", f.ResourceID)
+		}
+		if f.BootDiskID != "" {
+			add("storage", f.ResourceID)
+		}
+		if f.Processor != "" || f.ProcessorCount > 0 || f.ClassicProfile != "" {
+			add("compute", f.ResourceID)
+		}
+		add("network", f.ResourceID)
+		add("compute", f.ResourceID)
+	}
+	for _, c := range input.Choices {
+		add("compute", c.ResourceID)
+		add("network", c.ResourceID)
+	}
+	if len(keys) == 0 {
+		keys = append(keys, "compute:profile-mapping")
+	}
+	return keys
 }
 
 func applyProfileMappingPatch(input *stageagent.ProfileMappingInput, patch map[string]any) error {
@@ -550,7 +654,11 @@ func applyProfileMappingPatch(input *stageagent.ProfileMappingInput, patch map[s
 	}
 	if p.Choices != nil {
 		for _, c := range *p.Choices {
-			if c.Intent != profilemapping.IntentBalanced && c.Intent != profilemapping.IntentCompute {
+			if input.Platform == stageagent.PlatformVMware {
+				if c.Intent != stageagent.IntentPreserveFirmware && c.Intent != stageagent.IntentConvertToGen2 {
+					return store.ErrInvalid
+				}
+			} else if c.Intent != profilemapping.IntentBalanced && c.Intent != profilemapping.IntentCompute {
 				return store.ErrInvalid
 			}
 			if c.ResourceID == "" {
@@ -764,4 +872,3 @@ func (o *Orchestrator) writeFailureDiagnosis(ctx context.Context, tenantID, proj
 	}
 	return a.ID, nil
 }
-

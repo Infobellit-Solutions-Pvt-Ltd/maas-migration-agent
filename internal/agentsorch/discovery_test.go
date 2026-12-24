@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/agentsorch"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/discovery"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/integrations/classic"
-	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/agentsorch"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/store"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/toolgateway"
@@ -29,7 +29,7 @@ func (fakeManaged) CollectInventory(context.Context, string) (classic.Inventory,
 	return classic.Inventory{}, nil
 }
 
-func intPtr(v int) *int { return &v }
+func intPtr(v int) *int      { return &v }
 func f64(v float64) *float64 { return &v }
 
 func richInventory() classic.Inventory {

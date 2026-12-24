@@ -240,6 +240,44 @@ func applyCorrection(out *OverlayResult, c stageagent.OverlayCorrection, field s
 		}
 		e.GuestOS = s
 		deps = append(deps, "compute:"+vmID)
+	case "firmware", "boot_mode":
+		s, ok := c.Value.(string)
+		if !ok || e.Kind != inventory.KindVM || subID != "" {
+			fail("firmware correction must identify a VM and be bios or efi")
+			return
+		}
+		switch strings.ToLower(strings.TrimSpace(s)) {
+		case "bios", "legacy":
+			e.Firmware = "bios"
+		case "efi", "uefi":
+			e.Firmware = "efi"
+		default:
+			fail("firmware must be bios or efi")
+			return
+		}
+		deps = append(deps, "compute:"+vmID)
+	case "boot_disk_id", "boot_disk":
+		s, ok := c.Value.(string)
+		if !ok || strings.TrimSpace(s) == "" || e.Kind != inventory.KindVM {
+			fail("boot disk correction must identify a VM and name one of its disks")
+			return
+		}
+		want := strings.TrimPrefix(strings.TrimSpace(s), KindDisk+":")
+		found := false
+		for i := range e.Disks {
+			if e.Disks[i].ID == want || (e.Disks[i].Label != "" && e.Disks[i].Label == want) {
+				found = true
+			}
+		}
+		if !found {
+			fail("boot disk is not attached to this VM")
+			return
+		}
+		for i := range e.Disks {
+			e.Disks[i].Boot = e.Disks[i].ID == want || (e.Disks[i].Label != "" && e.Disks[i].Label == want)
+		}
+		e.BootDiskSource = "operator"
+		deps = append(deps, "storage:"+vmID)
 	case "disk_capacity", "capacity_gb":
 		v, ok := numberValue(c.Value)
 		if !ok || v <= 0 {

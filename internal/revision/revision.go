@@ -8,10 +8,10 @@ import (
 )
 
 const (
-	StageDiscovery        = "DISCOVERY"
-	StageSourceDesign     = "SOURCE_DESIGN"
-	StageProfileMapping   = "PROFILE_MAPPING"
-	StageTargetDesign     = "TARGET_DESIGN"
+	StageDiscovery          = "DISCOVERY"
+	StageSourceDesign       = "SOURCE_DESIGN"
+	StageProfileMapping     = "PROFILE_MAPPING"
+	StageTargetDesign       = "TARGET_DESIGN"
 	StageMigrationExecution = "MIGRATION_EXECUTION"
 
 	KindPlanRevision = "plan-revision"
@@ -140,8 +140,10 @@ func DependencyKeysFromOverlay(fields []OverlayField) []string {
 			if strings.HasPrefix(f.ResourceKey, "datastore:") {
 				prefix = "storage"
 			}
-		case field == "cpu" || field == "memory_mib" || field == "memory" || field == "memory_mb" || field == "guest_os" || field == "os" || field == "os_name" || field == "os_version":
+		case field == "cpu" || field == "memory_mib" || field == "memory" || field == "memory_mb" || field == "guest_os" || field == "os" || field == "os_name" || field == "os_version" || field == "firmware" || field == "boot_mode":
 			prefix = "compute"
+		case field == "boot_disk_id" || field == "boot_disk":
+			prefix = "storage"
 		case field == "network" || field == "port_group" || field == "nic_network" || field == "vlan_id" || field == "vlan" || field == "vlan_ids" || field == "subnet_ids" || field == "relations" || field == "private_ip" || field == "public_ip":
 			prefix = "network"
 		case field == "disk_capacity" || field == "capacity_gb" || field == "storage_volume_ids":
@@ -171,11 +173,11 @@ type OverlayField struct {
 
 // Compare summarizes differences between two revisions.
 type Comparison struct {
-	From             string   `json:"from"`
-	To               string   `json:"to"`
-	ChangedStages    []string `json:"changed_stages"`
-	ChangedEntities  []string `json:"changed_entities"`
-	ImpactedStages   []string `json:"impacted_stages"`
+	From              string   `json:"from"`
+	To                string   `json:"to"`
+	ChangedStages     []string `json:"changed_stages"`
+	ChangedEntities   []string `json:"changed_entities"`
+	ImpactedStages    []string `json:"impacted_stages"`
 	InvalidatedStages []string `json:"invalidated_approval_stages"`
 }
 

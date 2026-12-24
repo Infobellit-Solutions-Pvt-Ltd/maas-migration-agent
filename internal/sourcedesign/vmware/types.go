@@ -36,28 +36,45 @@ const (
 
 // Entity is one VMware source-design object with the details reviewers edit.
 type Entity struct {
-	ID         string           `json:"id"`
-	Kind       string           `json:"kind"`
-	Name       string           `json:"name"`
-	Origin     string           `json:"origin,omitempty"`
-	Notes      string           `json:"notes,omitempty"`
-	CPU        *int             `json:"cpu,omitempty"`
-	MemoryMiB  *int             `json:"memory_mib,omitempty"`
-	GuestOS    string           `json:"guest_os,omitempty"`
-	Firmware   string           `json:"firmware,omitempty"`
-	PowerState string           `json:"power_state,omitempty"`
-	Datacenter string           `json:"datacenter,omitempty"`
-	Cluster    string           `json:"cluster,omitempty"`
-	Host       string           `json:"host,omitempty"`
-	VLANID     *int             `json:"vlan_id,omitempty"`
-	CapacityGB *float64         `json:"capacity_gb,omitempty"`
-	SwitchType string           `json:"switch_type,omitempty"`
-	Network    string           `json:"network,omitempty"`
-	ParentVM   string           `json:"parent_vm,omitempty"`
-	Datastore  string           `json:"datastore,omitempty"`
-	Disks      []inventory.Disk `json:"disks,omitempty"`
-	NICs       []inventory.NIC  `json:"nics,omitempty"`
-	Aliases    []string         `json:"aliases,omitempty"`
+	ID        string `json:"id"`
+	Kind      string `json:"kind"`
+	Name      string `json:"name"`
+	Origin    string `json:"origin,omitempty"`
+	Notes     string `json:"notes,omitempty"`
+	CPU       *int   `json:"cpu,omitempty"`
+	MemoryMiB *int   `json:"memory_mib,omitempty"`
+	GuestOS   string `json:"guest_os,omitempty"`
+	Firmware  string `json:"firmware,omitempty"`
+	// BootDiskSource is "operator" when a boot disk was corrected by overlay.
+	BootDiskSource string           `json:"boot_disk_source,omitempty"`
+	PowerState     string           `json:"power_state,omitempty"`
+	Datacenter     string           `json:"datacenter,omitempty"`
+	Cluster        string           `json:"cluster,omitempty"`
+	Host           string           `json:"host,omitempty"`
+	VLANID         *int             `json:"vlan_id,omitempty"`
+	CapacityGB     *float64         `json:"capacity_gb,omitempty"`
+	SwitchType     string           `json:"switch_type,omitempty"`
+	Network        string           `json:"network,omitempty"`
+	ParentVM       string           `json:"parent_vm,omitempty"`
+	Datastore      string           `json:"datastore,omitempty"`
+	Disks          []inventory.Disk `json:"disks,omitempty"`
+	NICs           []inventory.NIC  `json:"nics,omitempty"`
+	Aliases        []string         `json:"aliases,omitempty"`
+
+	Template           bool   `json:"template,omitempty"`
+	GuestID            string `json:"guest_id,omitempty"`
+	Architecture       string `json:"architecture,omitempty"`
+	SecureBoot         *bool  `json:"secure_boot,omitempty"`
+	SecureBootKnown    bool   `json:"secure_boot_known,omitempty"`
+	HardwareVersion    string `json:"hardware_version,omitempty"`
+	ToolsStatus        string `json:"tools_status,omitempty"`
+	ToolsRunningStatus string `json:"tools_running_status,omitempty"`
+	SnapshotCount      *int   `json:"snapshot_count,omitempty"`
+	PassthroughDevices *int   `json:"passthrough_devices,omitempty"`
+	CoresPerSocket     *int   `json:"cores_per_socket,omitempty"`
+	// VMwareFactsKnown is set when VMware compatibility facts were carried
+	// from the VMware inventory extension.
+	VMwareFactsKnown bool `json:"vmware_facts_known,omitempty"`
 }
 
 // Relationship is a typed VMware edge. Endpoints are resource keys (kind:id).
@@ -108,16 +125,16 @@ type OverlayResult struct {
 
 // Topology is the VMware source topology.
 type Topology struct {
-	Platform         string             `json:"platform"`
-	SourceKind       string             `json:"source_kind,omitempty"`
-	VCenter          string             `json:"vcenter,omitempty"`
-	Entities         []Entity           `json:"entities"`
-	Resources        []classic.Resource `json:"resources"`
-	Categories       []classic.Category `json:"categories"`
-	Relationships    []Relationship     `json:"relationships"`
-	Findings         []Finding          `json:"findings"`
-	SelectedVMIDs    []string           `json:"selected_vm_ids,omitempty"`
-	Validation       ValidationResult   `json:"relationship_validation"`
-	DependencyKeys   []string           `json:"dependency_keys,omitempty"`
-	DiagramCoverage  []string           `json:"diagram_coverage,omitempty"`
+	Platform        string             `json:"platform"`
+	SourceKind      string             `json:"source_kind,omitempty"`
+	VCenter         string             `json:"vcenter,omitempty"`
+	Entities        []Entity           `json:"entities"`
+	Resources       []classic.Resource `json:"resources"`
+	Categories      []classic.Category `json:"categories"`
+	Relationships   []Relationship     `json:"relationships"`
+	Findings        []Finding          `json:"findings"`
+	SelectedVMIDs   []string           `json:"selected_vm_ids,omitempty"`
+	Validation      ValidationResult   `json:"relationship_validation"`
+	DependencyKeys  []string           `json:"dependency_keys,omitempty"`
+	DiagramCoverage []string           `json:"diagram_coverage,omitempty"`
 }

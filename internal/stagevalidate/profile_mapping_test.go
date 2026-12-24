@@ -12,12 +12,12 @@ import (
 
 func TestValidateProfileMappingUnresolvedNeedsInput(t *testing.T) {
 	out := stageagent.ProfileMappingOutput{
-		SchemaVersion: stageagent.SchemaProfileMappingOutput,
-		PolicyVersion: profilemapping.PolicyVersion,
-		SourceDesignHash: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-		CatalogHash: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+		SchemaVersion:      stageagent.SchemaProfileMappingOutput,
+		PolicyVersion:      profilemapping.PolicyVersion,
+		SourceDesignHash:   "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		CatalogHash:        "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
 		ReadinessRulesHash: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-		SelectedVMIDs: []string{"1"},
+		SelectedVMIDs:      []string{"1"},
 		Mappings: []stageagent.ProfileMappingRow{{
 			Resource: stageagent.ResourceInfoDTO{ID: "1", Kind: "vm"},
 			Mapping:  stageagent.MappingMetaDTO{MappingStatus: "unresolved"},
@@ -33,10 +33,10 @@ func TestValidateProfileMappingUnresolvedNeedsInput(t *testing.T) {
 		SourceVMIDs: []string{"1"}, ExecutionMode: stageagent.ModeGuided,
 		ArtifactID: "a", ArtifactVersion: 1, ArtifactSHA256: hex.EncodeToString(sum[:]),
 		ExecutionID: "e", Payload: payload,
-		SourceDesignSHA256: out.SourceDesignHash,
+		SourceDesignSHA256:  out.SourceDesignHash,
 		ExpectedCatalogHash: out.CatalogHash,
-		ExpectedRulesHash: out.ReadinessRulesHash,
-		ExpectedPolicy: profilemapping.PolicyVersion,
+		ExpectedRulesHash:   out.ReadinessRulesHash,
+		ExpectedPolicy:      profilemapping.PolicyVersion,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -48,17 +48,17 @@ func TestValidateProfileMappingUnresolvedNeedsInput(t *testing.T) {
 
 func TestValidateProfileMappingOSUnsupported(t *testing.T) {
 	out := stageagent.ProfileMappingOutput{
-		SchemaVersion: stageagent.SchemaProfileMappingOutput,
-		PolicyVersion: profilemapping.PolicyVersion,
-		SourceDesignHash: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-		CatalogHash: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+		SchemaVersion:      stageagent.SchemaProfileMappingOutput,
+		PolicyVersion:      profilemapping.PolicyVersion,
+		SourceDesignHash:   "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		CatalogHash:        "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
 		ReadinessRulesHash: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-		SelectedVMIDs: []string{"1"},
+		SelectedVMIDs:      []string{"1"},
 		Mappings: []stageagent.ProfileMappingRow{{
-			Resource: stageagent.ResourceInfoDTO{ID: "1", Kind: "vm"},
-			Mapping:  stageagent.MappingMetaDTO{MappingStatus: "mapped"},
-			Selection: stageagent.SelectionDTO{DefaultIntent: "balanced", SelectedIntent: "balanced", SelectedProfile: "cxf-2x4"},
-			Options: []stageagent.ProfileOptionDTO{{Intent: "balanced", Profile: "cxf-2x4", VCPUs: 2, RAMGB: 4, Family: "Compute"}},
+			Resource:       stageagent.ResourceInfoDTO{ID: "1", Kind: "vm"},
+			Mapping:        stageagent.MappingMetaDTO{MappingStatus: "mapped"},
+			Selection:      stageagent.SelectionDTO{DefaultIntent: "balanced", SelectedIntent: "balanced", SelectedProfile: "cxf-2x4"},
+			Options:        []stageagent.ProfileOptionDTO{{Intent: "balanced", Profile: "cxf-2x4", VCPUs: 2, RAMGB: 4, Family: "Compute"}},
 			Recommendation: &stageagent.ProfileRecommendationDTO{Profile: "cxf-2x4", VCPUs: 2, RAMGB: 4},
 		}},
 		Readiness: []stageagent.ReadinessRowDTO{{
@@ -72,10 +72,10 @@ func TestValidateProfileMappingOSUnsupported(t *testing.T) {
 		SourceVMIDs: []string{"1"}, ExecutionMode: stageagent.ModeGuided,
 		ArtifactID: "a", ArtifactVersion: 1, ArtifactSHA256: hex.EncodeToString(sum[:]),
 		ExecutionID: "e", Payload: payload,
-		SourceDesignSHA256: out.SourceDesignHash,
+		SourceDesignSHA256:  out.SourceDesignHash,
 		ExpectedCatalogHash: out.CatalogHash,
-		ExpectedRulesHash: out.ReadinessRulesHash,
-		ExpectedPolicy: profilemapping.PolicyVersion,
+		ExpectedRulesHash:   out.ReadinessRulesHash,
+		ExpectedPolicy:      profilemapping.PolicyVersion,
 	})
 	if err != nil {
 		t.Fatal(err)

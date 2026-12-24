@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-	answerDecision,
 	ApiError,
+	answerDecision,
 	approveStage,
 	editStageInput,
 	getStage,
@@ -15,7 +15,10 @@ import {
 	listStageArtifacts,
 	replaceTargetDesignDiagram,
 } from "../../lib/api";
+import { type HyperVView, isHyperVView } from "../../lib/hyperv";
+import { isHyperVTargetView, type HyperVTargetView } from "../../lib/hypervTarget";
 import { buildSubnetRequirements, type SubnetInput } from "../../lib/overlay";
+import { HyperVTargetDesign } from "./HyperVTargetDesign";
 import { resolveStageContext, type StageSearch } from "../../lib/stageNav";
 import {
 	profileMappingHandoffReady,
@@ -155,12 +158,23 @@ export function TargetDesignPage({ search }: { search: StageSearch }) {
 	const [reqOnPrem, setReqOnPrem] = useState("");
 	const [rangesReviewed, setRangesReviewed] = useState(false);
 	const [subnetRows, setSubnetRows] = useState<SubnetInput[]>([]);
+	const [sgRows, setSgRows] = useState<Array<{ name: string; workloads: string }>>(
+		[],
+	);
 	const [editRequirements, setEditRequirements] = useState(false);
 
 	const stageRow = c.stages.find((s) => s.path === "target_design");
 	const pmReady = profileMappingHandoffReady(c.stages, c.handoffs);
-	// Page content when navigated here (incl. Answer → AWAITING_INPUT). Orchestration
-	// "Open Target Design" stays gated by stagePageOpenable (output only).
+	const pinnedOption = (() => {
+		const handoff = c.handoffs.find(
+			(h) =>
+				h.from_stage === "TARGET_DESIGN" &&
+				(h.status === "ACTIVE" || h.status === "active"),
+		);
+		const value = handoff?.selections?.selected_option;
+		return typeof value === "string" ? value : "";
+	})();
+	// Page content when navigated here, including AWAITING_INPUT requirements.
 	const live = stageResultAvailable(stageRow);
 	const produced = stageHasProducedOutput(stageRow);
 	const awaitingApproval = stageRow?.state === "AWAITING_APPROVAL";
@@ -177,7 +191,7 @@ export function TargetDesignPage({ search }: { search: StageSearch }) {
 
 	const stageQuery = useQuery({
 		queryKey: ["td-stage", c.session.tenantId, projectId],
-		enabled: Boolean(projectId && c.session.tenantId && live),
+		enabled: Boolean(projectId && c.session.tenantId && (live || awaitingInput)),
 		queryFn: () => getStage(c.session, projectId, "target_design"),
 	});
 
@@ -210,6 +224,7 @@ export function TargetDesignPage({ search }: { search: StageSearch }) {
 	const view = viewQuery.data;
 	const active =
 		selected ||
+		pinnedOption ||
 		view?.summary?.recommended_option ||
 		view?.options?.[0]?.id ||
 		"";
@@ -217,16 +232,14 @@ export function TargetDesignPage({ search }: { search: StageSearch }) {
 	const diagramQuery = useQuery({
 		queryKey: ["td-diagram", c.session.tenantId, projectId, eid, active],
 		enabled: Boolean(projectId && eid && active && produced),
-		queryFn: () =>
-			getTargetDesignDiagramSvg(c.session, projectId, eid, active),
+		queryFn: () => getTargetDesignDiagramSvg(c.session, projectId, eid, active),
 		retry: false,
 	});
 
 	const drawioQuery = useQuery({
 		queryKey: ["td-drawio", c.session.tenantId, projectId, eid, active],
 		enabled: Boolean(projectId && eid && active && produced),
-		queryFn: () =>
-			getTargetDesignDrawioXml(c.session, projectId, eid, active),
+		queryFn: () => getTargetDesignDrawioXml(c.session, projectId, eid, active),
 		retry: false,
 	});
 
@@ -347,6 +360,19 @@ export function TargetDesignPage({ search }: { search: StageSearch }) {
 				address_prefix: reqPrefix.trim(),
 				subnet_cidr: reqSubnet.trim() || subnets[0]?.cidr || "",
 				...(subnets.length ? { subnets } : {}),
+				...(sgRows.some((r) => r.name.trim())
+					? {
+							security_groups: sgRows
+								.filter((r) => r.name.trim())
+								.map((r) => ({
+									name: r.name.trim(),
+									workloads: r.workloads
+										.split(/[\s,]+/)
+										.map((x) => x.trim())
+										.filter(Boolean),
+								})),
+						}
+					: {}),
 				ranges_reviewed: true,
 				classic_cidrs: split(reqClassic),
 				on_prem_cidrs: split(reqOnPrem),
@@ -414,13 +440,16 @@ export function TargetDesignPage({ search }: { search: StageSearch }) {
 			r.changed_stage === "TARGET_DESIGN" ||
 			(r.impacted_stages || []).includes("TARGET_DESIGN"),
 	);
-	const targetReapproval = targetRevisions.some((r) =>
-		(r.approval_impacts || []).some(
-			(i) =>
-				i.stage === "TARGET_DESIGN" &&
-				(i.status === "INVALIDATED" || i.status === "REAPPROVAL_REQUIRED"),
-		),
-	);
+	const targetReapproval =
+		stageRow?.state !== "COMPLETED" &&
+		(stageRow?.pause_reason === "REAPPROVAL_REQUIRED" ||
+			targetRevisions.some((r) =>
+				(r.approval_impacts || []).some(
+					(i) =>
+						i.stage === "TARGET_DESIGN" &&
+						(i.status === "INVALIDATED" || i.status === "REAPPROVAL_REQUIRED"),
+				),
+			));
 
 	const vpc = view?.vpc;
 	const placement = view?.placement;
@@ -431,11 +460,120 @@ export function TargetDesignPage({ search }: { search: StageSearch }) {
 			  }
 			| undefined
 	)?.options;
-	const designOptions = view?.options?.length ? view.options : resultOptions || [];
+	const designOptions = view?.options?.length
+		? view.options
+		: resultOptions || [];
 	const selectedOption =
 		designOptions.find((o) => o.id === active) || activeOption;
 	const optionSubnets = selectedOption?.subnets || [];
 	const optionSecurityGroups = selectedOption?.security_groups || [];
+
+	const pmStage = c.stages.find((s) => s.path === "profile_mapping");
+	const pmExec = pmStage?.current_execution_id || "";
+	const pmViewQuery = useQuery({
+		queryKey: ["td-pm-view", c.session.tenantId, projectId, pmExec],
+		enabled: Boolean(projectId && pmExec && c.session.tenantId),
+		queryFn: async () =>
+			(await getStageView(
+				c.session,
+				projectId,
+				"profile_mapping",
+				pmExec,
+			)) as HyperVView,
+		retry: false,
+	});
+	if (pmExec && pmViewQuery.isLoading) {
+		return (
+			<StageChrome
+				active="Target Design"
+				mark="TD"
+				title="Target Design"
+				subtitle="Loading Profile Mapping"
+			>
+				<p className="muted" style={{ margin: "12px 20px" }}>
+					Loading the approved mapping before Target Design.
+				</p>
+			</StageChrome>
+		);
+	}
+	if (
+		isHyperVView(pmViewQuery.data) ||
+		isHyperVTargetView(
+			(viewQuery.data || resultQuery.data) as HyperVTargetView | undefined,
+		)
+	) {
+		const hvView = (viewQuery.data || resultQuery.data) as
+			| HyperVTargetView
+			| undefined;
+		return (
+			<StageChrome
+				active="Target Design"
+				mark="TD"
+				title="Target Design"
+				subtitle="Hyper-V Failover Cluster alternatives"
+			>
+				<HyperVTargetDesign
+					view={hvView}
+					diagramSrc={diagramSrc}
+					awaitingInput={awaitingInput || !produced}
+					awaitingApproval={awaitingApproval}
+					reapproval={targetReapproval}
+					busy={requirementsMutation.isPending || approveMutation.isPending}
+					message={msg}
+					selected={
+						selected ||
+						pinnedOption ||
+						hvView?.summary?.recommended_option ||
+						""
+					}
+					onSelected={setSelected}
+					onSubmit={(requirements) => {
+						void (async () => {
+							try {
+								if (!projectId || !stageQuery.data) {
+									throw new Error("no stage");
+								}
+								const answer = { requirements };
+								const missing = c.decisions.find(
+									(d) => d.kind === "MISSING_INFO" || d.kind === "missing_info",
+								);
+								if (missing) {
+									await answerDecision(c.session, projectId, missing.id, {
+										expected_stage_version: stageQuery.data.state_version,
+										answer,
+										comment: "operator Hyper-V cluster requirements",
+									});
+								} else {
+									const arts = await listStageArtifacts(
+										c.session,
+										projectId,
+										"target_design",
+									);
+									const base =
+										arts
+											.filter((a) => a.kind.includes("input"))
+											.sort((a, b) => b.version - a.version)[0]?.version || 1;
+									await editStageInput(c.session, projectId, "target_design", {
+										expected_stage_version: stageQuery.data.state_version,
+										base_artifact_version: base,
+										patch: answer,
+										reason: "operator Hyper-V cluster requirements",
+										then_rerun: true,
+									});
+								}
+								setMsg("Hyper-V requirements submitted; stage will re-run.");
+								await qc.invalidateQueries();
+								await c.refresh();
+							} catch (err) {
+								setMsg(err instanceof ApiError ? err.message : String(err));
+							}
+						})();
+					}}
+					onApprove={() => void approveMutation.mutateAsync()}
+				/>
+			</StageChrome>
+		);
+	}
 
 	return (
 		<StageChrome
@@ -514,7 +652,8 @@ export function TargetDesignPage({ search }: { search: StageSearch }) {
 				<div className="card" style={{ margin: "12px 20px" }}>
 					<p className="muted" style={{ margin: 0 }}>
 						Target Design stays closed until Profile Mapping has an accepted
-						handoff (COMPLETED or accepted output). Finish Profile Mapping first.
+						handoff (COMPLETED or accepted output). Finish Profile Mapping
+						first.
 					</p>
 				</div>
 			) : null}
@@ -750,7 +889,10 @@ export function TargetDesignPage({ search }: { search: StageSearch }) {
 							setSubnetRows((rows) => [
 								...rows,
 								{
-									name: rows.length === 0 ? "subnet-1" : `subnet-${rows.length + 1}`,
+									name:
+										rows.length === 0
+											? "subnet-1"
+											: `subnet-${rows.length + 1}`,
 									cidr: rows.length === 0 ? reqSubnet : "",
 									zone: reqZone,
 									sourceVLANs: "",
@@ -761,7 +903,71 @@ export function TargetDesignPage({ search }: { search: StageSearch }) {
 					>
 						Add subnet
 					</button>
-					<label style={{ display: "flex", gap: 8, marginTop: 12, alignItems: "center" }}>
+					<h4 style={{ marginBottom: 6 }}>Security groups</h4>
+					<p className="muted" style={{ marginTop: 0 }}>
+						Leave empty to keep one security group per subnet or the default
+						shared group.
+					</p>
+					{sgRows.map((row, i) => (
+						<div
+							key={`sg-${i}`}
+							className="row"
+							style={{ gap: 6, marginBottom: 6, flexWrap: "wrap" }}
+						>
+							<input
+								className="field"
+								aria-label="Security group name"
+								placeholder="Name"
+								value={row.name}
+								onChange={(e) =>
+									setSgRows((rows) =>
+										rows.map((r, j) =>
+											j === i ? { ...r, name: e.target.value } : r,
+										),
+									)
+								}
+							/>
+							<input
+								className="field"
+								aria-label="Security group workloads"
+								placeholder="vm:1, vm:2"
+								value={row.workloads}
+								onChange={(e) =>
+									setSgRows((rows) =>
+										rows.map((r, j) =>
+											j === i ? { ...r, workloads: e.target.value } : r,
+										),
+									)
+								}
+							/>
+							<button
+								className="btn"
+								type="button"
+								onClick={() =>
+									setSgRows((rows) => rows.filter((_, j) => j !== i))
+								}
+							>
+								Remove group
+							</button>
+						</div>
+					))}
+					<button
+						className="btn"
+						type="button"
+						onClick={() =>
+							setSgRows((rows) => [...rows, { name: "", workloads: "" }])
+						}
+					>
+						Add security group
+					</button>
+					<label
+						style={{
+							display: "flex",
+							gap: 8,
+							marginTop: 12,
+							alignItems: "center",
+						}}
+					>
 						<input
 							type="checkbox"
 							checked={rangesReviewed}
@@ -802,9 +1008,7 @@ export function TargetDesignPage({ search }: { search: StageSearch }) {
 			{produced && hasOutput ? (
 				<>
 					<div className="scope" style={{ margin: "0 20px" }}>
-						<span className="pill">
-							{placement?.classic_datacenter || "—"}
-						</span>
+						<span className="pill">{placement?.classic_datacenter || "—"}</span>
 						<span className="pill">
 							{placement?.region || vpc?.region || "—"} /{" "}
 							{placement?.zone || vpc?.zone || "—"}
@@ -847,7 +1051,10 @@ export function TargetDesignPage({ search }: { search: StageSearch }) {
 								<h2 style={{ margin: 0, fontSize: 16 }}>
 									Architecture · option {active || "—"}
 								</h2>
-								<p className="muted" style={{ margin: "2px 0 0", fontSize: 12 }}>
+								<p
+									className="muted"
+									style={{ margin: "2px 0 0", fontSize: 12 }}
+								>
 									Live target-design diagram companions for the selected option.
 								</p>
 							</div>
@@ -924,7 +1131,9 @@ export function TargetDesignPage({ search }: { search: StageSearch }) {
 						}}
 					>
 						<section className="card">
-							<h3 style={{ margin: "0 0 8px", fontSize: 15 }}>Design options</h3>
+							<h3 style={{ margin: "0 0 8px", fontSize: 15 }}>
+								Design options
+							</h3>
 							<div className="optgrid">
 								{(view?.options || []).map((opt) => {
 									const cmp = view?.option_comparison?.find(
@@ -994,9 +1203,7 @@ export function TargetDesignPage({ search }: { search: StageSearch }) {
 													w.source_key === m.source_resource_id,
 											);
 											return (
-												<tr
-													key={`${m.source_resource_id}-${m.target_ip}`}
-												>
+												<tr key={`${m.source_resource_id}-${m.target_ip}`}>
 													<td className="mono">{m.source_resource_id}</td>
 													<td className="mono">
 														{m.target_workload_id || wl?.id || "—"}
@@ -1078,9 +1285,7 @@ export function TargetDesignPage({ search }: { search: StageSearch }) {
 																<td className="mono">{r.direction || "—"}</td>
 																<td className="mono">{r.protocol || "—"}</td>
 																<td className="mono">{r.source || "—"}</td>
-																<td className="mono">
-																	{r.destination || "—"}
-																</td>
+																<td className="mono">{r.destination || "—"}</td>
 															</tr>
 														))}
 													</tbody>

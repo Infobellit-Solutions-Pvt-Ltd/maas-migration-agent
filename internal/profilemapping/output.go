@@ -45,10 +45,10 @@ func BuildStageOutput(input stageagent.ProfileMappingInput, result Result) stage
 				CustomerNote: m.Recommendation.CustomerNote, Profile: m.Recommendation.Profile,
 				VCPUs: m.Recommendation.VCPUs, RAMGB: m.Recommendation.RAMGB, Family: m.Recommendation.Family,
 				MappingVersion: m.Recommendation.MappingVersion, RequestedCategory: m.Recommendation.RequestedCategory,
-				ResolvedCategory: m.Recommendation.ResolvedCategory,
-				EstimatedCPUMark: m.Recommendation.EstimatedCPUMark,
+				ResolvedCategory:           m.Recommendation.ResolvedCategory,
+				EstimatedCPUMark:           m.Recommendation.EstimatedCPUMark,
 				RelativePerformancePercent: m.Recommendation.RelativePerformancePercent,
-				NetworkGbps: m.Recommendation.NetworkGbps, BootVolumeGB: m.Recommendation.BootVolumeGB,
+				NetworkGbps:                m.Recommendation.NetworkGbps, BootVolumeGB: m.Recommendation.BootVolumeGB,
 				BootStorageType: m.Recommendation.BootStorageType, DataVolumeGB: m.Recommendation.DataVolumeGB,
 				DataStorageType: m.Recommendation.DataStorageType,
 			}
@@ -105,9 +105,9 @@ func BuildStageOutput(input stageagent.ProfileMappingInput, result Result) stage
 		InputHash: result.InputHash, SourceDesignHash: result.SourceDesignHash,
 		CatalogHash: result.CatalogHash, Catalogs: catalogs, ReadinessRulesHash: result.ReadinessRulesHash,
 		SelectedVMIDs: append([]string(nil), input.SelectedVMIDs...),
-		Mappings: mappings, Readiness: readiness, SkippedResources: skipped,
+		Mappings:      mappings, Readiness: readiness, SkippedResources: skipped,
 		ExcludedResources: append([]string(nil), result.ExcludedResources...),
-		Findings: findings, SupplementalFacts: facts, RequiresReview: result.RequiresReview,
+		Findings:          findings, SupplementalFacts: facts, RequiresReview: result.RequiresReview,
 	}
 }
 
@@ -148,6 +148,7 @@ func FactsFromInput(in []stageagent.ProfileMappingFact) []WorkloadFacts {
 			ResourceKind: f.ResourceKind, ResourceID: f.ResourceID, ClassicProfile: f.ClassicProfile,
 			Processor: f.Processor, ProcessorCount: f.ProcessorCount, Category: f.Category,
 			BootDiskID: f.BootDiskID, BootMode: f.BootMode,
+			GuestOS: f.GuestOS, Architecture: f.Architecture, SecureBoot: f.SecureBoot,
 		})
 	}
 	return out

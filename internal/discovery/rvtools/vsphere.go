@@ -239,8 +239,9 @@ func convertVM(vm VM, hostPortGroups map[string]PortGroup) vmware.VM {
 		NumCPU: vm.CPUs, CoresPerSocket: vm.CoresPerSocket, MemoryMB: int(vm.MemoryGB * 1024),
 		Architecture:  architecture(vm.GuestDetail, firstNonEmpty(vm.OSFromTools, vm.OS)),
 		GuestFullName: firstNonEmpty(vm.OSFromTools, vm.OS), GuestHostName: vm.DNSName, GuestIP: vm.PrimaryIP,
-		Firmware: strings.ToLower(vm.Firmware), SecureBoot: vm.SecureBoot,
-		SnapshotCount: len(vm.Snapshots), Annotation: vm.Annotation, CommittedGB: vm.InUseGB,
+		Firmware: strings.ToLower(vm.Firmware), SecureBoot: vm.SecureBoot, SecureBootKnown: vm.SecureBootKnown,
+		SnapshotCount: len(vm.Snapshots), SnapshotsKnown: vm.SnapshotsKnown || len(vm.Snapshots) > 0,
+		Annotation: vm.Annotation, CommittedGB: vm.InUseGB,
 	}
 	if vm.HWVersion > 0 {
 		out.HardwareVersion = fmt.Sprintf("vmx-%d", vm.HWVersion)

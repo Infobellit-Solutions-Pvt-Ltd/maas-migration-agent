@@ -71,11 +71,18 @@ func TestEditProfileMappingRejectsTargetProfileOverride(t *testing.T) {
 		t.Fatalf("want ErrInvalid, got %v", err)
 	}
 	_, err = orch.EditProfileMappingInput(context.Background(), tenantID, projectID, st.StateVersion, 1, map[string]any{
-		"facts": []any{map[string]any{"resource_kind": "vm", "resource_id": "111", "boot_disk_id": "disk-1"}},
+		"facts":   []any{map[string]any{"resource_kind": "vm", "resource_id": "111", "boot_disk_id": "disk-1"}},
 		"choices": []any{map[string]any{"resource_id": "111", "intent": "compute"}},
 	}, "ok", userID, false)
 	if err != nil {
 		t.Fatal(err)
+	}
+	revs, err := orch.ListRevisions(context.Background(), tenantID, projectID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(revs) == 0 || revs[len(revs)-1].ChangedStage != "PROFILE_MAPPING" {
+		t.Fatalf("profile mapping fact edit did not record a revision: %+v", revs)
 	}
 }
 
@@ -114,7 +121,7 @@ func TestAnswerProfileMappingMissingInfoAndException(t *testing.T) {
 		return stageagent.ResultEnvelope{Outcome: stageagent.OutcomeFailed, FailureCategory: "provider_unavailable"}, nil
 	}
 	err := orch.AnswerDecision(context.Background(), tenantID, projectID, decs[0].ID, st.StateVersion, map[string]any{
-		"facts": []any{map[string]any{"resource_kind": "vm", "resource_id": "111", "boot_disk_id": "d1"}},
+		"facts":   []any{map[string]any{"resource_kind": "vm", "resource_id": "111", "boot_disk_id": "d1"}},
 		"choices": []any{map[string]any{"resource_id": "111", "intent": "balanced"}},
 	}, userID, "fixed")
 	if err != nil {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/targetdesign/hyperv"
 )
 
 func subnetsFromInput(in []stageagent.TargetDesignSubnetRequirement) []SubnetRequirement {
@@ -124,6 +125,79 @@ func BuildStageOutput(input stageagent.TargetDesignInput, result Result, sgRef *
 	return out
 }
 
+// BuildHyperVStageOutput assembles a Hyper-V target-design-output.v1.
+func BuildHyperVStageOutput(input stageagent.TargetDesignInput, result hyperv.Result, discSHA, sdSHA, pmSHA string, diagramRefs, drawioRefs map[string]stageagent.ArtifactRef) stageagent.TargetDesignOutput {
+	opts := make([]stageagent.TargetDesignOptionDTO, 0, len(result.Alternatives))
+	cmp := make([]stageagent.TargetDesignOptionComparisonDTO, 0, len(result.Alternatives))
+	for _, alt := range result.Alternatives {
+		wls := make([]stageagent.TargetDesignWorkloadDTO, 0, len(alt.Placement))
+		place := make([]stageagent.TargetDesignHyperVPlacementDTO, 0, len(alt.Placement))
+		for _, p := range alt.Placement {
+			wls = append(wls, stageagent.TargetDesignWorkloadDTO{
+				SourceKey: p.ResourceID, ID: p.ResourceID, Profile: p.NodeID, VCPUs: p.VCPUs, RAMGB: (p.MemoryMiB + 1023) / 1024,
+			})
+			place = append(place, stageagent.TargetDesignHyperVPlacementDTO{
+				ResourceID: p.ResourceID, NodeID: p.NodeID, VCPUs: p.VCPUs, MemoryMiB: p.MemoryMiB, DiskGB: p.DiskGB, Switches: append([]string(nil), p.Switches...),
+			})
+		}
+		gaps := make([]stageagent.TargetDesignHyperVGapDTO, 0, len(alt.Gaps))
+		for _, g := range alt.Gaps {
+			gaps = append(gaps, stageagent.TargetDesignHyperVGapDTO{GapID: g.GapID, ResourceID: g.ResourceID, Severity: g.Severity, Code: g.Code, Message: g.Message})
+		}
+		dto := stageagent.TargetDesignOptionDTO{
+			ID: alt.ID, Name: alt.Name, Workloads: wls,
+			HyperV: &stageagent.TargetDesignHyperVOptionDTO{
+				ClusterName: result.Topology.ClusterName, StorageArchitecture: alt.StorageArchitecture, Placement: place,
+				Sizing: stageagent.TargetDesignHyperVSizingDTO{
+					PolicyID: alt.Sizing.PolicyID, PolicyVersion: alt.Sizing.PolicyVersion, PolicyHash: alt.Sizing.PolicyHash,
+					RequiredVCPUs: alt.Sizing.RequiredVCPUs, RequiredMemoryMiB: alt.Sizing.RequiredMemoryMiB, RequiredStorageGB: alt.Sizing.RequiredStorageGB,
+					AvailableVCPUs: alt.Sizing.AvailableVCPUs, AvailableMemoryMiB: alt.Sizing.AvailableMemoryMiB, AvailableStorageGB: alt.Sizing.AvailableStorageGB,
+					CPUHeadroomPercent: alt.Sizing.CPUHeadroomPercent, MemoryHeadroomPercent: alt.Sizing.MemoryHeadroomPercent, Fits: alt.Sizing.Fits,
+				},
+				Failover: stageagent.TargetDesignHyperVFailoverDTO{
+					Tolerance: alt.Failover.Tolerance, Passed: alt.Failover.Passed,
+					FailedNodes: append([]string(nil), alt.Failover.FailedNodes...), UnplacedVMs: append([]string(nil), alt.Failover.UnplacedVMs...),
+					Evidence: append([]string(nil), alt.Failover.Evidence...),
+				},
+				Networks: result.Topology.Networks, Switches: result.Topology.Switches,
+				Constraints: append([]string(nil), alt.Constraints...), Risks: append([]string(nil), alt.Risks...),
+				Gaps: gaps, Rationale: alt.Rationale,
+			},
+		}
+		if ref, ok := diagramRefs[alt.ID]; ok {
+			cp := ref
+			dto.DiagramRef = &cp
+		}
+		if ref, ok := drawioRefs[alt.ID]; ok {
+			cp := ref
+			dto.DrawioRef = &cp
+		}
+		opts = append(opts, dto)
+		warn := []string{}
+		if !alt.Sizing.Fits {
+			warn = append(warn, "capacity")
+		}
+		if !alt.Failover.Passed {
+			warn = append(warn, "failover")
+		}
+		cmp = append(cmp, stageagent.TargetDesignOptionComparisonDTO{OptionID: alt.ID, Warnings: warn, Recommended: alt.Recommended})
+	}
+	outGaps := make([]stageagent.TargetDesignHyperVGapDTO, 0, len(result.Gaps))
+	for _, g := range result.Gaps {
+		outGaps = append(outGaps, stageagent.TargetDesignHyperVGapDTO{GapID: g.GapID, ResourceID: g.ResourceID, Severity: g.Severity, Code: g.Code, Message: g.Message})
+	}
+	return stageagent.TargetDesignOutput{
+		SchemaVersion: stageagent.SchemaTargetDesignOutput, Status: result.Status,
+		PolicyVersion: result.Policy.PolicyVersion, RulesHash: result.Policy.Hash, InputHash: jsonHash(input),
+		SourceDesignHash: sdSHA, ProfileMappingHash: pmSHA, DiscoveryHash: discSHA,
+		Requirements: input.Requirements, Options: opts, OptionComparison: cmp,
+		RecommendedOption: result.RecommendedOption, Warnings: append([]string(nil), result.Warnings...),
+		RequiresReview: true, Platform: stageagent.PlatformVMware, TargetEnvironment: stageagent.TargetEnvironmentHyperV,
+		MigrationPath: stageagent.MigrationPathVMwareToHyperV, SizingPolicyID: result.Policy.PolicyID,
+		SizingPolicyVersion: result.Policy.PolicyVersion, SizingPolicyHash: result.Policy.Hash, HyperVGaps: outGaps,
+	}
+}
+
 // RequirementsFromInput maps stage input requirements into domain Requirements.
 func RequirementsFromInput(accountID int64, selected []string, in stageagent.TargetDesignRequirements) Requirements {
 	overrides := make([]IPOverride, 0, len(in.IPOverrides))
@@ -133,7 +207,7 @@ func RequirementsFromInput(accountID int64, selected []string, in stageagent.Tar
 	return Requirements{
 		AccountID: accountID, Selected: append([]string(nil), selected...), Name: in.Name,
 		Access: in.Access, Controls: in.Controls,
-		Placement: Placement{ClassicDatacenter: in.Placement.ClassicDatacenter, Region: in.Placement.Region, Zone: in.Placement.Zone},
+		Placement:     Placement{ClassicDatacenter: in.Placement.ClassicDatacenter, Region: in.Placement.Region, Zone: in.Placement.Zone},
 		AddressPrefix: in.AddressPrefix, SubnetCIDR: in.SubnetCIDR,
 		Subnets: subnetsFromInput(in.Subnets), SecurityGroups: groupsFromInput(in.SecurityGroups),
 		ClassicCIDRs: append([]string(nil), in.ClassicCIDRs...), OnPremCIDRs: append([]string(nil), in.OnPremCIDRs...),

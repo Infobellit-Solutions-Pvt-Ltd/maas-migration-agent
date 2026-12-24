@@ -16,18 +16,22 @@ import (
 var readinessFS embed.FS
 
 type readinessRules struct {
-	Version string         `yaml:"version"`
-	Weights map[string]int `yaml:"weights"`
-	Scores  map[string]int `yaml:"scores"`
-	SupportedOS []string   `yaml:"supported_os"`
-	SupportedBootModes []string `yaml:"supported_boot_modes"`
+	Version            string         `yaml:"version"`
+	Weights            map[string]int `yaml:"weights"`
+	Scores             map[string]int `yaml:"scores"`
+	SupportedOS        []string       `yaml:"supported_os"`
+	SupportedBootModes []string       `yaml:"supported_boot_modes"`
+	VolumeLimits       struct {
+		MaxBootGB float64 `yaml:"max_boot_gb"`
+		MaxDataGB float64 `yaml:"max_data_gb"`
+	} `yaml:"volume_limits"`
 }
 
 var (
-	loadRulesOnce sync.Once
-	cachedRules   readinessRules
+	loadRulesOnce   sync.Once
+	cachedRules     readinessRules
 	cachedRulesHash string
-	loadRulesErr  error
+	loadRulesErr    error
 )
 
 func loadReadinessRules() (readinessRules, string, error) {
@@ -86,7 +90,7 @@ func ScoreReadiness(resources []classic.Resource, facts []WorkloadFacts, selecte
 		f := factByKey[key]
 		checks := []ReadinessCheck{
 			scoreOS(r, rules),
-			scoreDisk(r),
+			scoreDisk(r, f, rules),
 			scoreBoot(r, f),
 			scoreNetwork(r),
 		}
@@ -141,15 +145,23 @@ func scoreOS(r classic.Resource, rules readinessRules) ReadinessCheck {
 	return ReadinessCheck{Category: "OS", Status: CheckPASS, Code: "os_supported"}
 }
 
-func scoreDisk(r classic.Resource) ReadinessCheck {
+func scoreDisk(r classic.Resource, f WorkloadFacts, rules readinessRules) ReadinessCheck {
 	if len(r.Disks) == 0 {
 		return ReadinessCheck{Category: "DISK", Status: CheckFAIL, Code: "disk_none_observed"}
 	}
 	unknown := false
+	bootID := strings.TrimPrefix(strings.TrimSpace(f.BootDiskID), "disk:")
 	for _, d := range r.Disks {
 		if d.CapacityGB == nil {
 			unknown = true
-			break
+			continue
+		}
+		limit := rules.VolumeLimits.MaxDataGB
+		if bootID != "" && d.ID == bootID && rules.VolumeLimits.MaxBootGB > 0 {
+			limit = rules.VolumeLimits.MaxBootGB
+		}
+		if limit > 0 && *d.CapacityGB > limit {
+			return ReadinessCheck{Category: "DISK", Status: CheckFAIL, Code: "disk_exceeds_volume_limit"}
 		}
 	}
 	if unknown {

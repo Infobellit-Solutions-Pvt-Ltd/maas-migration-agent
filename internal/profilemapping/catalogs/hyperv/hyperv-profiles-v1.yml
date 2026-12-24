@@ -1,0 +1,99 @@
+metadata:
+  schema_version: hyperv-profiles.v1
+  catalog_version: hyperv-profiles-v1
+  target: hyperv
+  notes: Design-time Hyper-V guest configuration profiles. Host, cluster and switch placement belong to Target Design.
+limits:
+  max_vcpu: 240
+  max_memory_gb: 12288
+  max_vhdx_gb: 65536
+  max_gen1_boot_gb: 2040
+  max_gen1_ide_disks: 4
+  max_scsi_disks: 256
+  max_nics: 8
+  max_gen1_legacy_nics: 4
+profiles:
+  - id: hyperv-gen1-windows
+    generation: 1
+    firmware: bios
+    guest_family: windows
+    boot_controller: ide
+    data_controller: scsi
+    disk_format: vhdx
+    nic_adapter: synthetic
+    secure_boot_supported: false
+    description: Generation 1 Hyper-V VM for BIOS Windows guests.
+  - id: hyperv-gen2-windows
+    generation: 2
+    firmware: uefi
+    guest_family: windows
+    boot_controller: scsi
+    data_controller: scsi
+    disk_format: vhdx
+    nic_adapter: synthetic
+    secure_boot_supported: true
+    secure_boot_template: MicrosoftWindows
+    description: Generation 2 Hyper-V VM for UEFI Windows guests.
+  - id: hyperv-gen1-linux
+    generation: 1
+    firmware: bios
+    guest_family: linux
+    boot_controller: ide
+    data_controller: scsi
+    disk_format: vhdx
+    nic_adapter: synthetic
+    secure_boot_supported: false
+    description: Generation 1 Hyper-V VM for BIOS Linux guests.
+  - id: hyperv-gen2-linux
+    generation: 2
+    firmware: uefi
+    guest_family: linux
+    boot_controller: scsi
+    data_controller: scsi
+    disk_format: vhdx
+    nic_adapter: synthetic
+    secure_boot_supported: true
+    secure_boot_template: MicrosoftUEFICertificateAuthority
+    description: Generation 2 Hyper-V VM for UEFI Linux guests.
+  - id: hyperv-gen1-other
+    generation: 1
+    firmware: bios
+    guest_family: other
+    boot_controller: ide
+    data_controller: scsi
+    disk_format: vhdx
+    nic_adapter: synthetic
+    secure_boot_supported: false
+    description: Generation 1 Hyper-V VM for other supported BIOS guests.
+  - id: hyperv-gen2-other
+    generation: 2
+    firmware: uefi
+    guest_family: other
+    boot_controller: scsi
+    data_controller: scsi
+    disk_format: vhdx
+    nic_adapter: synthetic
+    secure_boot_supported: true
+    secure_boot_template: MicrosoftUEFICertificateAuthority
+    description: Generation 2 Hyper-V VM for other supported UEFI guests.
+intents:
+  - id: preserve_firmware
+    default: true
+    description: Keep the source firmware generation.
+  - id: convert_to_gen2
+    default: false
+    description: Convert a BIOS guest to Generation 2 when the guest OS supports UEFI boot.
+disk_controllers:
+  scsi: scsi
+  sata: scsi
+  ide: ide
+  nvme: scsi
+nic_adapters:
+  vmxnet3: synthetic
+  vmxnet2: synthetic
+  vmxnet: synthetic
+  e1000e: synthetic
+  e1000: synthetic
+  pcnet32: legacy
+  sriov: synthetic
+migration_method: starwind-v2v

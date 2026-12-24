@@ -51,8 +51,8 @@ func TestApproveProfileMappingStoresSelections(t *testing.T) {
 		PolicyVersion: "classic-profile-mapping-v4",
 		SelectedVMIDs: []string{"111"},
 		Mappings: []stageagent.ProfileMappingRow{{
-			Resource: stageagent.ResourceInfoDTO{ID: "111", Kind: "vm"},
-			Mapping:  stageagent.MappingMetaDTO{MappingStatus: "mapped"},
+			Resource:  stageagent.ResourceInfoDTO{ID: "111", Kind: "vm"},
+			Mapping:   stageagent.MappingMetaDTO{MappingStatus: "mapped"},
 			Selection: stageagent.SelectionDTO{DefaultIntent: "balanced", SelectedIntent: "balanced", SelectedProfile: "cxf-2x4"},
 			Options: []stageagent.ProfileOptionDTO{
 				{Intent: "balanced", Profile: "cxf-2x4", VCPUs: 2, RAMGB: 4, Family: "Compute"},

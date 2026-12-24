@@ -14,6 +14,9 @@ func renderDrawio(ctx context.Context, option DesignSpec, icons map[string][]byt
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
+	if len(option.Subnets) > 0 {
+		return renderMultiSubnetDrawio(ctx, option, remaining)
+	}
 	n := len(option.Workloads)
 	if n == 0 {
 		n = 1

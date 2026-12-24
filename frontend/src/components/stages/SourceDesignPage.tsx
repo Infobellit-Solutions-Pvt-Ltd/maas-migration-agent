@@ -80,6 +80,10 @@ function vmwareDetails(e: VMwareEntity) {
 	if (e.memory_mib) parts.push(`${e.memory_mib} MiB`);
 	if (e.guest_os) parts.push(e.guest_os);
 	if (e.firmware) parts.push(`firmware ${e.firmware}`);
+	if (e.secure_boot_known) parts.push(`secure boot ${e.secure_boot ? "on" : "off"}`);
+	if (e.architecture) parts.push(e.architecture);
+	if (e.snapshot_count) parts.push(`${e.snapshot_count} snapshot(s)`);
+	if (e.passthrough_devices) parts.push(`${e.passthrough_devices} passthrough device(s)`);
 	if (e.power_state) parts.push(e.power_state);
 	if (e.host) parts.push(`host ${e.host}`);
 	if (e.cluster) parts.push(`cluster ${e.cluster}`);
@@ -91,7 +95,7 @@ function vmwareDetails(e: VMwareEntity) {
 	if (e.parent_vm) parts.push(`VM ${e.parent_vm}`);
 	for (const d of e.disks || []) {
 		parts.push(
-			`disk ${d.label || d.id} ${d.capacity_gb ?? ""} GB${d.datastore ? ` on ${d.datastore}` : ""}`,
+			`disk ${d.label || d.id} ${d.capacity_gb ?? ""} GB${d.boot ? " (boot)" : ""}${d.datastore ? ` on ${d.datastore}` : ""}`,
 		);
 	}
 	for (const n of e.nics || []) {
@@ -284,6 +288,8 @@ export function SourceDesignPage({ search }: { search: StageSearch }) {
 				"cpu",
 				"memory_mib",
 				"guest_os",
+				"firmware",
+				"boot_disk_id",
 				"disk_capacity",
 				"port_group",
 				"vlan_id",

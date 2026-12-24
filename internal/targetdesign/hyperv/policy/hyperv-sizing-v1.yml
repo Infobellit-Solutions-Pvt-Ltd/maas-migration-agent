@@ -1,0 +1,14 @@
+# Lab sizing policy for Hyper-V Failover Cluster Target Design.
+# These are documented lab defaults, not production ratios.
+# Operators must still supply node capacity, storage architecture, and network roles.
+policy_id: hyperv-cluster-sizing
+policy_version: hyperv-target-design-v1
+cpu_oversubscription: 1.0
+cpu_headroom_percent: 10
+memory_headroom_percent: 15
+storage_headroom_percent: 20
+failover_nodes: 1
+min_nodes: 2
+alternate_cpu_headroom_percent: 25
+alternate_memory_headroom_percent: 30
+alternate_storage_headroom_percent: 35

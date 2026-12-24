@@ -16,18 +16,18 @@ import (
 
 // SourceDesignInput holds facts the Source Design validator recomputes against.
 type SourceDesignInput struct {
-	SourceVMIDs          []string
-	ExecutionMode        string
-	ArtifactID           string
-	ArtifactVersion      int
-	ArtifactSHA256       string
-	ExecutionID          string
-	Payload              []byte
-	DiscoverySHA256      string
+	SourceVMIDs            []string
+	ExecutionMode          string
+	ArtifactID             string
+	ArtifactVersion        int
+	ArtifactSHA256         string
+	ExecutionID            string
+	Payload                []byte
+	DiscoverySHA256        string
 	DiscoveryInventoryHash string
-	Overlay              stageagent.Overlay
-	DiagramSHA256        string
-	MaxXMLBytes          int
+	Overlay                stageagent.Overlay
+	DiagramSHA256          string
+	MaxXMLBytes            int
 }
 
 // ValidateSourceDesign runs SCHEMA → INTEGRITY → INVARIANTS → POLICY for Source Design.

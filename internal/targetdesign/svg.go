@@ -54,6 +54,9 @@ func (s *svgWriter) line(x1, y1, x2, y2 int, label string) {
 }
 
 func renderSVG(ctx context.Context, option DesignSpec, icons map[string][]byte, limit int) (string, error) {
+	if len(option.Subnets) > 0 {
+		return renderMultiSubnetSVG(ctx, option, icons, limit)
+	}
 	rows := (len(option.Workloads) + 2) / 3
 	if rows < 1 {
 		rows = 1

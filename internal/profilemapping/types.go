@@ -50,6 +50,9 @@ type WorkloadFacts struct {
 	Category       string `json:"category,omitempty"`
 	BootDiskID     string `json:"boot_disk_id,omitempty"`
 	BootMode       string `json:"boot_mode,omitempty"`
+	GuestOS        string `json:"guest_os,omitempty"`
+	Architecture   string `json:"architecture,omitempty"`
+	SecureBoot     *bool  `json:"secure_boot,omitempty"`
 }
 
 // Input binds a source snapshot to the caller's expected Classic account.
@@ -86,10 +89,10 @@ type MappingView struct {
 
 // DiskFact is a compact observed disk for resource.source.
 type DiskFact struct {
-	ID         string  `json:"id,omitempty"`
+	ID         string   `json:"id,omitempty"`
 	CapacityGB *float64 `json:"capacity_gb,omitempty"`
-	Type       string  `json:"type,omitempty"`
-	Model      string  `json:"model,omitempty"`
+	Type       string   `json:"type,omitempty"`
+	Model      string   `json:"model,omitempty"`
 }
 
 // ResourceSource holds discovered sizing attributes.
@@ -192,15 +195,15 @@ type Recommendation struct {
 
 // Mapping is one enriched compute proposal row.
 type Mapping struct {
-	Resource          ResourceInfo       `json:"resource"`
-	Mapping           MappingMeta        `json:"mapping"`
-	Recommendations   *BMRecommendations `json:"recommendations,omitempty"`
-	VSITarget         *VSITargetBlock    `json:"vsi_target,omitempty"`
-	Selection         Selection          `json:"selection"`
-	Options           []ProfileOption    `json:"options,omitempty"`
-	Guidance          Guidance           `json:"guidance"`
-	View              *MappingView       `json:"view,omitempty"`
-	Recommendation    *Recommendation    `json:"recommendation,omitempty"` // selected profile (TD/compat)
+	Resource        ResourceInfo       `json:"resource"`
+	Mapping         MappingMeta        `json:"mapping"`
+	Recommendations *BMRecommendations `json:"recommendations,omitempty"`
+	VSITarget       *VSITargetBlock    `json:"vsi_target,omitempty"`
+	Selection       Selection          `json:"selection"`
+	Options         []ProfileOption    `json:"options,omitempty"`
+	Guidance        Guidance           `json:"guidance"`
+	View            *MappingView       `json:"view,omitempty"`
+	Recommendation  *Recommendation    `json:"recommendation,omitempty"` // selected profile (TD/compat)
 }
 
 // ResourceKind returns resource.kind.

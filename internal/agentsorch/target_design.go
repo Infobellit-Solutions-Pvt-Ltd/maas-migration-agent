@@ -262,11 +262,11 @@ func (o *Orchestrator) finishTargetDesign(ctx context.Context, tenantID, project
 
 	report, err := stagevalidate.ValidateTargetDesign(ctx, stagevalidate.TargetDesignInput{
 		ExecutionMode: project.ExecutionMode,
-		ArtifactID: art.ID, ArtifactVersion: art.Version, ArtifactSHA256: art.SHA256,
+		ArtifactID:    art.ID, ArtifactVersion: art.Version, ArtifactSHA256: art.SHA256,
 		ExecutionID: exec.ID, Payload: art.PayloadJSON,
 		DiscoverySHA256: out.DiscoveryHash, SourceDesignSHA256: out.SourceDesignHash,
 		ProfileMappingSHA256: out.ProfileMappingHash, SGPolicySHA256: sgSHA,
-		ExpectedPolicyVersion: "target-design-v4",
+		ExpectedPolicyVersion: expectedTargetDesignPolicy(out),
 	})
 	if err != nil {
 		return exec, err
@@ -429,12 +429,14 @@ func (o *Orchestrator) ApproveTargetDesign(ctx context.Context, tenantID, projec
 		source = "DEFAULT"
 	}
 	if selectedOption != "" {
-		_, _ = o.CreateRevision(ctx, tenantID, projectID, approverID, RevisionRequest{
+		if _, err := o.CreateRevision(ctx, tenantID, projectID, approverID, RevisionRequest{
 			Stage: stageagent.StageTargetDesign, ChangeType: "alternative_selection",
-			Reason: "selected target design alternative " + selectedOption,
+			Reason:    "selected target design alternative " + selectedOption,
 			EntityIDs: []string{selectedOption}, DependencyKeys: []string{"target:alternative"},
 			ArtifactID: art.ID, ArtifactSHA256: art.SHA256,
-		})
+		}); err != nil {
+			return store.Approval{}, err
+		}
 	}
 	_, err = o.completeTargetDesign(ctx, tenantID, projectID, st, exec, art, approval.ID, selectedOption, source, approverID, false)
 	return approval, err
@@ -478,10 +480,15 @@ func (o *Orchestrator) EditTargetDesignInput(ctx context.Context, tenantID, proj
 	for _, s := range input.Requirements.Subnets {
 		keys = append(keys, "network:subnet:"+s.Name)
 	}
-	_, _ = o.CreateRevision(ctx, tenantID, projectID, actorID, RevisionRequest{
+	if input.Requirements.HyperV != nil {
+		keys = append(keys, "compute:hyperv-cluster", "storage:hyperv-cluster", "network:hyperv-cluster")
+	}
+	if _, err := o.CreateRevision(ctx, tenantID, projectID, actorID, RevisionRequest{
 		Stage: stageagent.StageTargetDesign, ChangeType: "requirements", Reason: reason,
 		DependencyKeys: keys, ArtifactID: art.ID, ArtifactSHA256: art.SHA256,
-	})
+	}); err != nil {
+		return store.Artifact{}, err
+	}
 	st, _ = o.Store.GetStage(ctx, tenantID, projectID, stageagent.StageTargetDesign)
 	if st.State == store.StageAwaitingInput {
 		st.State = store.StageReady
@@ -637,7 +644,7 @@ func (o *Orchestrator) ReplaceTargetDesignDiagram(ctx context.Context, tenantID,
 		ExecutionID: exec.ID, Payload: outArt.PayloadJSON,
 		DiscoverySHA256: out.DiscoveryHash, SourceDesignSHA256: out.SourceDesignHash,
 		ProfileMappingSHA256: out.ProfileMappingHash, SGPolicySHA256: sgSHA,
-		ExpectedPolicyVersion: "target-design-v4",
+		ExpectedPolicyVersion: expectedTargetDesignPolicy(out),
 	})
 	if err != nil {
 		return store.Artifact{}, store.Artifact{}, err
@@ -829,4 +836,11 @@ func (o *Orchestrator) AnswerTargetDesignDecision(ctx context.Context, tenantID,
 		_, err = o.RunTargetDesign(ctx, tenantID, projectID, stageagent.TriggerEdit, actorID, art.Version)
 	}
 	return err
+}
+
+func expectedTargetDesignPolicy(out stageagent.TargetDesignOutput) string {
+	if out.TargetEnvironment == stageagent.TargetEnvironmentHyperV || out.MigrationPath == stageagent.MigrationPathVMwareToHyperV || out.PolicyVersion == "hyperv-target-design-v1" {
+		return "hyperv-target-design-v1"
+	}
+	return "target-design-v4"
 }

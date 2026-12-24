@@ -309,6 +309,9 @@ func BuildTopology(inv inventory.CanonicalInventory, selectedVMIDs []string, ext
 			continue
 		}
 		ent := entityFromCanonical(e)
+		if e.Kind == inventory.KindVM && !ent.VMwareFactsKnown && inv.Extensions.VMware != nil {
+			carryExtensionFacts(&ent, e, inv.Extensions.VMware)
+		}
 		if e.Kind == inventory.KindSwitch {
 			ent.SwitchType = firstNonEmpty(switchType[e.Name+"\x00"+e.Host], switchType[e.Name])
 		}
@@ -550,12 +553,87 @@ func entityFromCanonical(e inventory.CanonicalEntity) Entity {
 			notes = strings.TrimPrefix(t, "notes:")
 		}
 	}
-	return Entity{
+	ent := Entity{
 		ID: e.ID, Kind: e.Kind, Name: e.Name, Origin: origin, Notes: notes,
 		CPU: e.CPU, MemoryMiB: e.MemoryMiB, GuestOS: e.GuestOS, Firmware: e.Firmware,
 		PowerState: e.PowerState, Datacenter: e.Datacenter, Cluster: e.Cluster, Host: e.Host,
 		VLANID: e.VLANID, CapacityGB: e.CapacityGB, Disks: e.Disks, NICs: e.NICs,
-		Aliases: append([]string(nil), e.Aliases...),
+		Aliases:  append([]string(nil), e.Aliases...),
+		Template: e.Template, BootDiskSource: e.BootDiskSource,
+	}
+	if f := e.VMware; f != nil {
+		ent.VMwareFactsKnown = true
+		ent.GuestID, ent.Architecture = f.GuestID, f.Architecture
+		ent.SecureBoot, ent.SecureBootKnown = f.SecureBoot, f.SecureBootKnown
+		ent.HardwareVersion = f.HardwareVersion
+		ent.ToolsStatus, ent.ToolsRunningStatus = f.ToolsStatus, f.ToolsRunningStatus
+		ent.SnapshotCount, ent.PassthroughDevices = f.SnapshotCount, f.PassthroughDevices
+		ent.CoresPerSocket = f.CoresPerSocket
+	}
+	return ent
+}
+
+// carryExtensionFacts fills compatibility facts for inventories collected
+// before canonical entities stored VMware VM facts.
+func carryExtensionFacts(ent *Entity, e inventory.CanonicalEntity, ext *inventory.VMwareInventoryExtension) {
+	for _, vm := range ext.VMs {
+		matched := false
+		for _, a := range e.Aliases {
+			if a != "" && (a == vm.Key || a == vm.InstanceUUID) {
+				matched = true
+				break
+			}
+		}
+		if !matched && vm.Name != "" && vm.Name == e.Name && (vm.Datacenter == "" || e.Datacenter == "" || vm.Datacenter == e.Datacenter) {
+			matched = true
+		}
+		if !matched {
+			continue
+		}
+		ent.VMwareFactsKnown = true
+		ent.GuestID, ent.Architecture = vm.GuestID, strings.ToLower(vm.Architecture)
+		ent.HardwareVersion = vm.HardwareVersion
+		ent.ToolsStatus, ent.ToolsRunningStatus = vm.ToolsStatus, vm.ToolsRunningStatus
+		if vm.SecureBootKnown || vm.SecureBoot {
+			sb := vm.SecureBoot
+			ent.SecureBoot, ent.SecureBootKnown = &sb, true
+		}
+		if vm.SnapshotCount > 0 || vm.SnapshotsKnown {
+			n := vm.SnapshotCount
+			ent.SnapshotCount = &n
+		}
+		if vm.PassthroughDevices > 0 || vm.PassthroughKnown {
+			n := vm.PassthroughDevices
+			ent.PassthroughDevices = &n
+		}
+		if vm.CoresPerSocket > 0 {
+			n := vm.CoresPerSocket
+			ent.CoresPerSocket = &n
+		}
+		disks := append([]inventory.Disk(nil), ent.Disks...)
+		for i := range disks {
+			for _, d := range vm.Disks {
+				if disks[i].ID == fmt.Sprintf("%s/disk/%d", e.ID, d.Key) && disks[i].RDMCompatibility == "" {
+					disks[i].RDMCompatibility = d.RDMCompatibility
+				}
+			}
+		}
+		ent.Disks = disks
+		nics := append([]inventory.NIC(nil), ent.NICs...)
+		for i := range nics {
+			for _, n := range vm.NICs {
+				if nics[i].ID != fmt.Sprintf("%s/nic/%d", e.ID, n.Key) {
+					continue
+				}
+				nics[i].Opaque = nics[i].Opaque || n.Opaque
+				if n.Path != nil {
+					nics[i].Trunk = nics[i].Trunk || n.Path.Trunk
+					nics[i].PrivateVLAN = nics[i].PrivateVLAN || n.Path.PrivateVLAN
+				}
+			}
+		}
+		ent.NICs = nics
+		return
 	}
 }
 

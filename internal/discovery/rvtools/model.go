@@ -92,6 +92,8 @@ type VM struct {
 	InUseGB             float64     `json:"inUseGb"`
 	Firmware            string      `json:"firmware,omitempty"`
 	SecureBoot          bool        `json:"secureBoot"`
+	SecureBootKnown     bool        `json:"secureBootKnown,omitempty"`
+	SnapshotsKnown      bool        `json:"snapshotsKnown,omitempty"`
 	HWVersion           int         `json:"hwVersion,omitempty"`
 	CBT                 bool        `json:"cbt"`
 	ConsolidationNeeded bool        `json:"consolidationNeeded"`

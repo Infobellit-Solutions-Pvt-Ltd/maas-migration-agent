@@ -29,10 +29,51 @@ func (o *Orchestrator) EnsureSourceDesignInput(ctx context.Context, tenantID, pr
 	for _, v := range vms {
 		ids = append(ids, v.SourceVMID)
 	}
+	if len(ids) == 0 {
+		ids = discoverySelectedVMIDs(discArt)
+	}
 	input := stageagent.NewSourceDesignInput(stageagent.ArtifactRef{
 		ArtifactID: discArt.ID, Version: discArt.Version, SHA256: discArt.SHA256,
 	}, ids)
 	return o.writeSourceDesignInputArtifact(ctx, tenantID, projectID, input, store.OriginSystem, "")
+}
+
+// discoverySelectedVMIDs returns the VM set Discovery selected when the project
+// was created without an explicit source VM list.
+func discoverySelectedVMIDs(discArt store.Artifact) []string {
+	var out stageagent.DiscoveryOutput
+	if json.Unmarshal(discArt.PayloadJSON, &out) != nil {
+		return nil
+	}
+	return append([]string(nil), out.SelectedVMs...)
+}
+
+// sourceDesignValidationVMIDs is the VM set Source Design validation must match.
+// VMware projects may omit source VM IDs and mean every discovered VM. Those IDs
+// are recorded on the Discovery output, and earlier inputs may still have an empty list.
+func (o *Orchestrator) sourceDesignValidationVMIDs(ctx context.Context, tenantID, projectID string, input stageagent.SourceDesignInput) []string {
+	vms, _ := o.Store.ListProjectVMs(ctx, tenantID, projectID)
+	ids := make([]string, 0, len(vms))
+	for _, v := range vms {
+		ids = append(ids, v.SourceVMID)
+	}
+	if len(ids) > 0 {
+		return ids
+	}
+	if len(input.SelectedVMIDs) > 0 {
+		return append([]string(nil), input.SelectedVMIDs...)
+	}
+	if input.DiscoveryRef.ArtifactID == "" {
+		return ids
+	}
+	dArt, err := o.Store.GetArtifact(ctx, tenantID, input.DiscoveryRef.ArtifactID)
+	if err != nil {
+		return ids
+	}
+	if selected := discoverySelectedVMIDs(dArt); len(selected) > 0 {
+		return selected
+	}
+	return ids
 }
 
 func (o *Orchestrator) writeSourceDesignInputArtifact(ctx context.Context, tenantID, projectID string, input stageagent.SourceDesignInput, origin, parentID string) (store.Artifact, error) {
@@ -198,12 +239,6 @@ func (o *Orchestrator) finishSourceDesign(ctx context.Context, tenantID, project
 	if err != nil {
 		return exec, err
 	}
-	vms, _ := o.Store.ListProjectVMs(ctx, tenantID, projectID)
-	ids := make([]string, 0, len(vms))
-	for _, v := range vms {
-		ids = append(ids, v.SourceVMID)
-	}
-
 	var sdOut stageagent.SourceDesignOutput
 	_ = json.Unmarshal(art.PayloadJSON, &sdOut)
 	diagramSHA := sdOut.DiagramSHA256
@@ -217,6 +252,7 @@ func (o *Orchestrator) finishSourceDesign(ctx context.Context, tenantID, project
 			_ = json.Unmarshal(inArt.PayloadJSON, &input)
 		}
 	}
+	ids := o.sourceDesignValidationVMIDs(ctx, tenantID, projectID, input)
 	discHash := ""
 	if input.DiscoveryRef.ArtifactID != "" {
 		if dArt, err := o.Store.GetArtifact(ctx, tenantID, input.DiscoveryRef.ArtifactID); err == nil {
@@ -396,7 +432,9 @@ func (o *Orchestrator) EditSourceDesignInput(ctx context.Context, tenantID, proj
 		return store.Artifact{}, err
 	}
 	_ = o.audit(ctx, tenantID, projectID, actorID, "INPUT_EDITED", map[string]any{"reason": reason, "version": art.Version, "stage": stageagent.StageSourceDesign})
-	o.recordOverlayRevision(ctx, tenantID, projectID, actorID, reason, input.Overlay, art.ID)
+	if err := o.recordOverlayRevision(ctx, tenantID, projectID, actorID, reason, input.Overlay, art.ID); err != nil {
+		return store.Artifact{}, err
+	}
 	st, _ = o.Store.GetStage(ctx, tenantID, projectID, stageagent.StageSourceDesign)
 	if st.State == store.StageAwaitingInput {
 		st.State = store.StageReady
@@ -631,17 +669,13 @@ func (o *Orchestrator) ReplaceSourceDesignDiagram(ctx context.Context, tenantID,
 	if err != nil {
 		return store.Artifact{}, store.Artifact{}, err
 	}
-	vms, _ := o.Store.ListProjectVMs(ctx, tenantID, projectID)
-	ids := make([]string, 0, len(vms))
-	for _, v := range vms {
-		ids = append(ids, v.SourceVMID)
-	}
 	var input stageagent.SourceDesignInput
 	if st.LatestInputArtifactID != "" {
 		if inArt, err := o.Store.GetArtifact(ctx, tenantID, st.LatestInputArtifactID); err == nil {
 			_ = json.Unmarshal(inArt.PayloadJSON, &input)
 		}
 	}
+	ids := o.sourceDesignValidationVMIDs(ctx, tenantID, projectID, input)
 	discHash := ""
 	if input.DiscoveryRef.ArtifactID != "" {
 		if dArt, err := o.Store.GetArtifact(ctx, tenantID, input.DiscoveryRef.ArtifactID); err == nil {
@@ -679,10 +713,12 @@ func (o *Orchestrator) ReplaceSourceDesignDiagram(ctx context.Context, tenantID,
 	if reason == "" {
 		reason = "operator diagram replace"
 	}
-	_, _ = o.CreateRevision(ctx, tenantID, projectID, actorID, RevisionRequest{
+	if _, err := o.CreateRevision(ctx, tenantID, projectID, actorID, RevisionRequest{
 		Stage: stageagent.StageSourceDesign, ChangeType: "diagram_visual", Reason: reason,
 		ArtifactID: outArt.ID, ArtifactSHA256: outArt.SHA256, VisualOnly: true,
-	})
+	}); err != nil {
+		return store.Artifact{}, store.Artifact{}, err
+	}
 	_ = o.audit(ctx, tenantID, projectID, actorID, "DIAGRAM_REPLACED", map[string]any{
 		"reason": reason, "diagram_artifact_id": diagArt.ID, "diagram_version": diagArt.Version,
 		"output_artifact_id": outArt.ID, "output_version": outArt.Version, "execution_id": exec.ID,

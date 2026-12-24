@@ -128,7 +128,7 @@ func (o *Orchestrator) ResumeProject(ctx context.Context, tenantID, projectID, a
 				order = order[i:]
 				report.Steps = append(report.Steps, ResumeStep{
 					Stage: stageType, Action: "ROUTED_FAILURE",
-					Detail: "resume from responsible stage " + responsible + "; earlier completed stages are preserved",
+					Detail:  "resume from responsible stage " + responsible + "; earlier completed stages are preserved",
 					Skipped: true,
 				})
 				break

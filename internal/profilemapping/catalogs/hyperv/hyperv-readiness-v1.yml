@@ -1,0 +1,65 @@
+version: hyperv-readiness-v1
+# Hash of this file is part of the Hyper-V mapping input hash.
+# Boot disk is never inferred.
+weights:
+  OS: 25
+  DISK: 25
+  BOOT: 20
+  NETWORK: 20
+  WORKLOAD: 10
+scores:
+  PASS: 100
+  WARN: 50
+  FAIL: 0
+# Status: any FAIL → NOT_READY; else any WARN → READY_WITH_WARNINGS; else READY.
+supported_firmware:
+  - bios
+  - efi
+  - uefi
+checks:
+  os_unknown: FAIL
+  os_unsupported: FAIL
+  os_legacy: WARN
+  os_eol: WARN
+  vmware_tools_present: WARN
+  architecture_unsupported: FAIL
+  architecture_unknown: WARN
+  guest_generation_unsupported: FAIL
+  disk_none_observed: FAIL
+  disk_capacity_unknown: FAIL
+  disk_exceeds_vhdx_limit: FAIL
+  gen1_boot_disk_too_large: FAIL
+  disk_count_exceeds_limit: FAIL
+  disk_rdm: WARN
+  disk_shared: WARN
+  disk_independent: WARN
+  disk_controller_unknown: WARN
+  disk_controller_nvme: WARN
+  snapshots_present: WARN
+  snapshots_unknown: WARN
+  boot_disk_unknown: FAIL
+  boot_disk_conflict: FAIL
+  firmware_unknown: FAIL
+  firmware_unsupported: FAIL
+  secure_boot_unknown: WARN
+  secure_boot_unsupported: WARN
+  secure_boot_bios_conflict: WARN
+  gen2_conversion_required: WARN
+  network_none_observed: WARN
+  nic_network_unknown: FAIL
+  nic_vlan_unknown: WARN
+  nic_ip_unknown: WARN
+  nic_disconnected: WARN
+  nic_sriov: WARN
+  nic_trunk: WARN
+  nic_private_vlan: WARN
+  nic_opaque_network: WARN
+  nic_adapter_unknown: WARN
+  nic_count_exceeds_limit: FAIL
+  cpu_unknown: FAIL
+  memory_unknown: FAIL
+  cpu_exceeds_limit: FAIL
+  memory_exceeds_limit: FAIL
+  passthrough_devices: FAIL
+  passthrough_unknown: WARN
+  vm_template: FAIL

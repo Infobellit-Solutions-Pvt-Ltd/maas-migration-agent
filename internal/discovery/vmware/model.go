@@ -204,12 +204,18 @@ type VM struct {
 	GuestID         string `json:"guestId,omitempty"`
 	// Architecture (x86_64 | i386 | arm64) is set when there is no GuestID
 	// to derive it from, as in an RVTools export.
-	Architecture       string   `json:"architecture,omitempty"`
-	GuestFullName      string   `json:"guestFullName,omitempty"`
-	GuestHostName      string   `json:"guestHostName,omitempty"`
-	GuestIP            string   `json:"guestIp,omitempty"`
-	Firmware           string   `json:"firmware,omitempty"` // bios | efi
-	SecureBoot         bool     `json:"secureBoot"`
+	Architecture  string `json:"architecture,omitempty"`
+	GuestFullName string `json:"guestFullName,omitempty"`
+	GuestHostName string `json:"guestHostName,omitempty"`
+	GuestIP       string `json:"guestIp,omitempty"`
+	Firmware      string `json:"firmware,omitempty"` // bios | efi
+	SecureBoot    bool   `json:"secureBoot"`
+	// SecureBootKnown is set when the source reported the Secure Boot state.
+	SecureBootKnown bool `json:"secureBootKnown,omitempty"`
+	// SnapshotsKnown is set when snapshot state was observed.
+	SnapshotsKnown bool `json:"snapshotsKnown,omitempty"`
+	// PassthroughKnown is set when passthrough devices were observed.
+	PassthroughKnown   bool     `json:"passthroughKnown,omitempty"`
 	HardwareVersion    string   `json:"hardwareVersion,omitempty"`
 	ToolsStatus        string   `json:"toolsStatus,omitempty"`
 	ToolsRunningStatus string   `json:"toolsRunningStatus,omitempty"`

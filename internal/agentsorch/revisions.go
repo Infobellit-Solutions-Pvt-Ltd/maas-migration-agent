@@ -115,24 +115,24 @@ func (o *Orchestrator) CreateRevision(ctx context.Context, tenantID, projectID, 
 	}
 	impacted, preserved := revision.Impact(change)
 	rev := revision.Revision{
-		SchemaVersion: "plan-revision.v1",
-		ProjectID:     projectID,
-		RevisionID:    uuid.NewString(),
-		Number:        len(existing) + 1,
-		ParentRevisionID: parent,
-		ChangedStage:  req.Stage,
-		ChangeType:    req.ChangeType,
-		Reason:        req.Reason,
-		ChangedEntityIDs: append([]string{}, req.EntityIDs...),
-		DependencyKeys: append([]string{}, req.DependencyKeys...),
-		ArtifactID:    req.ArtifactID,
-		ArtifactSHA256: req.ArtifactSHA256,
-		ImpactedStages: impacted,
-		PreservedStages: preserved,
-		ApprovalStatus: revision.ApprovalReRequested,
+		SchemaVersion:      "plan-revision.v1",
+		ProjectID:          projectID,
+		RevisionID:         uuid.NewString(),
+		Number:             len(existing) + 1,
+		ParentRevisionID:   parent,
+		ChangedStage:       req.Stage,
+		ChangeType:         req.ChangeType,
+		Reason:             req.Reason,
+		ChangedEntityIDs:   append([]string{}, req.EntityIDs...),
+		DependencyKeys:     append([]string{}, req.DependencyKeys...),
+		ArtifactID:         req.ArtifactID,
+		ArtifactSHA256:     req.ArtifactSHA256,
+		ImpactedStages:     impacted,
+		PreservedStages:    preserved,
+		ApprovalStatus:     revision.ApprovalReRequested,
 		SupersededRevision: parent,
-		Actor:         actorID,
-		CreatedAt:     o.now(),
+		Actor:              actorID,
+		CreatedAt:          o.now(),
 	}
 	if req.VisualOnly {
 		rev.ApprovalStatus = "RECORDED"
@@ -304,9 +304,16 @@ func (o *Orchestrator) RouteFailure(ctx context.Context, tenantID, projectID, fa
 		}
 		_ = o.Store.CreateEscalation(ctx, esc)
 	} else if st, err := o.Store.GetStage(ctx, tenantID, projectID, route.ResponsibleStage); err == nil {
-		if st.State != store.StageRunning {
-			st.PauseReason = "FAILED_CHECK_ROUTED"
-			if st.State == store.StageCompleted {
+		if _, revErr := o.CreateRevision(ctx, tenantID, projectID, actorID, RevisionRequest{
+			Stage: route.ResponsibleStage, ChangeType: "failed_check", Reason: route.RequiredCorrection,
+			EntityIDs: route.AffectedEntityIDs, DependencyKeys: []string{"check:" + failureID},
+		}); revErr != nil {
+			return FailureRoute{}, revErr
+		}
+		st, err = o.Store.GetStage(ctx, tenantID, projectID, route.ResponsibleStage)
+		if err == nil && st.State != store.StageRunning {
+			st.PauseReason = "REAPPROVAL_REQUIRED"
+			if st.State == store.StageCompleted || st.State == store.StageApproved {
 				st.State = store.StageAwaitingInput
 			}
 			_ = o.Store.UpdateStage(ctx, tenantID, st, st.StateVersion)
@@ -343,7 +350,7 @@ func (o *Orchestrator) ListFailureRoutes(ctx context.Context, tenantID, projectI
 	return out, nil
 }
 
-func (o *Orchestrator) recordOverlayRevision(ctx context.Context, tenantID, projectID, actorID, reason string, overlay stageagent.Overlay, artifactID string) {
+func (o *Orchestrator) recordOverlayRevision(ctx context.Context, tenantID, projectID, actorID, reason string, overlay stageagent.Overlay, artifactID string) error {
 	fields := []revision.OverlayField{}
 	entities := []string{}
 	for _, c := range overlay.Corrections {
@@ -355,13 +362,14 @@ func (o *Orchestrator) recordOverlayRevision(ctx context.Context, tenantID, proj
 		entities = append(entities, c.Kind+":"+c.ID)
 	}
 	if len(fields) == 0 {
-		return
+		return nil
 	}
 	if reason == "" {
 		reason = "source design overlay edit"
 	}
-	_, _ = o.CreateRevision(ctx, tenantID, projectID, actorID, RevisionRequest{
+	_, err := o.CreateRevision(ctx, tenantID, projectID, actorID, RevisionRequest{
 		Stage: revision.StageSourceDesign, ChangeType: "overlay", Reason: reason,
 		EntityIDs: entities, DependencyKeys: revision.DependencyKeysFromOverlay(fields), ArtifactID: artifactID,
 	})
+	return err
 }

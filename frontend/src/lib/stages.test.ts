@@ -83,7 +83,7 @@ describe("stage map", () => {
 		).toBe(true);
 	});
 
-	test("TD result page only after output; closed for READY and AWAITING_INPUT", () => {
+	test("TD page opens after Profile Mapping handoff, including AWAITING_INPUT", () => {
 		const noPm = [
 			{ path: "profile_mapping", state: "AWAITING_INPUT", current_execution_id: "pm" },
 			{ path: "target_design", state: "READY", current_execution_id: null },
@@ -114,7 +114,7 @@ describe("stage map", () => {
 				current_execution_id: "td-exec",
 			},
 		];
-		expect(stagePageOpenable("target_design", needsInput)).toBe(false);
+		expect(stagePageOpenable("target_design", needsInput)).toBe(true);
 
 		const afterOutput = [
 			{

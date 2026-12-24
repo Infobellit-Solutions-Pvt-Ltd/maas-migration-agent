@@ -1,4 +1,8 @@
-import type { CollectionPreference, ConsoleSession } from "./session";
+import type {
+	CollectionPreference,
+	ConsoleSession,
+	MigrationPath,
+} from "./session";
 import { AGENT_STAGE_PATHS, type AgentStagePath } from "./stages";
 
 export type ApiErrorBody = {
@@ -33,17 +37,22 @@ const agentsBase =
 	import.meta.env.VITE_ORCHESTRATOR_URL?.replace(/\/$/, "") ||
 	"http://127.0.0.1:8090";
 
-export type SessionHeaders = Pick<ConsoleSession, "tenantId" | "userId" | "token">;
+export type SessionHeaders = Pick<
+	ConsoleSession,
+	"tenantId" | "userId" | "token"
+>;
 
 const tokenKey = "maas-orchestrator-token";
 
 export function rememberToken(token: string) {
-	if (typeof localStorage !== "undefined") localStorage.setItem(tokenKey, token);
+	if (typeof localStorage !== "undefined")
+		localStorage.setItem(tokenKey, token);
 }
 
 function currentToken(session?: SessionHeaders) {
 	if (session?.token) return session.token;
-	if (typeof localStorage !== "undefined") return localStorage.getItem(tokenKey) || "";
+	if (typeof localStorage !== "undefined")
+		return localStorage.getItem(tokenKey) || "";
 	return "";
 }
 
@@ -96,6 +105,7 @@ export type HandoffView = {
 	validation_status: string;
 	stage_approval_id: string | null;
 	status: string;
+	selections?: Record<string, unknown>;
 	created_at: string;
 };
 
@@ -136,15 +146,19 @@ export type CreateProjectRequest = {
 	execution_mode: "GUIDED" | "AUTONOMOUS";
 	account_ref: string;
 	account_id: number;
-	source_vm_ids: [string, string];
+	source_vm_ids: string[];
 	collection_preference: CollectionPreference;
+	platform: MigrationPath;
 };
 
 export type ApproveRequest = {
 	artifact_id: string;
 	artifact_version: number;
 	artifact_sha256: string;
-	selections?: Record<string, string>;
+	selections?: Record<string, unknown> & {
+		acknowledged_gaps?: string[];
+		profile_intents?: Array<{ resource_id: string; intent: string }>;
+	};
 };
 
 export type RunResult = {
@@ -162,9 +176,10 @@ export type ProjectSnapshot = {
 	tenant_id: string;
 	execution_mode: "GUIDED" | "AUTONOMOUS";
 	collection: CollectionPreference;
+	platform: MigrationPath;
 	account_ref: string;
 	account_id: number;
-	source_vm_ids: [string, string];
+	source_vm_ids: string[];
 	status: string;
 	current_stage?: string;
 };
@@ -188,7 +203,8 @@ export async function apiFetch<T>(
 ): Promise<T> {
 	const headers = new Headers(init.headers);
 	if (!headers.has("Accept")) headers.set("Accept", "application/json");
-	const isForm = typeof FormData !== "undefined" && init.body instanceof FormData;
+	const isForm =
+		typeof FormData !== "undefined" && init.body instanceof FormData;
 	if (init.body && !isForm && !headers.has("Content-Type")) {
 		headers.set("Content-Type", "application/json");
 	}
@@ -215,7 +231,11 @@ export async function createTenant(role = "Tenant Administrator") {
 		body: JSON.stringify({ role }),
 	});
 	if (!res.ok) throw await parseError(res);
-	const created = (await res.json()) as { tenant_id: string; user_id: string; token?: string };
+	const created = (await res.json()) as {
+		tenant_id: string;
+		user_id: string;
+		token?: string;
+	};
 	if (created.token) rememberToken(created.token);
 	return created;
 }
@@ -561,7 +581,8 @@ export async function importInventoryFile(
 ) {
 	const form = new FormData();
 	form.append("file", file);
-	if (opts.account_id != null) form.append("account_id", String(opts.account_id));
+	if (opts.account_id != null)
+		form.append("account_id", String(opts.account_id));
 	if (opts.expected_stage_version != null) {
 		form.append("expected_stage_version", String(opts.expected_stage_version));
 	}
@@ -579,13 +600,48 @@ export async function importInventoryFile(
 	});
 }
 
+export async function importRVTools(
+	session: SessionHeaders,
+	projectId: string,
+	file: File,
+	opts: {
+		expected_stage_version?: number;
+		then_rerun?: boolean;
+		reason?: string;
+	} = {},
+) {
+	const form = new FormData();
+	form.append("file", file);
+	if (opts.expected_stage_version != null) {
+		form.append("expected_stage_version", String(opts.expected_stage_version));
+	}
+	if (opts.then_rerun) form.append("then_rerun", "true");
+	if (opts.reason) form.append("reason", opts.reason);
+	return apiFetch<{
+		workbook_artifact_id: string;
+		import_artifact_id: string;
+		input_artifact_version: number;
+		stage_state: string;
+		state_version: number;
+		filename?: string;
+		platform?: string;
+	}>(session, `/v1/projects/${projectId}/discovery/rvtools`, {
+		method: "POST",
+		body: form,
+	});
+}
+
 function normalizeHandoff(raw: RawExecution): HandoffView {
 	return {
 		handoff_id: pickStr(raw, "ID", "id", "handoff_id"),
 		project_id: pickStr(raw, "ProjectID", "project_id"),
 		from_stage: pickStr(raw, "FromStage", "from_stage"),
 		to_stage: pickStr(raw, "ToStage", "to_stage"),
-		source_execution_id: pickStr(raw, "SourceExecutionID", "source_execution_id"),
+		source_execution_id: pickStr(
+			raw,
+			"SourceExecutionID",
+			"source_execution_id",
+		),
 		source_output_artifact_id: pickStr(raw, "ArtifactID", "artifact_id"),
 		source_output_version: pickNum(raw, "Version", "version"),
 		source_output_sha256: pickStr(raw, "SHA256", "sha256"),
@@ -594,8 +650,28 @@ function normalizeHandoff(raw: RawExecution): HandoffView {
 		stage_approval_id:
 			pickStr(raw, "StageApprovalID", "stage_approval_id") || null,
 		status: pickStr(raw, "Status", "status"),
+		selections: handoffSelections(raw),
 		created_at: pickStr(raw, "CreatedAt", "created_at"),
 	};
+}
+
+function handoffSelections(
+	raw: RawExecution,
+): Record<string, unknown> | undefined {
+	const value = raw.Selections ?? raw.selections;
+	if (!value) return undefined;
+	if (typeof value === "string") {
+		try {
+			const parsed = JSON.parse(value) as unknown;
+			return parsed && typeof parsed === "object"
+				? (parsed as Record<string, unknown>)
+				: undefined;
+		} catch {
+			return undefined;
+		}
+	}
+	if (typeof value === "object") return value as Record<string, unknown>;
+	return undefined;
 }
 
 export async function listHandoffs(session: SessionHeaders, projectId: string) {
@@ -668,7 +744,10 @@ export type FailureRoute = {
 	escalate?: boolean;
 };
 
-export async function listRevisions(session: SessionHeaders, projectId: string) {
+export async function listRevisions(
+	session: SessionHeaders,
+	projectId: string,
+) {
 	const raw = await apiFetch<{
 		revisions?: PlanRevision[];
 		failure_routes?: FailureRoute[];
@@ -811,7 +890,9 @@ export function projectStatusFromStages(stages: StageView[]): string {
 	if (stages.some((s) => s.state === "BLOCKED_ESCALATION")) {
 		return "BLOCKED_ESCALATION";
 	}
-	if (stages.some((s) => s.state === "FAILED" || s.state === "VALIDATION_FAILED")) {
+	if (
+		stages.some((s) => s.state === "FAILED" || s.state === "VALIDATION_FAILED")
+	) {
 		return "FAILED";
 	}
 	if (stages.every((s) => s.state === "COMPLETED")) return "COMPLETED";
@@ -834,9 +915,12 @@ export function synthesizeProject(
 		tenant_id: session.tenantId,
 		execution_mode: session.executionMode,
 		collection: session.collection || "LIVE",
+		platform: session.platform === "vmware" ? "vmware" : "classic",
 		account_ref: session.accountRef || "",
 		account_id: session.accountId || 0,
-		source_vm_ids: session.sourceVmIds || ["111", "222"],
+		source_vm_ids:
+			session.sourceVmIds ||
+			(session.platform === "vmware" ? [] : ["111", "222"]),
 		status: projectStatusFromStages(stages),
 		current_stage: current?.stage,
 	};

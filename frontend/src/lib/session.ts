@@ -1,6 +1,7 @@
 const STORAGE_KEY = "maas-agents-console-session";
 
 export type CollectionPreference = "LIVE" | "IMPORT";
+export type MigrationPath = "classic" | "vmware";
 
 export type ConsoleSession = {
 	tenantId: string;
@@ -12,7 +13,8 @@ export type ConsoleSession = {
 	collection?: CollectionPreference;
 	accountRef?: string;
 	accountId?: number;
-	sourceVmIds?: [string, string];
+	sourceVmIds?: string[];
+	platform?: MigrationPath;
 };
 
 function canUseStorage() {
@@ -29,7 +31,12 @@ export function loadSession(): ConsoleSession {
 	if (!raw) return blankSession();
 	try {
 		const parsed = JSON.parse(raw) as ConsoleSession;
-		if (parsed.tenantId && parsed.userId) return parsed;
+		if (parsed.tenantId && parsed.userId) {
+			return {
+				...parsed,
+				platform: parsed.platform === "vmware" ? "vmware" : "classic",
+			};
+		}
 	} catch {
 		/* start fresh */
 	}
@@ -48,4 +55,8 @@ export function clearProject(session: ConsoleSession): ConsoleSession {
 	};
 	saveSession(next);
 	return next;
+}
+
+export function pathLabel(path?: MigrationPath) {
+	return path === "vmware" ? "VMware to Hyper-V" : "Classic to VPC";
 }

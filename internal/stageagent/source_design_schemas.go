@@ -34,20 +34,20 @@ type OverlayRelation struct {
 
 // OverlayComponent is a user-added inventory component (copy only; never mutates Discovery).
 type OverlayComponent struct {
-	ID         string             `json:"id"`
-	Kind       string             `json:"kind"`
-	Name       string             `json:"name"`
-	Attributes map[string]any     `json:"attributes,omitempty"`
-	Relations  []OverlayRelation  `json:"relations,omitempty"`
-	Reason     string             `json:"reason"`
+	ID         string            `json:"id"`
+	Kind       string            `json:"kind"`
+	Name       string            `json:"name"`
+	Attributes map[string]any    `json:"attributes,omitempty"`
+	Relations  []OverlayRelation `json:"relations,omitempty"`
+	Reason     string            `json:"reason"`
 }
 
 // OverlayCorrection corrects an allowlisted field on a discovered resource.
 type OverlayCorrection struct {
-	ResourceKey string `json:"resource_key"`
-	Field       string `json:"field"`
-	Value       any    `json:"value"`
-	Reason      string `json:"reason"`
+	ResourceKey    string   `json:"resource_key"`
+	Field          string   `json:"field"`
+	Value          any      `json:"value"`
+	Reason         string   `json:"reason"`
 	DependencyKeys []string `json:"dependency_keys,omitempty"`
 }
 
@@ -69,27 +69,27 @@ type SourceDesignInput struct {
 
 // OverlayApplied records one applied overlay mutation with before/after hashes.
 type OverlayApplied struct {
-	ResourceKey string `json:"resource_key"`
-	Field       string `json:"field,omitempty"`
-	Kind        string `json:"kind,omitempty"` // "component" or "correction"
-	Origin      string `json:"origin"`
-	BeforeHash  string `json:"before_hash,omitempty"`
-	AfterHash   string `json:"after_hash,omitempty"`
-	Reason      string `json:"reason"`
+	ResourceKey    string   `json:"resource_key"`
+	Field          string   `json:"field,omitempty"`
+	Kind           string   `json:"kind,omitempty"` // "component" or "correction"
+	Origin         string   `json:"origin"`
+	BeforeHash     string   `json:"before_hash,omitempty"`
+	AfterHash      string   `json:"after_hash,omitempty"`
+	Reason         string   `json:"reason"`
 	DependencyKeys []string `json:"dependency_keys,omitempty"`
 }
 
 // SourceDesignTopology is the topology payload inside source-design-output.
 type SourceDesignTopology struct {
-	Review        ReviewDTO          `json:"review"`
-	Resources     []classic.Resource `json:"resources"`
-	Categories    []classic.Category `json:"categories"`
-	Relationships []RelationshipDTO  `json:"relationships"`
-	Findings      []FindingDTO       `json:"findings"`
-	Highlighted   []string           `json:"highlighted,omitempty"`
-	Platform      string             `json:"platform,omitempty"`
-	VMwareEntities json.RawMessage   `json:"vmware_entities,omitempty"`
-	RelationshipValidation json.RawMessage `json:"relationship_validation,omitempty"`
+	Review                 ReviewDTO          `json:"review"`
+	Resources              []classic.Resource `json:"resources"`
+	Categories             []classic.Category `json:"categories"`
+	Relationships          []RelationshipDTO  `json:"relationships"`
+	Findings               []FindingDTO       `json:"findings"`
+	Highlighted            []string           `json:"highlighted,omitempty"`
+	Platform               string             `json:"platform,omitempty"`
+	VMwareEntities         json.RawMessage    `json:"vmware_entities,omitempty"`
+	RelationshipValidation json.RawMessage    `json:"relationship_validation,omitempty"`
 }
 
 // RelationshipDTO is a topology membership edge.
@@ -102,23 +102,23 @@ type RelationshipDTO struct {
 
 // SourceDesignOutput is source-design-output.v1.
 type SourceDesignOutput struct {
-	SchemaVersion   string               `json:"schema_version"`
-	Review          ReviewDTO            `json:"review"`
-	InputHash       string               `json:"input_hash"`
-	OverlayHash     string               `json:"overlay_hash,omitempty"`
-	SelectedVMIDs   []string             `json:"selected_vm_ids"`
-	Topology        SourceDesignTopology `json:"topology"`
-	OverlayApplied  []OverlayApplied     `json:"overlay_applied"`
-	Findings        []FindingDTO         `json:"findings"`
-	DiagramRef      *ArtifactRef         `json:"diagram_ref,omitempty"`
-	DiagramSHA256   string               `json:"diagram_sha256,omitempty"`
-	ArtifactHashes  map[string]string    `json:"artifact_hashes,omitempty"`
+	SchemaVersion  string               `json:"schema_version"`
+	Review         ReviewDTO            `json:"review"`
+	InputHash      string               `json:"input_hash"`
+	OverlayHash    string               `json:"overlay_hash,omitempty"`
+	SelectedVMIDs  []string             `json:"selected_vm_ids"`
+	Topology       SourceDesignTopology `json:"topology"`
+	OverlayApplied []OverlayApplied     `json:"overlay_applied"`
+	Findings       []FindingDTO         `json:"findings"`
+	DiagramRef     *ArtifactRef         `json:"diagram_ref,omitempty"`
+	DiagramSHA256  string               `json:"diagram_sha256,omitempty"`
+	ArtifactHashes map[string]string    `json:"artifact_hashes,omitempty"`
 
-	Platform        string          `json:"platform,omitempty"`
-	SourceKind      string          `json:"source_kind,omitempty"`
-	DependencyKeys  []string        `json:"dependency_keys,omitempty"`
-	DiagramCoverage []string        `json:"diagram_coverage,omitempty"`
-	DiagramXML      string          `json:"-"`
+	Platform        string   `json:"platform,omitempty"`
+	SourceKind      string   `json:"source_kind,omitempty"`
+	DependencyKeys  []string `json:"dependency_keys,omitempty"`
+	DiagramCoverage []string `json:"diagram_coverage,omitempty"`
+	DiagramXML      string   `json:"-"`
 }
 
 // DefaultSourceDesignLimits returns Phase-1 defaults.

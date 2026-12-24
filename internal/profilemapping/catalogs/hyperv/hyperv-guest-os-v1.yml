@@ -1,0 +1,135 @@
+metadata:
+  schema_version: hyperv-guest-os.v1
+  catalog_version: hyperv-guest-os-v1
+# Entries are evaluated in order. The first matching entry wins.
+# support: supported | legacy | unsupported
+# generations: Hyper-V generations the guest can boot.
+guests:
+  - id: windows-legacy
+    family: windows
+    match: ["windows xp", "windows 2000", "windows server 2003", "windows nt", "winxp", "win2000", "winnet"]
+    support: unsupported
+    generations: [1]
+    integration: legacy
+    eol: true
+  - id: windows-2008-r2
+    family: windows
+    match: ["windows server 2008 r2", "windows server 2008", "winlonghorn"]
+    support: legacy
+    generations: [1]
+    integration: legacy
+    eol: true
+    secure_boot_template: ""
+  - id: windows-7
+    family: windows
+    match: ["windows 7", "windows vista", "windows7", "winvista"]
+    support: legacy
+    generations: [1]
+    integration: legacy
+    eol: true
+  - id: windows-server-2012
+    family: windows
+    match: ["windows server 2012", "windows8server"]
+    support: legacy
+    generations: [1, 2]
+    integration: builtin
+    eol: true
+    secure_boot_template: MicrosoftWindows
+  - id: windows-server
+    family: windows
+    match: ["windows server", "windowsserver", "windows9server", "windows2016", "windows2019", "windows2022"]
+    support: supported
+    generations: [1, 2]
+    integration: builtin
+    secure_boot_template: MicrosoftWindows
+  - id: windows-client
+    family: windows
+    match: ["windows 11", "windows 10", "windows 8", "windows9", "windows11", "windows8"]
+    support: supported
+    generations: [1, 2]
+    integration: builtin
+    secure_boot_template: MicrosoftWindows
+  - id: windows-other
+    family: windows
+    match: ["windows"]
+    support: legacy
+    generations: [1, 2]
+    integration: builtin
+    secure_boot_template: MicrosoftWindows
+  - id: unsupported-appliance
+    family: other
+    match: ["solaris", "aix", "hp-ux", "vmware esx", "esxi", "netware"]
+    support: unsupported
+    generations: []
+    integration: none
+  - id: linux-rhel-legacy
+    family: linux
+    match: ["red hat enterprise linux 5", "rhel 5", "centos 5", "red hat enterprise linux 6", "rhel 6", "centos 6", "rhel5", "rhel6", "centos5", "centos6"]
+    support: legacy
+    generations: [1]
+    integration: legacy
+    eol: true
+  - id: linux-rhel-7
+    family: linux
+    match: ["red hat enterprise linux 7", "rhel 7", "centos 7", "rhel7", "centos7"]
+    support: legacy
+    generations: [1, 2]
+    integration: builtin
+    eol: true
+    secure_boot_template: MicrosoftUEFICertificateAuthority
+  - id: linux-rhel
+    family: linux
+    match: ["red hat", "rhel", "centos", "rocky", "alma", "oracle linux", "oracle"]
+    support: supported
+    generations: [1, 2]
+    integration: builtin
+    secure_boot_template: MicrosoftUEFICertificateAuthority
+  - id: linux-ubuntu-legacy
+    family: linux
+    match: ["ubuntu 12", "ubuntu 14", "ubuntu 16"]
+    support: legacy
+    generations: [1, 2]
+    integration: builtin
+    eol: true
+    secure_boot_template: MicrosoftUEFICertificateAuthority
+  - id: linux-ubuntu
+    family: linux
+    match: ["ubuntu"]
+    support: supported
+    generations: [1, 2]
+    integration: builtin
+    secure_boot_template: MicrosoftUEFICertificateAuthority
+  - id: linux-debian
+    family: linux
+    match: ["debian"]
+    support: supported
+    generations: [1, 2]
+    integration: builtin
+    secure_boot_template: MicrosoftUEFICertificateAuthority
+  - id: linux-suse
+    family: linux
+    match: ["suse", "sles", "opensuse"]
+    support: supported
+    generations: [1, 2]
+    integration: builtin
+    secure_boot_template: MicrosoftUEFICertificateAuthority
+  - id: linux-fedora
+    family: linux
+    match: ["fedora"]
+    support: supported
+    generations: [1, 2]
+    integration: builtin
+    secure_boot_template: MicrosoftUEFICertificateAuthority
+  - id: freebsd
+    family: other
+    match: ["freebsd"]
+    support: legacy
+    generations: [1, 2]
+    integration: builtin
+  - id: linux-other
+    family: linux
+    match: ["linux"]
+    support: legacy
+    generations: [1, 2]
+    integration: builtin
+    secure_boot_template: MicrosoftUEFICertificateAuthority

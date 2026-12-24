@@ -22,8 +22,8 @@ func RegisterPlatformTools(g *Gateway, s store.Store) {
 	}
 	g.Register(ToolSpec{
 		Name: "context.get", SideEffect: SideEffectReadOnly,
-		Profiles: []string{stageagent.ProfilePlatformStage},
-		Agents:   platformAgents,
+		Profiles:   []string{stageagent.ProfilePlatformStage},
+		Agents:     platformAgents,
 		MaxRuntime: 5 * time.Second, MaxOutputBytes: 1 << 20,
 		Handler: func(ctx context.Context, req Request) (any, error) {
 			var args struct {
@@ -58,8 +58,8 @@ func RegisterPlatformTools(g *Gateway, s store.Store) {
 
 	g.Register(ToolSpec{
 		Name: "artifact.read", SideEffect: SideEffectReadOnly,
-		Profiles: []string{stageagent.ProfilePlatformStage},
-		Agents:   platformAgents,
+		Profiles:   []string{stageagent.ProfilePlatformStage},
+		Agents:     platformAgents,
 		MaxRuntime: 10 * time.Second, MaxOutputBytes: 64 << 20,
 		Handler: func(ctx context.Context, req Request) (any, error) {
 			var args struct {
@@ -86,12 +86,12 @@ func RegisterPlatformTools(g *Gateway, s store.Store) {
 				return nil, ErrRejected
 			}
 			out := map[string]any{
-				"artifact_id": a.ID,
-				"kind":        a.Kind,
-				"version":     a.Version,
-				"sha256":      a.SHA256,
-				"schema_name": a.SchemaName,
-				"sensitivity": a.Sensitivity,
+				"artifact_id":  a.ID,
+				"kind":         a.Kind,
+				"version":      a.Version,
+				"sha256":       a.SHA256,
+				"schema_name":  a.SchemaName,
+				"sensitivity":  a.Sensitivity,
 				"content_type": a.ContentType,
 			}
 			if len(a.PayloadJSON) > 0 && json.Valid(a.PayloadJSON) {
@@ -106,18 +106,18 @@ func RegisterPlatformTools(g *Gateway, s store.Store) {
 
 	g.Register(ToolSpec{
 		Name: "artifact.write", SideEffect: SideEffectDBWriteScoped,
-		Profiles: []string{stageagent.ProfilePlatformStage},
-		Agents:   platformAgents,
+		Profiles:   []string{stageagent.ProfilePlatformStage},
+		Agents:     platformAgents,
 		MaxRuntime: 15 * time.Second, MaxOutputBytes: 1 << 20,
 		Handler: func(ctx context.Context, req Request) (any, error) {
 			var args struct {
-				Kind         string          `json:"kind"`
-				SchemaName   string          `json:"schema_name"`
-				Sensitivity  string          `json:"sensitivity"`
-				Origin       string          `json:"origin"`
-				ContentType  string          `json:"content_type"`
-				Payload      json.RawMessage `json:"payload"`
-				PayloadText  string          `json:"payload_text"`
+				Kind        string          `json:"kind"`
+				SchemaName  string          `json:"schema_name"`
+				Sensitivity string          `json:"sensitivity"`
+				Origin      string          `json:"origin"`
+				ContentType string          `json:"content_type"`
+				Payload     json.RawMessage `json:"payload"`
+				PayloadText string          `json:"payload_text"`
 			}
 			if err := json.Unmarshal(req.Arguments, &args); err != nil || args.Kind == "" {
 				return nil, ErrInvalidArgs

@@ -8,10 +8,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/agentsorch"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/api"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/discovery"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/integrations/classic"
-	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/agentsorch"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/store"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/toolgateway"
@@ -31,8 +31,8 @@ func (fakeManagedAPI) CollectInventory(context.Context, string) (classic.Invento
 	return classic.Inventory{}, nil
 }
 
-func intP(v int) *int          { return &v }
-func f64p(v float64) *float64  { return &v }
+func intP(v int) *int         { return &v }
+func f64p(v float64) *float64 { return &v }
 
 func richInv() classic.Inventory {
 	cpu, mem := 2, 4096

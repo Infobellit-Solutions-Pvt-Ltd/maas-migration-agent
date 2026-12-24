@@ -64,22 +64,22 @@ type IPOverride struct {
 
 // Requirements contains operator assertions, not discovered placement or approval.
 type Requirements struct {
-	AccountID            int64        `json:"account_id"`
-	Selected             []string     `json:"selected"`
-	Name                 string       `json:"name"`
-	Access               string       `json:"access"`
-	Controls             string       `json:"controls,omitempty"`
-	Placement            Placement    `json:"placement"`
-	AddressPrefix        string       `json:"address_prefix"`
-	SubnetCIDR           string       `json:"subnet_cidr"`
-	Subnets              []SubnetRequirement `json:"subnets,omitempty"`
+	AccountID            int64                      `json:"account_id"`
+	Selected             []string                   `json:"selected"`
+	Name                 string                     `json:"name"`
+	Access               string                     `json:"access"`
+	Controls             string                     `json:"controls,omitempty"`
+	Placement            Placement                  `json:"placement"`
+	AddressPrefix        string                     `json:"address_prefix"`
+	SubnetCIDR           string                     `json:"subnet_cidr"`
+	Subnets              []SubnetRequirement        `json:"subnets,omitempty"`
 	SecurityGroups       []SecurityGroupRequirement `json:"security_groups,omitempty"`
-	ClassicCIDRs         []string     `json:"classic_cidrs"`
-	OnPremCIDRs          []string     `json:"on_prem_cidrs"`
-	RangesReviewed       bool         `json:"ranges_reviewed"`
-	PublicWorkloads      []string     `json:"public_workloads"`
-	IPOverrides          []IPOverride `json:"ip_overrides,omitempty"`
-	AcceptedUntranslated []string     `json:"accepted_untranslated,omitempty"`
+	ClassicCIDRs         []string                   `json:"classic_cidrs"`
+	OnPremCIDRs          []string                   `json:"on_prem_cidrs"`
+	RangesReviewed       bool                       `json:"ranges_reviewed"`
+	PublicWorkloads      []string                   `json:"public_workloads"`
+	IPOverrides          []IPOverride               `json:"ip_overrides,omitempty"`
+	AcceptedUntranslated []string                   `json:"accepted_untranslated,omitempty"`
 	// Legacy security inputs are accepted for saved-file compatibility.
 	Ingress       []Flow         `json:"ingress,omitempty"`
 	Egress        []Flow         `json:"egress,omitempty"`
@@ -177,15 +177,15 @@ type Workload struct {
 
 // ACLRule is a subnet ACL allow or deny entry.
 type ACLRule struct {
-	ID               string `json:"id"`
-	Action           string `json:"action,omitempty"`
-	Direction        string `json:"direction"`
-	Protocol         string `json:"protocol"`
-	Source           string `json:"source"`
-	Destination      string `json:"destination"`
-	SourcePorts      Ports  `json:"source_ports"`
-	DestinationPorts Ports  `json:"destination_ports"`
-	Origin           string `json:"origin,omitempty"`
+	ID               string   `json:"id"`
+	Action           string   `json:"action,omitempty"`
+	Direction        string   `json:"direction"`
+	Protocol         string   `json:"protocol"`
+	Source           string   `json:"source"`
+	Destination      string   `json:"destination"`
+	SourcePorts      Ports    `json:"source_ports"`
+	DestinationPorts Ports    `json:"destination_ports"`
+	Origin           string   `json:"origin,omitempty"`
 	SourceRuleRefs   []string `json:"source_rule_refs,omitempty"`
 }
 
@@ -221,11 +221,11 @@ type UntranslatedRule struct {
 
 // SecurityGroupPolicy is security-group-policy.v1.
 type SecurityGroupPolicy struct {
-	SchemaVersion    string             `json:"schema_version"`
-	DesignArtifactRef string            `json:"design_artifact_ref,omitempty"`
-	DefaultAction    string             `json:"default_action"`
-	Rules            []PolicyRule       `json:"rules"`
-	Untranslated     []UntranslatedRule `json:"untranslated,omitempty"`
+	SchemaVersion     string             `json:"schema_version"`
+	DesignArtifactRef string             `json:"design_artifact_ref,omitempty"`
+	DefaultAction     string             `json:"default_action"`
+	Rules             []PolicyRule       `json:"rules"`
+	Untranslated      []UntranslatedRule `json:"untranslated,omitempty"`
 }
 
 // IPMapping maps a Classic VLAN IP to a planned subnet IP.
@@ -255,52 +255,52 @@ type OptionComparison struct {
 
 // DesignSpec describes one VPC, one zone, one subnet, and planned interfaces.
 type DesignSpec struct {
-	ID                   string    `json:"id"`
-	Access               string    `json:"access,omitempty"`
-	Controls             string    `json:"controls,omitempty"`
-	Name                 string    `json:"name"`
-	Placement            Placement `json:"placement"`
-	AddressPrefix        string    `json:"address_prefix"`
-	SubnetCIDR           string    `json:"subnet_cidr"`
-	PublicGateway        bool      `json:"public_gateway"`
-	NetworkACL           string    `json:"network_acl"`
-	SecurityPolicyStatus string    `json:"security_policy_status"`
-	DefaultACLAction     string    `json:"default_acl_action,omitempty"`
-	DefaultSGAction      string    `json:"default_sg_action,omitempty"`
-	Workloads            []Workload   `json:"workloads"`
-	ACL                  []ACLRule    `json:"acl_allow_rules,omitempty"`
-	SecurityGroups       []SGRule     `json:"security_group_allow_rules,omitempty"`
-	Rules                []RuleResult `json:"rules"`
-	Diagram              string       `json:"-"`
-	DiagramHash          string       `json:"diagram_sha256"`
+	ID                   string                  `json:"id"`
+	Access               string                  `json:"access,omitempty"`
+	Controls             string                  `json:"controls,omitempty"`
+	Name                 string                  `json:"name"`
+	Placement            Placement               `json:"placement"`
+	AddressPrefix        string                  `json:"address_prefix"`
+	SubnetCIDR           string                  `json:"subnet_cidr"`
+	PublicGateway        bool                    `json:"public_gateway"`
+	NetworkACL           string                  `json:"network_acl"`
+	SecurityPolicyStatus string                  `json:"security_policy_status"`
+	DefaultACLAction     string                  `json:"default_acl_action,omitempty"`
+	DefaultSGAction      string                  `json:"default_sg_action,omitempty"`
+	Workloads            []Workload              `json:"workloads"`
+	ACL                  []ACLRule               `json:"acl_allow_rules,omitempty"`
+	SecurityGroups       []SGRule                `json:"security_group_allow_rules,omitempty"`
+	Rules                []RuleResult            `json:"rules"`
+	Diagram              string                  `json:"-"`
+	DiagramHash          string                  `json:"diagram_sha256"`
 	DiagramRef           *stageagent.ArtifactRef `json:"diagram_ref,omitempty"`
-	Drawio               string       `json:"-"`
-	DrawioHash           string       `json:"drawio_sha256,omitempty"`
-	Subnets              []SubnetDesign        `json:"subnets,omitempty"`
-	SecurityGroupSet     []SecurityGroupDesign `json:"security_groups,omitempty"`
+	Drawio               string                  `json:"-"`
+	DrawioHash           string                  `json:"drawio_sha256,omitempty"`
+	Subnets              []SubnetDesign          `json:"subnets,omitempty"`
+	SecurityGroupSet     []SecurityGroupDesign   `json:"security_groups,omitempty"`
 }
 
 // Result records provenance and diagnostics. RequiresReview is always true.
 type Result struct {
-	Status             string              `json:"status"`
-	PolicyVersion      string              `json:"policy_version"`
-	RulesHash          string              `json:"rules_sha256"`
-	SkillHash          string              `json:"skill_sha256"`
-	IconsHash          string              `json:"icons_sha256"`
-	InputHash          string              `json:"input_sha256"`
-	SourceDesignHash   string              `json:"source_design_sha256"`
-	ProfileMappingHash string              `json:"profile_mapping_sha256"`
-	DiscoveryHash      string              `json:"discovery_sha256,omitempty"`
-	Requirements       Requirements        `json:"requirements"`
-	Rules              []RuleResult        `json:"rules"`
-	Options            []DesignSpec        `json:"options,omitempty"`
-	OptionComparison   []OptionComparison  `json:"option_comparison,omitempty"`
-	IPMappings         []IPMapping         `json:"ip_mappings,omitempty"`
+	Status              string               `json:"status"`
+	PolicyVersion       string               `json:"policy_version"`
+	RulesHash           string               `json:"rules_sha256"`
+	SkillHash           string               `json:"skill_sha256"`
+	IconsHash           string               `json:"icons_sha256"`
+	InputHash           string               `json:"input_sha256"`
+	SourceDesignHash    string               `json:"source_design_sha256"`
+	ProfileMappingHash  string               `json:"profile_mapping_sha256"`
+	DiscoveryHash       string               `json:"discovery_sha256,omitempty"`
+	Requirements        Requirements         `json:"requirements"`
+	Rules               []RuleResult         `json:"rules"`
+	Options             []DesignSpec         `json:"options,omitempty"`
+	OptionComparison    []OptionComparison   `json:"option_comparison,omitempty"`
+	IPMappings          []IPMapping          `json:"ip_mappings,omitempty"`
 	SecurityGroupPolicy *SecurityGroupPolicy `json:"security_group_policy,omitempty"`
-	SGPolicyHash       string              `json:"security_group_policy_sha256,omitempty"`
-	RecommendedOption  string              `json:"recommended_option,omitempty"`
-	Warnings           []string            `json:"warnings,omitempty"`
-	Blockers           []string            `json:"blockers,omitempty"`
-	RequiresReview     bool                `json:"requires_review"`
-	Report             string              `json:"-"`
+	SGPolicyHash        string               `json:"security_group_policy_sha256,omitempty"`
+	RecommendedOption   string               `json:"recommended_option,omitempty"`
+	Warnings            []string             `json:"warnings,omitempty"`
+	Blockers            []string             `json:"blockers,omitempty"`
+	RequiresReview      bool                 `json:"requires_review"`
+	Report              string               `json:"-"`
 }

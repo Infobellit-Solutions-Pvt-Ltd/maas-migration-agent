@@ -10,6 +10,7 @@ import (
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/sourcedesign"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/stageagent"
 	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/targetdesign"
+	"github.com/Infobellit-Solutions-Pvt-Ltd/maas-migration-agent/internal/targetdesign/hyperv"
 )
 
 // TargetDesignDeps wires the offline target-design agent.
@@ -36,10 +37,10 @@ func RegisterTargetDesignTools(g *Gateway, deps TargetDesignDeps) {
 		Profiles: ro, Agents: agents, MaxRuntime: 15 * time.Second, MaxOutputBytes: 4 << 20,
 		Handler: func(ctx context.Context, req Request) (any, error) {
 			var args struct {
-				SubnetCIDR  string                  `json:"subnet_cidr"`
-				Selected    []classic.Resource      `json:"selected"`
-				SelectedIDs []string                `json:"selected_ids"`
-				Overrides   []targetdesign.IPOverride `json:"overrides"`
+				SubnetCIDR   string                     `json:"subnet_cidr"`
+				Selected     []classic.Resource         `json:"selected"`
+				SelectedIDs  []string                   `json:"selected_ids"`
+				Overrides    []targetdesign.IPOverride  `json:"overrides"`
 				Requirements *targetdesign.Requirements `json:"requirements"`
 			}
 			if json.Unmarshal(req.Arguments, &args) != nil {
@@ -67,9 +68,9 @@ func RegisterTargetDesignTools(g *Gateway, deps TargetDesignDeps) {
 		Profiles: ro, Agents: agents, MaxRuntime: 30 * time.Second, MaxOutputBytes: 8 << 20,
 		Handler: func(ctx context.Context, req Request) (any, error) {
 			var args struct {
-				Resources  []classic.Resource        `json:"resources"`
-				Selected   []classic.Resource        `json:"selected"`
-				IPMappings []targetdesign.IPMapping  `json:"ip_mappings"`
+				Resources  []classic.Resource       `json:"resources"`
+				Selected   []classic.Resource       `json:"selected"`
+				IPMappings []targetdesign.IPMapping `json:"ip_mappings"`
 			}
 			if json.Unmarshal(req.Arguments, &args) != nil {
 				return nil, ErrInvalidArgs
@@ -107,6 +108,74 @@ func RegisterTargetDesignTools(g *Gateway, deps TargetDesignDeps) {
 	})
 
 	g.Register(ToolSpec{
+		Name: "targetdesign.hyperv_cluster_topology", SideEffect: SideEffectReadOnly,
+		Profiles: ro, Agents: agents, MaxRuntime: 15 * time.Second, MaxOutputBytes: 8 << 20,
+		Handler: func(ctx context.Context, req Request) (any, error) {
+			var args struct {
+				Requirements hyperv.Requirements `json:"requirements"`
+				VMs          []hyperv.VM         `json:"vms"`
+			}
+			if json.Unmarshal(req.Arguments, &args) != nil {
+				return nil, ErrInvalidArgs
+			}
+			return hyperv.BuildTopology(args.Requirements, args.VMs), nil
+		},
+	})
+
+	g.Register(ToolSpec{
+		Name: "targetdesign.hyperv_size", SideEffect: SideEffectReadOnly,
+		Profiles: ro, Agents: agents, MaxRuntime: 15 * time.Second, MaxOutputBytes: 8 << 20,
+		Handler: func(ctx context.Context, req Request) (any, error) {
+			var args struct {
+				Topology               hyperv.Topology `json:"topology"`
+				Policy                 hyperv.Policy   `json:"policy"`
+				CPUHeadroomPercent     int             `json:"cpu_headroom_percent"`
+				MemoryHeadroomPercent  int             `json:"memory_headroom_percent"`
+				StorageHeadroomPercent int             `json:"storage_headroom_percent"`
+			}
+			if json.Unmarshal(req.Arguments, &args) != nil {
+				return nil, ErrInvalidArgs
+			}
+			policy := args.Policy
+			if policy.PolicyID == "" {
+				loaded, err := hyperv.LoadPolicy()
+				if err != nil {
+					return nil, err
+				}
+				policy = loaded
+			}
+			ev, placed, gaps := hyperv.Size(args.Topology, policy, args.CPUHeadroomPercent, args.MemoryHeadroomPercent, args.StorageHeadroomPercent)
+			return map[string]any{"evidence": ev, "placement": placed, "gaps": gaps}, nil
+		},
+	})
+
+	g.Register(ToolSpec{
+		Name: "targetdesign.hyperv_failover_simulate", SideEffect: SideEffectReadOnly,
+		Profiles: ro, Agents: agents, MaxRuntime: 15 * time.Second, MaxOutputBytes: 8 << 20,
+		Handler: func(ctx context.Context, req Request) (any, error) {
+			var args struct {
+				Topology              hyperv.Topology    `json:"topology"`
+				Policy                hyperv.Policy      `json:"policy"`
+				Placement             []hyperv.Placement `json:"placement"`
+				CPUHeadroomPercent    int                `json:"cpu_headroom_percent"`
+				MemoryHeadroomPercent int                `json:"memory_headroom_percent"`
+			}
+			if json.Unmarshal(req.Arguments, &args) != nil {
+				return nil, ErrInvalidArgs
+			}
+			policy := args.Policy
+			if policy.PolicyID == "" {
+				loaded, err := hyperv.LoadPolicy()
+				if err != nil {
+					return nil, err
+				}
+				policy = loaded
+			}
+			return hyperv.SimulateFailover(args.Topology, policy, args.Placement, args.CPUHeadroomPercent, args.MemoryHeadroomPercent), nil
+		},
+	})
+
+	g.Register(ToolSpec{
 		Name: "targetdesign.generate_options", SideEffect: SideEffectReadOnly,
 		Profiles: ro, Agents: agents, MaxRuntime: 90 * time.Second, MaxOutputBytes: 64 << 20,
 		Handler: func(ctx context.Context, req Request) (any, error) {
@@ -118,9 +187,15 @@ func RegisterTargetDesignTools(g *Gateway, deps TargetDesignDeps) {
 				CommunicationRequirements []stageagent.CommunicationRequirement `json:"communication_requirements"`
 				ProfileIntents            []stageagent.ProfileIntentChoice      `json:"profile_intents"`
 				TrustProfileMapping       bool                                  `json:"trust_profile_mapping"`
+				HyperV                    bool                                  `json:"hyperv"`
+				HyperVRequirements        hyperv.Requirements                   `json:"hyperv_requirements"`
+				HyperVVMs                 []hyperv.VM                           `json:"hyperv_vms"`
 			}
 			if json.Unmarshal(req.Arguments, &args) != nil {
 				return nil, ErrInvalidArgs
+			}
+			if args.HyperV {
+				return hyperv.Generate(args.HyperVRequirements, args.HyperVVMs)
 			}
 			agent, err := newAgent(ctx, targetdesign.AgentConfig{
 				Timeout: 60 * time.Second, MaxResources: 5000, MaxInputBytes: 64 << 20, MaxOutputBytes: 32 << 20, AppDir: appDir,

@@ -19,9 +19,9 @@ type AuthorSGPolicyArgs struct {
 
 // AuthorSGPolicyResult is the tool output.
 type AuthorSGPolicyResult struct {
-	Policy   SecurityGroupPolicy `json:"policy"`
-	Blockers []string            `json:"blockers,omitempty"`
-	Decisions []string           `json:"decisions,omitempty"`
+	Policy    SecurityGroupPolicy `json:"policy"`
+	Blockers  []string            `json:"blockers,omitempty"`
+	Decisions []string            `json:"decisions,omitempty"`
 }
 
 // AuthorSGPolicy builds security-group-policy.v1 from converted firewall rules and communication requirements.

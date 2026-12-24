@@ -9,9 +9,9 @@ func TestDecodeGenerateResultPreservesDiagramBodies(t *testing.T) {
 	in := Result{
 		Status: "PASS",
 		Options: []DesignSpec{{
-			ID:      "outbound_only_sg",
-			Diagram: "<svg>keep-me</svg>",
-			Drawio:  `<mxfile><diagram id="x"/></mxfile>`,
+			ID:          "outbound_only_sg",
+			Diagram:     "<svg>keep-me</svg>",
+			Drawio:      `<mxfile><diagram id="x"/></mxfile>`,
 			DiagramHash: "hash-svg",
 			DrawioHash:  "hash-dio",
 		}},

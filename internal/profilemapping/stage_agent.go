@@ -79,6 +79,16 @@ func (a StageAgent) Run(ctx context.Context, env stageagent.ExecutionEnvelope) (
 		}), nil
 	}
 
+	if isVMwareSource(sdOut) || input.Platform == stageagent.PlatformVMware {
+		if !isVMwareSource(sdOut) || (input.Platform != "" && input.Platform != stageagent.PlatformVMware) {
+			return failEnv(base, "platform_mismatch"), nil
+		}
+		return a.runHyperV(ctx, env, base, profile, input, sdOut, sdSHA)
+	}
+	if input.TargetEnvironment == stageagent.TargetEnvironmentHyperV {
+		return failEnv(base, "platform_mismatch"), nil
+	}
+
 	source, err := a.rebuildSourceDesign(ctx, env, profile, sdOut, sdSHA)
 	if err != nil {
 		return failEnv(base, "source_design_rebuild_failed"), nil

@@ -116,6 +116,10 @@ export type VMwareEntity = {
 		label?: string;
 		capacity_gb?: number;
 		datastore?: string;
+		controller?: string;
+		boot?: boolean;
+		rdm?: boolean;
+		rdm_compatibility?: string;
 	}>;
 	nics?: Array<{
 		id: string;
@@ -123,7 +127,23 @@ export type VMwareEntity = {
 		network?: string;
 		vlan_id?: number;
 		addresses?: string[];
+		adapter_type?: string;
+		trunk?: boolean;
+		private_vlan?: boolean;
+		opaque?: boolean;
 	}>;
+	template?: boolean;
+	guest_id?: string;
+	architecture?: string;
+	secure_boot?: boolean;
+	secure_boot_known?: boolean;
+	hardware_version?: string;
+	tools_status?: string;
+	tools_running_status?: string;
+	snapshot_count?: number;
+	passthrough_devices?: number;
+	cores_per_socket?: number;
+	vmware_facts_known?: boolean;
 };
 
 export const vmwareGroups: Array<{ kind: string; label: string }> = [

@@ -33,8 +33,8 @@ func (s *Server) listEscalations(w http.ResponseWriter, r *http.Request) {
 			"id": e.ID, "source_stage": e.SourceStage, "category": e.Category,
 			"description": e.Description, "status": e.Status,
 			"assigned_engineering_role": e.AssignedEngineeringRole,
-			"evidence_refs":            e.EvidenceRefs,
-			"created_at":               e.CreatedAt,
+			"evidence_refs":             e.EvidenceRefs,
+			"created_at":                e.CreatedAt,
 		})
 	}
 	writeJSON(w, http.StatusOK, out)

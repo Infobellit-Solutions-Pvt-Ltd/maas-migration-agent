@@ -17,7 +17,7 @@ import (
 
 // Side-effect classes.
 const (
-	SideEffectReadOnly     = "READ_ONLY"
+	SideEffectReadOnly      = "READ_ONLY"
 	SideEffectDBWriteScoped = "DB_WRITE_SCOPED"
 )
 
@@ -30,10 +30,10 @@ const (
 
 // Errors.
 var (
-	ErrRejected     = errors.New("tool_rejected")
-	ErrUnknownTool  = errors.New("unknown_tool")
-	ErrInvalidArgs  = errors.New("invalid_tool_args")
-	ErrToolFailed   = errors.New("tool_failed")
+	ErrRejected    = errors.New("tool_rejected")
+	ErrUnknownTool = errors.New("unknown_tool")
+	ErrInvalidArgs = errors.New("invalid_tool_args")
+	ErrToolFailed  = errors.New("tool_failed")
 )
 
 // ToolSpec describes one registered tool.
@@ -53,16 +53,16 @@ type Handler func(ctx context.Context, req Request) (any, error)
 
 // Request is a Gateway invoke request.
 type Request struct {
-	Name           string
-	TenantID       string
-	ProjectID      string
-	ExecutionID    string
-	AgentID        string
-	Profile        string
-	FencingToken   int64
-	Arguments      json.RawMessage
-	PayloadRef     string
-	PayloadSHA256  string
+	Name          string
+	TenantID      string
+	ProjectID     string
+	ExecutionID   string
+	AgentID       string
+	Profile       string
+	FencingToken  int64
+	Arguments     json.RawMessage
+	PayloadRef    string
+	PayloadSHA256 string
 }
 
 // Response is a Gateway invoke result.
@@ -108,10 +108,10 @@ func (s *Scratch) Get(ref string) (json.RawMessage, bool) {
 
 // Gateway dispatches allowlisted tools.
 type Gateway struct {
-	store    store.Store
-	specs    map[string]ToolSpec
-	scratch  map[string]*Scratch // execution_id -> scratch
-	mu       sync.Mutex
+	store   store.Store
+	specs   map[string]ToolSpec
+	scratch map[string]*Scratch // execution_id -> scratch
+	mu      sync.Mutex
 }
 
 // New builds a Gateway with no tools registered.

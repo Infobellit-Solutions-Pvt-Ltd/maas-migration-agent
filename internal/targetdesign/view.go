@@ -16,16 +16,22 @@ type ViewSummary struct {
 
 // StageView is the parsed frontend-facing DTO for Target Design.
 type StageView struct {
-	SchemaVersion    string                                       `json:"schema_version"`
-	Summary          ViewSummary                                  `json:"summary"`
-	Placement        stageagent.TargetDesignPlacement             `json:"placement"`
-	VPC              map[string]any                               `json:"vpc"`
-	IPMappings       []stageagent.TargetDesignIPMappingDTO        `json:"ip_mappings"`
-	Workloads        []stageagent.TargetDesignWorkloadDTO         `json:"workloads"`
-	Options          []stageagent.TargetDesignOptionDTO           `json:"options"`
-	OptionComparison []stageagent.TargetDesignOptionComparisonDTO `json:"option_comparison"`
-	SecurityGroup    *SecurityGroupPolicy                         `json:"security_group_policy,omitempty"`
-	Warnings         []string                                     `json:"warnings,omitempty"`
+	SchemaVersion     string                                       `json:"schema_version"`
+	Summary           ViewSummary                                  `json:"summary"`
+	Placement         stageagent.TargetDesignPlacement             `json:"placement"`
+	VPC               map[string]any                               `json:"vpc"`
+	IPMappings        []stageagent.TargetDesignIPMappingDTO        `json:"ip_mappings"`
+	Workloads         []stageagent.TargetDesignWorkloadDTO         `json:"workloads"`
+	Options           []stageagent.TargetDesignOptionDTO           `json:"options"`
+	OptionComparison  []stageagent.TargetDesignOptionComparisonDTO `json:"option_comparison"`
+	SecurityGroup     *SecurityGroupPolicy                         `json:"security_group_policy,omitempty"`
+	Warnings          []string                                     `json:"warnings,omitempty"`
+	Platform          string                                       `json:"platform,omitempty"`
+	TargetEnvironment string                                       `json:"target_environment,omitempty"`
+	MigrationPath     string                                       `json:"migration_path,omitempty"`
+	HyperVGaps        []stageagent.TargetDesignHyperVGapDTO        `json:"hyperv_gaps,omitempty"`
+	SizingPolicyID    string                                       `json:"sizing_policy_id,omitempty"`
+	SizingPolicyHash  string                                       `json:"sizing_policy_sha256,omitempty"`
 }
 
 // BuildView parses target-design-output into a stable UI DTO.
@@ -76,5 +82,7 @@ func BuildView(out stageagent.TargetDesignOutput, sg *SecurityGroupPolicy) Stage
 		},
 		IPMappings: out.IPMappings, Workloads: workloads, Options: out.Options,
 		OptionComparison: out.OptionComparison, SecurityGroup: sg, Warnings: out.Warnings,
+		Platform: out.Platform, TargetEnvironment: out.TargetEnvironment, MigrationPath: out.MigrationPath,
+		HyperVGaps: out.HyperVGaps, SizingPolicyID: out.SizingPolicyID, SizingPolicyHash: out.SizingPolicyHash,
 	}
 }

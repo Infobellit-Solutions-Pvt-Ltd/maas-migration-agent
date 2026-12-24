@@ -45,7 +45,7 @@ func seedTDProject(t *testing.T, mem *store.Memory, orch *agentsorch.Orchestrato
 	)
 	input.Requirements = stageagent.TargetDesignRequirements{
 		Name: "vpc", Access: "outbound_only", Controls: "SG_ONLY",
-		Placement: stageagent.TargetDesignPlacement{ClassicDatacenter: "dal10", Region: "us-south", Zone: "us-south-1"},
+		Placement:     stageagent.TargetDesignPlacement{ClassicDatacenter: "dal10", Region: "us-south", Zone: "us-south-1"},
 		AddressPrefix: "10.240.0.0/16", SubnetCIDR: "10.240.0.0/24", RangesReviewed: true,
 	}
 	payload, _ := json.Marshal(input)
@@ -152,7 +152,7 @@ func TestAnswerTargetDesignMissingInfoResumes(t *testing.T) {
 	err := orch.AnswerDecision(context.Background(), tenantID, projectID, d.ID, st.StateVersion, map[string]any{
 		"requirements": map[string]any{
 			"name": "vpc", "access": "outbound_only", "ranges_reviewed": true,
-			"placement": map[string]any{"classic_datacenter": "dal10", "region": "us-south", "zone": "us-south-1"},
+			"placement":      map[string]any{"classic_datacenter": "dal10", "region": "us-south", "zone": "us-south-1"},
 			"address_prefix": "10.240.0.0/16", "subnet_cidr": "10.240.0.0/24",
 		},
 	}, userID, "fixed")
